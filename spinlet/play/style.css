@@ -1,0 +1,73 @@
+:root {
+  --bg: #1b1430;
+  --bg2: #2a1f4a;
+  --panel: #33275a;
+  --text: #f4efff;
+  --muted: #b9acd9;
+  --accent: #ffc23d;
+  --accent-text: #2a1f00;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(120% 80% at 50% 0%, var(--bg2), var(--bg));
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overscroll-behavior: none;
+  user-select: none;
+}
+#app { max-width: 520px; margin: 0 auto; height: 100%; position: relative; }
+.screen { display: none; flex-direction: column; align-items: center; height: 100%;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+.screen.active { display: flex; }
+
+.logo { width: 88px; border-radius: 22px; margin-top: 24px; box-shadow: 0 8px 30px #0006; }
+h1 { margin: 12px 0 4px; font-size: 2.4rem; letter-spacing: .02em; }
+.sub { margin: 0 0 24px; color: var(--muted); }
+.hint { color: var(--muted); text-align: center; font-size: .95rem; max-width: 360px; line-height: 1.5; }
+.hint.small { font-size: .85rem; margin: 10px 0 0; }
+
+.levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; width: 100%; max-width: 380px; }
+.lvl { aspect-ratio: 1; border: 0; border-radius: 16px; background: var(--panel); color: var(--text);
+  font: 700 1.3rem system-ui, sans-serif; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; cursor: pointer; box-shadow: inset 0 -4px 0 #0003; }
+.lvl:active { transform: scale(.95); }
+.lvl.current { background: var(--accent); color: var(--accent-text); }
+.lvl:disabled { opacity: .35; cursor: default; }
+.lvl .st { font-size: .7rem; letter-spacing: 1px; color: var(--accent); }
+.lvl.current .st { color: var(--accent-text); }
+
+.hud { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.icon-btn { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--panel); color: var(--text);
+  font-size: 1.4rem; cursor: pointer; }
+.hud-level { font-size: 1.1rem; color: var(--muted); }
+.hud-level b { color: var(--text); }
+.hud-moves { display: flex; flex-direction: column; align-items: center; background: var(--panel); border-radius: 12px;
+  padding: 4px 12px; min-width: 64px; }
+.hud-moves b { font-size: 1.5rem; line-height: 1.1; }
+.hud-moves span { font-size: .7rem; color: var(--muted); text-transform: uppercase; }
+.hud-moves.low b { color: #ff7b8a; }
+
+.goals { display: flex; gap: 10px; justify-content: center; margin: 14px 0 12px; min-height: 44px; flex-wrap: wrap; }
+.goal { display: flex; align-items: center; gap: 6px; background: var(--panel); border-radius: 12px; padding: 6px 12px 6px 8px;
+  font-weight: 700; font-size: 1.1rem; transition: transform .15s; }
+.goal svg { width: 30px; height: 30px; }
+.goal.done { opacity: .55; }
+.goal.bump { transform: scale(1.12); }
+
+.board-wrap { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; }
+canvas { touch-action: none; display: block; }
+
+.modal { position: absolute; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+.modal.hidden { display: none; }
+.card { background: var(--panel); border-radius: 24px; padding: 24px; width: 100%; max-width: 340px; text-align: center;
+  box-shadow: 0 20px 60px #0008; animation: pop .25s ease-out; }
+@keyframes pop { from { transform: scale(.85); opacity: 0; } }
+.card h2 { margin: 0 0 8px; }
+.card p { color: var(--muted); margin: 8px 0 20px; }
+.stars-big { font-size: 2.6rem; color: var(--accent); letter-spacing: 6px; min-height: 1em; }
+.stars-big .off { color: #ffffff22; }
+.row { display: flex; gap: 10px; }
+.btn { flex: 1; border: 0; border-radius: 14px; padding: 14px; font: 700 1rem system-ui, sans-serif; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); }
+.btn.ghost { background: #ffffff14; color: var(--text); }
