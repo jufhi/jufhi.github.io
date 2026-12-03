@@ -47,17 +47,18 @@
     return false;
   }
 
-  // Returns an array of [r, c] cells that are part of a match:
-  // 3+ in a row or column, or a 2x2 square of one color.
-  function findMatches(g) {
-    const hit = [];
-    for (let r = 0; r < ROWS; r++) hit.push(new Array(COLS).fill(false));
-
+  // Straight runs of 3+ same-colored tiles: [{ dir: 'h' | 'v', cells: [[r, c], ...] }].
+  function findRuns(g) {
+    const runs = [];
     for (let r = 0; r < ROWS; r++) {
       let start = 0;
       for (let c = 1; c <= COLS; c++) {
         if (c < COLS && same(g, r, c, r, start)) continue;
-        if (c - start >= 3 && g[r][start]) for (let k = start; k < c; k++) hit[r][k] = true;
+        if (c - start >= 3 && g[r][start]) {
+          const cells = [];
+          for (let k = start; k < c; k++) cells.push([r, k]);
+          runs.push({ dir: 'h', cells: cells });
+        }
         start = c;
       }
     }
@@ -65,21 +66,133 @@
       let start = 0;
       for (let r = 1; r <= ROWS; r++) {
         if (r < ROWS && same(g, r, c, start, c)) continue;
-        if (r - start >= 3 && g[start][c]) for (let k = start; k < r; k++) hit[k][c] = true;
+        if (r - start >= 3 && g[start][c]) {
+          const cells = [];
+          for (let k = start; k < r; k++) cells.push([k, c]);
+          runs.push({ dir: 'v', cells: cells });
+        }
         start = r;
       }
     }
+    return runs;
+  }
+
+  // 2x2 squares of one color, each as four [r, c] cells.
+  function findSquares(g) {
+    const out = [];
     for (let r = 0; r < ROWS - 1; r++) {
       for (let c = 0; c < COLS - 1; c++) {
         if (g[r][c] && same(g, r, c, r, c + 1) && same(g, r, c, r + 1, c) && same(g, r, c, r + 1, c + 1)) {
-          hit[r][c] = hit[r][c + 1] = hit[r + 1][c] = hit[r + 1][c + 1] = true;
+          out.push([[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]]);
         }
       }
     }
-
-    const out = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (hit[r][c]) out.push([r, c]);
     return out;
+  }
+
+  // All matched cells (3+ in a row or column, or a 2x2 square), as [r, c].
+  function findMatches(g) {
+    const seen = new Set();
+    const out = [];
+    const add = (cells) => {
+      for (const [r, c] of cells) {
+        const k = r * COLS + c;
+        if (!seen.has(k)) { seen.add(k); out.push([r, c]); }
+      }
+    };
+    findRuns(g).forEach((run) => add(run.cells));
+    findSquares(g).forEach(add);
+    return out;
+  }
+
+  // Cells a special tile hits when it goes off.
+  function specialTargets(g, r, c, tile) {
+    const out = [];
+    if (tile.special === 'row') for (let k = 0; k < COLS; k++) out.push([r, k]);
+    else if (tile.special === 'col') for (let k = 0; k < ROWS; k++) out.push([k, c]);
+    else if (tile.special === 'bomb') {
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS) out.push([rr, cc]);
+      }
+    } else if (tile.special === 'rainbow') {
+      for (let rr = 0; rr < ROWS; rr++) for (let cc = 0; cc < COLS; cc++) {
+        const t = g[rr][cc];
+        if (t && t.color === tile.color) out.push([rr, cc]);
+      }
+    }
+    return out;
+  }
+
+  // One clearing step. Works out which tiles clear, which new special tiles
+  // appear (4 in a line: rocket, L/T shape: bomb, 5 in a line: rainbow) and
+  // which existing specials go off, chaining into each other.
+  // prefer: Set of r*COLS+c keys where new specials should appear (the moved tiles).
+  // Returns null when nothing matches, else
+  // { clear: [[r, c]], create: [{ r, c, special }], activated: [{ r, c, special, color, targets }] }.
+  function resolveStep(g, prefer) {
+    const runs = findRuns(g);
+    const squares = findSquares(g);
+    if (!runs.length && !squares.length) return null;
+    const key = (r, c) => r * COLS + c;
+    const clear = new Map();
+    runs.forEach((run) => run.cells.forEach(([r, c]) => clear.set(key(r, c), [r, c])));
+    squares.forEach((sq) => sq.forEach(([r, c]) => clear.set(key(r, c), [r, c])));
+
+    const create = new Map();
+    const pick = (cells) => {
+      const free = cells.filter(([r, c]) => !create.has(key(r, c)));
+      if (!free.length) return null;
+      if (prefer) for (const cell of free) if (prefer.has(key(cell[0], cell[1]))) return cell;
+      return free[Math.floor(free.length / 2)];
+    };
+    const used = new Set();
+    runs.forEach((run, i) => {
+      if (run.cells.length >= 5) {
+        const p = pick(run.cells);
+        if (p) { create.set(key(p[0], p[1]), { r: p[0], c: p[1], special: 'rainbow' }); used.add(i); }
+      }
+    });
+    runs.forEach((h, i) => {
+      if (h.dir !== 'h' || used.has(i)) return;
+      runs.forEach((v, j) => {
+        if (v.dir !== 'v' || used.has(j) || used.has(i)) return;
+        const cross = h.cells.find(([r, c]) => v.cells.some(([r2, c2]) => r2 === r && c2 === c));
+        if (cross && !create.has(key(cross[0], cross[1]))) {
+          create.set(key(cross[0], cross[1]), { r: cross[0], c: cross[1], special: 'bomb' });
+          used.add(i); used.add(j);
+        }
+      });
+    });
+    runs.forEach((run, i) => {
+      if (used.has(i) || run.cells.length !== 4) return;
+      const p = pick(run.cells);
+      if (p) create.set(key(p[0], p[1]), { r: p[0], c: p[1], special: run.dir === 'h' ? 'row' : 'col' });
+    });
+
+    // Chain reactions from specials caught in the clear.
+    const activated = [];
+    const fired = new Set();
+    const queue = [];
+    for (const [k, [r, c]] of clear) if (g[r][c] && g[r][c].special) queue.push([r, c]);
+    while (queue.length) {
+      const [r, c] = queue.shift();
+      const k = key(r, c);
+      if (fired.has(k)) continue;
+      fired.add(k);
+      const tile = g[r][c];
+      const targets = specialTargets(g, r, c, tile);
+      activated.push({ r: r, c: c, special: tile.special, color: tile.color, targets: targets });
+      for (const [tr, tc] of targets) {
+        const tk = key(tr, tc);
+        if (create.has(tk)) continue;
+        if (!clear.has(tk)) clear.set(tk, [tr, tc]);
+        const t = g[tr][tc];
+        if (t && t.special && !fired.has(tk)) queue.push([tr, tc]);
+      }
+    }
+    for (const k of create.keys()) clear.delete(k);
+    return { clear: [...clear.values()], create: [...create.values()], activated: activated };
   }
 
   // Pivot (pc, pr) is a grid corner with 1 <= pc <= COLS-1, 1 <= pr <= ROWS-1.
@@ -125,7 +238,7 @@
   }
 
   function clone(g) {
-    return g.map((row) => row.map((t) => (t ? { id: t.id, color: t.color } : null)));
+    return g.map((row) => row.map((t) => (t ? { id: t.id, color: t.color, special: t.special } : null)));
   }
 
   // Applies a move and resolves all cascades without animation.
@@ -135,15 +248,23 @@
     const cleared = new Array(8).fill(0);
     let total = 0;
     let cascades = 0;
+    let prefer = new Set([(pr - 1) * COLS + pc - 1, (pr - 1) * COLS + pc, pr * COLS + pc, pr * COLS + pc - 1]);
     for (;;) {
-      const m = findMatches(g);
-      if (!m.length) break;
+      const step = resolveStep(g, prefer);
+      if (!step) break;
+      prefer = null;
       cascades++;
-      for (const [r, c] of m) {
+      for (const [r, c] of step.clear) {
+        if (!g[r][c]) continue;
         cleared[g[r][c].color]++;
         g[r][c] = null;
+        total++;
       }
-      total += m.length;
+      for (const cr of step.create) {
+        const t = g[cr.r][cr.c];
+        if (t.special !== cr.special) cleared[t.color]++;
+        t.special = cr.special;
+      }
       collapse(g, nColors, rand);
     }
     return { cleared: cleared, total: total, cascades: cascades };
@@ -156,7 +277,7 @@
     return 1;
   }
 
-  const api = { COLS, ROWS, newBoard, findMatches, rotate, collapse, clone, simulateMove, starsFor };
+  const api = { COLS, ROWS, newBoard, findMatches, findRuns, resolveStep, specialTargets, rotate, collapse, clone, simulateMove, starsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpinletLogic = api;
 })(this);

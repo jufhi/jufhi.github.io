@@ -12,13 +12,13 @@
       subtitle: 'Twist & Match Puzzle', level: 'Level', moves: 'moves', map: 'Levels', goal: 'Goal',
       play: 'Play · Level ', win: 'Level complete!', lose: 'Out of moves', next: 'Next', retry: 'Retry',
       score: 'Score', loseText: 'So close! Only a little left to collect.', allDone: 'You beat every level so far!',
-      extra: '+5 moves', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
+      extra: '+5 moves', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
     },
     ru: {
       subtitle: 'Поверни и собери', level: 'Уровень', moves: 'ходов', map: 'Уровни', goal: 'Цель',
       play: 'Играть · Уровень ', win: 'Уровень пройден!', lose: 'Ходы закончились', next: 'Дальше', retry: 'Заново',
       score: 'Очки', loseText: 'Почти получилось! Осталось совсем немного.', allDone: 'Вы прошли все уровни!',
-      extra: '+5 ходов', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
+      extra: '+5 ходов', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
     },
   };
   const t = (k) => TEXT[LANG][k];
@@ -90,6 +90,10 @@
       this.tone(base * 2, 0.1, { type: 'triangle', vol: 0.06, delay: 0.02 });
     },
     collect() { this.tone(1320, 0.12, { type: 'sine', vol: 0.08 }); this.tone(1760, 0.1, { type: 'sine', vol: 0.05, delay: 0.04 }); },
+    rocket() { this.noise(0.35, 3000, 400, 0.18); this.tone(900, 0.3, { type: 'sawtooth', slide: 0.4, vol: 0.05 }); },
+    boom() { this.noise(0.45, 900, 80, 0.3); this.tone(140, 0.45, { type: 'sine', slide: 0.35, vol: 0.35 }); },
+    shimmer() { [1047, 1319, 1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.25, { type: 'sine', vol: 0.08, delay: i * 0.05 })); },
+    created() { this.tone(660, 0.2, { type: 'triangle', slide: 2, vol: 0.12 }); },
     click() { this.tone(700, 0.06, { type: 'triangle', vol: 0.12, slide: 1.3 }); },
     star(i) { const f = [784, 988, 1175][i]; this.tone(f, 0.5, { type: 'sine', vol: 0.18 }); this.tone(f * 1.5, 0.4, { type: 'triangle', vol: 0.05 }); },
     win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.16, delay: i * 0.1 })); },
@@ -328,6 +332,9 @@
       tile.x = a.px + a.rad * Math.cos(ang) - 0.5;
       tile.y = a.py + a.rad * Math.sin(ang) - 0.5;
       tile.scale = 1 + 0.12 * Math.sin(Math.PI * p);
+    } else if (a.type === 'grow') {
+      tile.scale = 1.5 - 0.5 * easeOutBack(p);
+      tile.flash = 1 - p;
     } else if (a.type === 'pop') {
       tile.scale = p < 0.35 ? 1 + p * 0.7 : 1.25 * (1 - (p - 0.35) / 0.65);
       tile.flash = p < 0.35 ? p / 0.35 : 1;
@@ -335,6 +342,7 @@
     if (p >= 1) {
       if (a.type === 'move') { tile.x = a.tx; tile.y = a.ty; }
       if (a.type === 'rot') { tile.x = Math.round(tile.x); tile.y = Math.round(tile.y); tile.scale = 1; }
+      if (a.type === 'grow') { tile.scale = 1; tile.flash = 0; }
       tile.anim = null;
     }
   }
@@ -370,6 +378,7 @@
     const x = tile.x * cell + cell / 2 - size / 2;
     const y = tile.y * cell + cell / 2 - size / 2;
     ctx.drawImage(sprites[tile.color], x, y, size, size);
+    if (tile.special) drawSpecial(tile.special, x, y, size);
     if (tile.flash) {
       ctx.globalAlpha = 0.6 * tile.flash;
       ctx.globalCompositeOperation = 'lighter';
@@ -377,6 +386,70 @@
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     }
+  }
+
+  function drawSpecial(kind, x, y, size) {
+    const tnow = now();
+    const cx = x + size / 2, cy = y + size / 2;
+    ctx.save();
+    if (kind === 'row' || kind === 'col') {
+      ctx.translate(cx, cy);
+      if (kind === 'col') ctx.rotate(Math.PI / 2);
+      roundRect(ctx, -size * 0.4, -size * 0.4, size * 0.8, size * 0.8, size * 0.2);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      for (let i = -1; i <= 1; i++) ctx.fillRect(-size * 0.5, i * size * 0.2 - size * 0.045, size, size * 0.09);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (kind === 'col') ctx.rotate(Math.PI / 2);
+      const wob = Math.sin(tnow / 160) * size * 0.03;
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = 'rgba(0,0,0,.35)';
+      ctx.lineWidth = size * 0.03;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(sgn * (size * 0.5 + wob), 0);
+        ctx.lineTo(sgn * (size * 0.3 + wob), -size * 0.13);
+        ctx.lineTo(sgn * (size * 0.3 + wob), size * 0.13);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    } else if (kind === 'bomb') {
+      const pulse = 1 + 0.08 * Math.sin(tnow / 140);
+      const R = size * 0.22 * pulse;
+      const glow = ctx.createRadialGradient(cx, cy, R * 0.5, cx, cy, R * 2.2);
+      glow.addColorStop(0, 'rgba(255,220,120,.85)');
+      glow.addColorStop(1, 'rgba(255,140,0,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(cx, cy, R * 2.2, 0, Math.PI * 2); ctx.fill();
+      const body = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
+      body.addColorStop(0, '#6b6b80'); body.addColorStop(1, '#14121f');
+      ctx.fillStyle = body;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 0.035;
+      ctx.stroke();
+      ctx.fillStyle = Math.sin(tnow / 70) > 0 ? '#fff6a0' : '#ff9a1f';
+      ctx.beginPath(); ctx.arc(cx + R * 0.7, cy - R * 0.85, size * 0.06, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'rainbow') {
+      const rot = tnow / 500;
+      let grad;
+      if (ctx.createConicGradient) {
+        grad = ctx.createConicGradient(rot, cx, cy);
+        ['#ff3b5c', '#ffc21a', '#22c55e', '#2f86ff', '#a855f7', '#ff3b5c'].forEach((col, i) => grad.addColorStop(i / 5, col));
+      } else grad = '#fff';
+      ctx.lineWidth = size * 0.12;
+      ctx.strokeStyle = grad;
+      ctx.shadowColor = '#fff'; ctx.shadowBlur = size * 0.2;
+      ctx.beginPath(); ctx.arc(cx, cy, size * 0.36, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff';
+      const r1 = size * 0.17, r2 = size * 0.05;
+      ctx.translate(cx, cy); ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.moveTo(0, -r1); ctx.quadraticCurveTo(r2, -r2, r1, 0); ctx.quadraticCurveTo(r2, r2, 0, r1);
+      ctx.quadraticCurveTo(-r2, r2, -r1, 0); ctx.quadraticCurveTo(-r2, -r2, 0, -r1); ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawHighlight(pc, pr, alpha) {
@@ -532,6 +605,58 @@
           g.drawImage(img, x - s / 2, y - s / 2, s, s);
         } });
       },
+      beam(x1, y1, x2, y2, color, width) {
+        add({ dur: 420, draw(k) {
+          const grow = Math.min(1, k * 4);
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          const ax = mx + (x1 - mx) * grow, ay = my + (y1 - my) * grow;
+          const bx = mx + (x2 - mx) * grow, by = my + (y2 - my) * grow;
+          g.save();
+          g.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) * 2;
+          g.lineCap = 'round';
+          g.strokeStyle = color; g.lineWidth = width * (1.2 - k * 0.6);
+          g.shadowColor = color; g.shadowBlur = width;
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+          g.strokeStyle = '#fff'; g.lineWidth = width * 0.4 * (1 - k * 0.6);
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+          g.restore();
+        } });
+      },
+      shock(x, y, radius) {
+        add({ dur: 450, draw(k) {
+          g.save();
+          g.globalAlpha = 1 - k;
+          const gr = g.createRadialGradient(x, y, 0, x, y, radius * (0.4 + k));
+          gr.addColorStop(0, 'rgba(255,240,180,.9)'); gr.addColorStop(0.6, 'rgba(255,150,40,.5)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
+          g.fillStyle = gr;
+          g.beginPath(); g.arc(x, y, radius * (0.4 + k), 0, Math.PI * 2); g.fill();
+          g.strokeStyle = '#fff'; g.lineWidth = 5 * (1 - k);
+          g.beginPath(); g.arc(x, y, radius * (0.3 + k * 1.1), 0, Math.PI * 2); g.stroke();
+          g.restore();
+        } });
+      },
+      zap(x1, y1, x2, y2, color) {
+        const pts = [];
+        const n = 6;
+        for (let i = 0; i <= n; i++) {
+          const f = i / n, j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * 22;
+          pts.push([x1 + (x2 - x1) * f - (y2 - y1) / 200 * j, y1 + (y2 - y1) * f + (x2 - x1) / 200 * j]);
+        }
+        add({ dur: 380, draw(k) {
+          const upto = Math.min(n, Math.ceil(k * 3 * n));
+          g.save();
+          g.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+          g.lineJoin = 'round'; g.lineCap = 'round';
+          g.shadowColor = color; g.shadowBlur = 12;
+          for (const [w, c] of [[6, color], [2, '#fff']]) {
+            g.strokeStyle = c; g.lineWidth = w;
+            g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i <= upto; i++) g.lineTo(pts[i][0], pts[i][1]);
+            g.stroke();
+          }
+          g.restore();
+        } });
+      },
       confetti() {
         const cols = ['#ff3b5c', '#ffc21a', '#22c55e', '#2f86ff', '#a855f7', '#ff7a1a', '#ffffff'];
         for (let i = 0; i < 120; i++) {
@@ -600,57 +725,84 @@
     renderMoves();
     await wait(250);
     if (state !== st) return;
-    await resolve(st);
+    await resolve(st, new Set([(pr - 1) * COLS + pc - 1, (pr - 1) * COLS + pc, pr * COLS + pc, pr * COLS + pc - 1]));
     if (state !== st) return;
     st.busy = false;
     st.lastAct = now();
     checkEnd(st);
   }
 
-  // Clears matches and drops tiles until the board is stable.
-  async function resolve(st) {
+  // Clears matches, sets off special tiles and drops tiles until the board is stable.
+  async function resolve(st, prefer) {
     const g = st.grid;
     let combo = 0;
     for (;;) {
-      const m = L.findMatches(g);
-      if (!m.length) break;
+      const step = L.resolveStep(g, prefer);
+      prefer = null;
+      if (!step) break;
       combo++;
       Sound.pop(combo);
-      if (navigator.vibrate) { try { navigator.vibrate(combo > 1 ? 25 : 12); } catch (e) { /* ignore */ } }
-      let sx = 0, sy = 0, tc = -1;
-      const gained = m.length * 10 * combo;
-      for (const [r, c] of m) {
+      if (navigator.vibrate) { try { navigator.vibrate(step.activated.length ? 40 : combo > 1 ? 25 : 12); } catch (e) { /* ignore */ } }
+
+      // specials going off
+      const origin = FX.appPoint(canvas, 0, 0);
+      let boomed = false;
+      for (const a of step.activated) {
+        const p = cellPoint(a.r, a.c);
+        const col = COLORS[a.color];
+        if (a.special === 'row') {
+          FX.beam(origin.x, p.y, origin.x + cell * COLS, p.y, col, cell * 0.5);
+          Sound.rocket();
+        } else if (a.special === 'col') {
+          FX.beam(p.x, origin.y, p.x, origin.y + cell * ROWS, col, cell * 0.5);
+          Sound.rocket();
+        } else if (a.special === 'bomb') {
+          FX.shock(p.x, p.y, cell * 2);
+          Sound.boom();
+          boomed = true;
+        } else if (a.special === 'rainbow') {
+          for (const [tr, tc] of a.targets) {
+            const q = cellPoint(tr, tc);
+            FX.zap(p.x, p.y, q.x, q.y, col);
+          }
+          Sound.shimmer();
+        }
+      }
+      if (step.activated.length) await wait(160);
+      if (state !== st) return;
+
+      let sx = 0, sy = 0, tc = -1, n = 0;
+      for (const [r, c] of step.clear) {
         const tl = g[r][c];
+        if (!tl) continue;
+        n++;
         if (tc < 0) tc = tl.color;
         const p = cellPoint(r, c);
         sx += p.x; sy += p.y;
         pop(tl, 230);
         dying.push(tl);
         FX.burst(p.x, p.y, COLORS[tl.color], 6);
-        const k = tl.color;
-        if (st.need[k] > 0) {
-          st.need[k]--;
-          const el = goalEl(k);
-          if (el) {
-            const to = FX.appPoint(el.querySelector('img'), 0.5, 0.5);
-            FX.fly(sprites[k], p, to, cell * 0.9, 120 + Math.random() * 120, () => {
-              if (state !== st) return;
-              st.shown[k] = Math.max(0, st.shown[k] - 1);
-              const b = el.querySelector('b');
-              if (b && st.shown[k] > 0) b.textContent = st.shown[k];
-              else renderGoals();
-              bumpGoal(k);
-              Sound.collect();
-            });
-          }
-        }
+        collectGoal(st, tl.color, p);
         g[r][c] = null;
       }
+      for (const cr of step.create) {
+        const tl = g[cr.r][cr.c];
+        if (tl.special !== cr.special) collectGoal(st, tl.color, cellPoint(cr.r, cr.c));
+        tl.special = cr.special;
+        tl.anim = { type: 'grow', t0: now(), dur: 380 };
+        if (tc < 0) tc = tl.color;
+      }
+      if (step.create.length) {
+        Sound.created();
+        toast(t(step.create[step.create.length - 1].special === 'rainbow' ? 'rainbow' : step.create[step.create.length - 1].special === 'bomb' ? 'bomb' : 'rocket'));
+      } else if (combo >= 2 || n >= 6) {
+        toast(t('combos')[Math.min(Math.max(combo, n >= 6 ? 3 : 2), 5)]);
+      }
+      const gained = (n + step.create.length) * 10 * combo + step.activated.length * 50;
       st.score += gained;
       $('score').textContent = st.score;
-      FX.text(sx / m.length, sy / m.length, '+' + gained, mix(COLORS[tc], 'b', 0.35), 26 + Math.min(combo, 4) * 4);
-      if (combo >= 2 || m.length >= 6) toast(t('combos')[Math.min(Math.max(combo, m.length >= 6 ? 3 : 2), 5)]);
-      if (combo >= 3 || m.length >= 8) shake();
+      if (n) FX.text(sx / n, sy / n, '+' + gained, mix(COLORS[tc], 'b', 0.35), 26 + Math.min(combo, 4) * 4);
+      if (boomed || combo >= 3 || n >= 10) shake();
       await wait(210);
       if (state !== st) return;
       const res = L.collapse(g, st.lv.colors);
@@ -669,6 +821,24 @@
       await wait(longest * 0.8);
       if (state !== st) return;
     }
+  }
+
+  // Counts one tile toward the level goal and flies it to the goal panel.
+  function collectGoal(st, k, p) {
+    if (!(st.need[k] > 0)) return;
+    st.need[k]--;
+    const el = goalEl(k);
+    if (!el) return;
+    const to = FX.appPoint(el.querySelector('img'), 0.5, 0.5);
+    FX.fly(sprites[k], p, to, cell * 0.9, 120 + Math.random() * 120, () => {
+      if (state !== st) return;
+      st.shown[k] = Math.max(0, st.shown[k] - 1);
+      const b = el.querySelector('b');
+      if (b && st.shown[k] > 0) b.textContent = st.shown[k];
+      else renderGoals();
+      bumpGoal(k);
+      Sound.collect();
+    });
   }
 
   function goalsMet(st) { return Object.values(st.need).every((v) => v <= 0); }
