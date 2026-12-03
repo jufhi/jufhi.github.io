@@ -130,41 +130,88 @@
     $('menu-best').textContent = t('best', { n: S.best });
   }
 
-  const CH_BG = [
-    'linear-gradient(160deg, #57b8ff, #2a6fd6)',
-    'linear-gradient(160deg, #3fd6c8, #1a7fa8)',
-    'linear-gradient(160deg, #7f7cff, #3b3ab0)',
-    'linear-gradient(160deg, #3fe0a8, #6a3fd0)',
-    'linear-gradient(160deg, #ff8fc8, #8a4cf0)',
-  ];
   function starRow(n, size) {
     let h = '';
     for (let i = 0; i < 3; i++) h += `<svg class="${i < n ? 'on' : ''}" viewBox="0 0 24 24" ${size ? `width="${size}" height="${size}"` : ''}><use href="#i-star"/></svg>`;
     return h;
   }
+  // Scenery drawn beside the path, one set per chapter (simple inline SVG).
+  const DECO = {
+    tree: '<svg viewBox="0 0 60 80"><path d="M30 2L8 34h10L4 56h14L2 74h56L42 56h14L42 34h10z" fill="#1f7a6a"/><path d="M30 2L8 34h10L4 56h14L2 74h28z" fill="#2a9a84"/><path d="M30 2l-9 13 6-2 3 5 4-4 6 2zM18 34l-5 7 8-2 4 4 5-5 7 3 5-4 4 2-5-5H18zM16 56l-7 9 10-3 6 4 6-5 8 4 6-4 7 3-7-8H16z" fill="#f4fbff"/><rect x="26" y="74" width="8" height="6" fill="#7a4a2a"/></svg>',
+    snowman: '<svg viewBox="0 0 60 80"><circle cx="30" cy="58" r="20" fill="#f4fbff"/><circle cx="30" cy="28" r="14" fill="#fff"/><circle cx="25" cy="25" r="2" fill="#1b2a4a"/><circle cx="35" cy="25" r="2" fill="#1b2a4a"/><path d="M30 29l12 3-12 2z" fill="#ff9a3c"/><path d="M16 38h28l-3 6H19z" fill="#ff5a6e"/><rect x="20" y="8" width="20" height="8" rx="2" fill="#22304f"/><rect x="16" y="14" width="28" height="4" rx="2" fill="#22304f"/><circle cx="30" cy="54" r="2" fill="#22304f"/><circle cx="30" cy="63" r="2" fill="#22304f"/></svg>',
+    hole: '<svg viewBox="0 0 80 40"><ellipse cx="40" cy="22" rx="38" ry="16" fill="#bfe8ff"/><ellipse cx="40" cy="22" rx="24" ry="9" fill="#0f4f8a"/><path d="M28 21c4-5 12-5 16 0-4 5-12 5-16 0z" fill="#ff9a3c"/><path d="M44 21l7-5v10z" fill="#ff7a1c"/></svg>',
+    floe: '<svg viewBox="0 0 80 40"><path d="M6 24l10-12 24-6 26 4 10 12-8 10-30 4-24-4z" fill="#e8f7ff"/><path d="M6 24l26 6 30-2 14-6-8 10-30 4-24-4z" fill="#a9d8f5"/></svg>',
+    crystal: '<svg viewBox="0 0 60 80"><path d="M22 78L16 30 26 6l8 24-4 48z" fill="#b48cff"/><path d="M26 6l8 24-4 48-4-48z" fill="#d9c6ff"/><path d="M38 78l-2-34 8-16 8 18-6 32z" fill="#6fe0ff"/><path d="M44 28l8 18-6 32-2-34z" fill="#c4f4ff"/><path d="M10 78l-2-20 6-10 6 12-2 18z" fill="#ff8fc8"/></svg>',
+    peak: '<svg viewBox="0 0 90 70"><path d="M0 70L30 14l14 22 14-26 32 60z" fill="#3a4f9a"/><path d="M30 14l9 14-6 4-5-6-6 6zM58 10l10 19-7-2-4 5-6-6z" fill="#fff"/><path d="M44 36l14-26 32 60H62z" fill="#2c3d80"/></svg>',
+    tower: '<svg viewBox="0 0 50 90"><rect x="12" y="34" width="26" height="56" fill="#cfe9ff"/><rect x="26" y="34" width="12" height="56" fill="#a9d1f5"/><path d="M8 36L25 2l17 34z" fill="#9b6bff"/><path d="M25 2l17 34H25z" fill="#7a4fe0"/><rect x="20" y="50" width="10" height="16" rx="5" fill="#4a7ad6"/><path d="M25 2v-2" stroke="#ffc93c" stroke-width="3"/></svg>',
+    igloo: '<svg viewBox="0 0 80 50"><path d="M4 48a36 36 0 0172 0z" fill="#f4fbff"/><path d="M4 48a36 36 0 0136-36v36z" fill="#fff"/><path d="M12 30h56M8 40h64M24 16v14M40 12v18M56 16v14M32 30v10M48 30v10" stroke="#bfdcf2" stroke-width="2"/><path d="M28 48a12 12 0 0124 0z" fill="#22304f"/></svg>',
+  };
+  const CH_DECO = [['tree', 'snowman', 'tree', 'igloo'], ['hole', 'floe', 'tree', 'floe'], ['crystal', 'crystal', 'peak', 'crystal'], ['peak', 'tree', 'peak', 'igloo'], ['tower', 'crystal', 'tower', 'snowman']];
+  const CH_SKY = [
+    'linear-gradient(180deg, #8fd3ff 0%, #4aa3ec 55%, #e9f7ff 100%)',
+    'linear-gradient(180deg, #5ee0e0 0%, #2a8ac8 60%, #cdeeff 100%)',
+    'linear-gradient(180deg, #4b3fa8 0%, #6a5ce0 55%, #b7a8ff 100%)',
+    'linear-gradient(180deg, #0f2a66 0%, #2b4fb0 50%, #4fd8c0 100%)',
+    'linear-gradient(180deg, #ff9fd0 0%, #a46cf0 55%, #e7dcff 100%)',
+  ];
+  const STEP = 86; // vertical distance between level nodes
+
+  // Saga-style map: each world is a scene, levels sit on a winding path going up.
   function renderMap() {
     setCoins(S.coins);
     const list = $('map-list');
+    const W = Math.min(list.clientWidth || innerWidth, 480);
     let html = '';
-    for (let ch = 0; ch < LV.CHAPTERS; ch++) {
+    for (let ch = LV.CHAPTERS - 1; ch >= 0; ch--) {
       const first = ch * LV.PER_CHAPTER + 1;
       let got = 0;
       for (let i = 0; i < LV.PER_CHAPTER; i++) got += S.stars[first - 1 + i] || 0;
-      html += `<div class="chapter ${first > S.unlocked ? 'locked' : ''}" style="--ch-bg:${CH_BG[ch]}"><h2>${TXT.chapters[ch][RU ? 1 : 0]}<small><svg viewBox="0 0 24 24"><use href="#i-star"/></svg>${got}/${LV.PER_CHAPTER * 3}</small></h2><div class="lv-grid">`;
+      const H = LV.PER_CHAPTER * STEP + 110;
+      const pts = [];
+      for (let i = 0; i < LV.PER_CHAPTER; i++) {
+        const y = H - 60 - i * STEP;
+        const x = W / 2 + Math.sin(i * 0.78 + ch * 1.7) * W * 0.27;
+        pts.push([x, y]);
+      }
+      let d = `M${pts[0][0]},${pts[0][1] + 60}`;
+      pts.forEach(([x, y], i) => {
+        if (i === 0) { d += ` L${x},${y}`; return; }
+        const [px, py] = pts[i - 1];
+        d += ` C${px},${py - STEP / 2} ${x},${y + STEP / 2} ${x},${y}`;
+      });
+      d += ` L${pts[pts.length - 1][0]},0`;
+      const locked = first > S.unlocked;
+      html += `<div class="world ${locked ? 'locked' : ''}" style="height:${H}px;background:${CH_SKY[ch]}">`;
+      html += `<svg class="path" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><path d="${d}" class="road"/><path d="${d}" class="road-dash"/></svg>`;
+      // scenery beside the path
+      for (let k = 0; k < 10; k++) {
+        const name = CH_DECO[ch][k % 4];
+        const y = H - 110 - k * (H - 170) / 9;
+        const i = Math.max(0, Math.min(LV.PER_CHAPTER - 1, Math.round((H - 60 - y) / STEP)));
+        const onLeft = pts[i][0] > W / 2;
+        const size = name === 'peak' || name === 'hole' || name === 'floe' || name === 'igloo' ? 96 : 70;
+        const x = onLeft ? 4 + (k % 3) * 8 : W - size - 4 - (k % 3) * 8;
+        html += `<div class="deco" style="left:${x}px;top:${y - size / 2}px;width:${size}px">${DECO[name]}</div>`;
+      }
+      html += `<div class="world-title"><span>${TXT.chapters[ch][RU ? 1 : 0]}</span><small><svg viewBox="0 0 24 24"><use href="#i-star"/></svg>${got}/${LV.PER_CHAPTER * 3}</small></div>`;
       for (let i = 0; i < LV.PER_CHAPTER; i++) {
         const n = first + i;
         const lvl = LV.LEVELS[n - 1];
-        if (n > S.unlocked) { html += `<button class="lv lock" data-n="${n}" aria-label="${n}"><svg viewBox="0 0 24 24"><use href="#i-lock"/></svg></button>`; continue; }
+        const [x, y] = pts[i];
+        const pos = `left:${x}px;top:${y}px`;
+        if (n > S.unlocked) { html += `<button class="lv lock" style="${pos}" data-n="${n}" aria-label="${n}"><b>${n}</b></button>`; continue; }
         const st = S.stars[n - 1] || 0;
         const cls = st ? 'done' : 'cur';
-        const tag = lvl.goal === 'score' ? '<span class="tag"><svg viewBox="0 0 24 24" style="color:#ffc93c"><use href="#i-star"/></svg></span>' : '';
-        html += `<button class="lv ${cls}" data-n="${n}">${n}${tag}<span class="st">${starRow(st)}</span></button>`;
+        const tag = lvl.goal === 'score' ? '<span class="tag"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></span>' : '';
+        const me = cls === 'cur' ? '<svg class="me" viewBox="0 0 120 140"><use href="#penguin"/></svg>' : '';
+        html += `<button class="lv ${cls}" style="${pos}" data-n="${n}">${me}<b>${n}</b>${tag}<span class="st">${starRow(st)}</span></button>`;
       }
-      html += '</div></div>';
+      html += '</div>';
     }
-    list.innerHTML = html;
-    const cur = list.querySelector('.lv.cur') || list.querySelector('.lv.done:last-of-type');
+    list.innerHTML = `<div class="map-inner" style="width:${W}px">${html}</div>`;
+    const cur = list.querySelector('.lv.cur') || [...list.querySelectorAll('.lv.done')].pop();
     if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center' }), 30);
+    else list.scrollTop = list.scrollHeight;
   }
   $('map-list').addEventListener('click', (e) => {
     const b = e.target.closest('.lv');
@@ -217,6 +264,7 @@
 
   function baseGame(mode) {
     drag = null;
+    buddyMood(null);
     return {
       mode, n: 0, level: null, board: null, tray: [], trayColors: [], trayT: 0, score: 0, combo: { streak: 0, miss: 0 },
       pieces: 0, fishTotal: 0, fishLeft: 0, over: false, continued: false, tool: null, anims: [], busy: false,
@@ -250,6 +298,10 @@
       $('score-label').textContent = t('score');
     }
     $('score-val').textContent = G.score;
+    let prog = 0;
+    if (G.mode === 'level') prog = G.level.goal === 'fish' ? (G.fishTotal - G.fishLeft) / Math.max(1, G.fishTotal) : Math.min(1, G.score / G.level.target);
+    else prog = S.best ? Math.min(1, G.score / S.best) : 0;
+    $('goal-bar').style.width = Math.round(prog * 100) + '%';
     if (bump) { gv.classList.remove('bump'); void gv.offsetWidth; gv.classList.add('bump'); }
     const cb = $('combo-bar');
     if (G.combo.streak >= 2) { cb.textContent = t('combo', { n: G.combo.streak }); cb.classList.add('on'); } else cb.classList.remove('on');
@@ -311,15 +363,28 @@
     fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const pad = 14;
     const trayMin = Math.max(110, LY.h * 0.24);
-    const bs = Math.max(160, Math.min(LY.w - 8, LY.h - trayMin - 16, 560));
+    const bs = Math.max(160, Math.min(LY.w - 8, LY.h - trayMin - 40, 560));
     LY.cell = Math.floor((bs - pad * 2) / N);
     LY.bs = LY.cell * N + pad * 2;
     LY.bx = Math.round((LY.w - LY.bs) / 2);
-    LY.by = 14;
+    LY.by = 34;
     LY.pad = pad;
-    LY.trayY = LY.by + LY.bs + 8;
+    LY.trayY = LY.by + LY.bs + 10;
     LY.trayH = LY.h - LY.trayY;
-    LY.tcell = Math.min(LY.cell * 0.6, (LY.w / 3 - 18) / 5, (LY.trayH - 16) / 5);
+    // the penguin sits on the top right corner of the board
+    const bw = Math.round(Math.min(64, LY.cell * 1.35));
+    buddy.style.width = bw + 'px';
+    buddy.style.left = (LY.bx + LY.bs - bw - 4) + 'px';
+    buddy.style.top = (LY.by - bw * 1.1) + 'px';
+  }
+  const buddy = $('buddy');
+  let buddyTimer = 0;
+  function buddyMood(m, ms) {
+    buddy.classList.remove('cheer', 'sad', 'wow');
+    void buddy.offsetWidth;
+    if (m) buddy.classList.add(m);
+    clearTimeout(buddyTimer);
+    if (m && ms) buddyTimer = setTimeout(() => buddy.classList.remove(m), ms);
   }
   window.addEventListener('resize', () => { if (screen === 'game') resize(); sizeSnow(); });
 
@@ -406,6 +471,8 @@
     const t0 = now();
     res.placed.forEach((idx) => G.anims.push({ type: 'pop', i: idx, t0 }));
     SND.place(); vibrate(10);
+    // a little puff of snow under the piece
+    cells.forEach(([dr, dc]) => { if (Math.random() < 0.5) puff(gx(c + dc) + LY.cell / 2, gy(r + dr) + LY.cell * 0.9); });
     // centre of the piece, for the points label
     const sz = L.size(cells);
     const px = gx(c) + sz.w * LY.cell / 2, py = gy(r) + sz.h * LY.cell / 2;
@@ -420,6 +487,7 @@
       res.rows.forEach((rr) => G.anims.push({ type: 'line', row: rr, t0 }));
       res.cols.forEach((cc) => G.anims.push({ type: 'line', col: cc, t0 }));
       SND.clear(res.lines, res.streak);
+      buddyMood(res.lines >= 2 || res.fish.length || res.allClear ? 'wow' : 'cheer', 1200);
       vibrate(res.lines > 1 ? [20, 30, 20] : 18);
       const word = res.allClear ? t('allClear') : res.lines >= 4 ? t('amazing') : res.lines === 3 ? t('excellent') : res.lines === 2 ? t('great') : res.streak >= 3 ? t('combo', { n: res.streak }) : null;
       if (word) floatText(LY.bx + LY.bs / 2, LY.by + LY.bs / 2, word, res.allClear || res.lines >= 3 ? 34 : 28, '#ffe26a');
@@ -510,9 +578,9 @@
     const coins = 5 + stars * 5;
     setCoins(S.coins + coins, true);
     save();
-    SND.win(); confetti();
+    SND.win(); confetti(); buddyMood('wow');
     modal({
-      title: t('win'), ribbon: 'win',
+      title: t('win'), ribbon: 'win', mascot: 'happy',
       body: `<div class="stars-big">${[0, 1, 2].map((i) => `<svg viewBox="0 0 24 24" class="${i < stars ? 'on' : ''}" style="animation-delay:${0.15 + i * 0.25}s"><use href="#i-star"/></svg>`).join('')}</div>
         <p class="sub">${t('piecesUsed', { n: G.pieces })} · ${t('par3', { n: G.level.par })}</p>
         <div class="reward"><svg viewBox="0 0 24 24"><use href="#i-coin"/></svg>+<b id="reward-val">${coins}</b></div>`,
@@ -533,7 +601,7 @@
 
   function loseLevel() {
     G.over = true;
-    SND.lose(); vibrate([30, 40, 30]);
+    SND.lose(); vibrate([30, 40, 30]); buddyMood('sad');
     const buttons = [];
     if (!G.continued) {
       buttons.push({ text: icoText('i-video', t('continueAd')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) meltIce(); else { toast(t('noReward')); loseLevel(); } } });
@@ -546,12 +614,12 @@
     const body = G.level.goal === 'fish'
       ? `<p>${t('loseText')}</p><p class="sub"><svg viewBox="0 0 48 32" width="30" height="20" style="display:inline;vertical-align:-4px"><use href="#i-fish"/></svg> ${G.fishTotal - G.fishLeft}/${G.fishTotal}</p>`
       : `<p>${t('loseText')}</p><p class="sub">${G.score}/${G.level.target}</p>`;
-    modal({ title: t('lose'), ribbon: 'lose', body, buttons });
+    modal({ title: t('lose'), ribbon: 'lose', mascot: 'sad', body, buttons });
   }
 
   function classicOver() {
     G.over = true;
-    SND.lose(); vibrate([30, 40, 30]);
+    SND.lose(); vibrate([30, 40, 30]); buddyMood('sad');
     const isBest = G.score > S.best;
     const finish = () => {
       if (G.score > S.best) S.best = G.score;
@@ -567,7 +635,7 @@
       { text: t('playAgain'), cls: '', fn: () => { finish(); closeModal(); afterLevel(99, () => startClassic(false)); } },
     ] });
     modal({
-      title: t('gameOver'), ribbon: 'lose',
+      title: t('gameOver'), ribbon: isBest ? 'win' : 'lose', mascot: isBest ? 'happy' : 'sad',
       body: `<p class="sub">${t('score')}</p><div class="big-num">${G.score}</div>${isBest ? `<div class="new-best">${t('newBest')}</div>` : `<p class="sub">${t('best', { n: S.best })}</p>`}`,
       buttons,
     });
@@ -644,6 +712,9 @@
     $('modal-title').textContent = o.title;
     $('modal-title').className = 'ribbon' + (o.ribbon ? ' ' + o.ribbon : '');
     $('modal-body').innerHTML = o.body || '';
+    const mas = $('modal-mascot');
+    mas.setAttribute('class', 'mascot' + (o.mascot ? ' ' + o.mascot : ' hidden'));
+    $('modal').classList.toggle('celebrate', o.mascot === 'happy');
     const box = $('modal-buttons');
     box.innerHTML = '';
     const mk = (b) => {
@@ -695,8 +766,13 @@
     const r = stage.getBoundingClientRect();
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 4;
-      parts.push({ x: x + r.left, y: y + r.top, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, life: 1, color, size: 3 + Math.random() * 5, shape: Math.random() < 0.4 ? 'flake' : 'sq', rot: Math.random() * 6 });
+      const q = Math.random();
+      parts.push({ x: x + r.left, y: y + r.top, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, life: 1, color, size: 3 + Math.random() * 6, shape: q < 0.3 ? 'flake' : q < 0.75 ? 'shard' : 'spark', rot: Math.random() * 6 });
     }
+  }
+  function puff(x, y) {
+    const r = stage.getBoundingClientRect();
+    for (let k = 0; k < 2; k++) parts.push({ x: x + r.left + (Math.random() - 0.5) * 14, y: y + r.top, vx: (Math.random() - 0.5) * 1.6, vy: -0.6 - Math.random(), life: 0.6, color: 'rgba(240,250,255,.85)', size: 4 + Math.random() * 4, shape: 'dot', rot: 0, g: 0.02 });
   }
   function confetti() {
     const cols = ['#4fd8ff', '#ff6fb5', '#ffc93c', '#3fe0a8', '#9b6bff', '#ffffff'];
@@ -746,6 +822,21 @@
       ART.cell(g, x + ox, y + oy, s, col, G.board.kind[i]);
       if (hl.has(i)) { g.save(); g.globalAlpha = 0.35 + 0.15 * Math.sin(time / 90); ART.rr(g, x + 3, y + 3, cs - 6, cs - 6, cs * 0.18); g.fillStyle = '#fff'; g.fill(); g.restore(); }
     }
+    // a slow shine that sweeps across the ice now and then
+    const sweep = ((time / 2600) % 1.6) * 22 - 4;
+    if (sweep < 18) {
+      g.save();
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const i = r * N + c;
+        if (!G.board.color[i] || G.board.kind[i] === K.ROCK) continue;
+        const dd = Math.abs(r + c - sweep);
+        if (dd > 1.2) continue;
+        g.globalAlpha = 0.28 * (1 - dd / 1.2);
+        ART.rr(g, gx(c) + cs * 0.06, gy(r) + cs * 0.06, cs * 0.88, cs * 0.8, cs * 0.18);
+        g.fillStyle = '#ffffff'; g.fill();
+      }
+      g.restore();
+    }
     // ghost of the dragged piece, and a glow over the lines it would clear
     if (drag && drag.target && G.tray[drag.i]) {
       const cells = G.tray[drag.i];
@@ -782,6 +873,20 @@
       }
       return true;
     });
+    // tray panel with three soft wells
+    g.save();
+    ART.rr(g, 6, LY.trayY, LY.w - 12, LY.trayH - 6, 26);
+    const tg = g.createLinearGradient(0, LY.trayY, 0, LY.trayY + LY.trayH);
+    tg.addColorStop(0, 'rgba(200,235,255,0.20)'); tg.addColorStop(1, 'rgba(120,180,240,0.08)');
+    g.fillStyle = tg; g.fill();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(200,240,255,0.30)'; g.stroke();
+    for (let i = 0; i < 3; i++) {
+      const ctr = slotCenter(i);
+      const rw = LY.w / 3 - 22, rh = LY.trayH - 26;
+      ART.rr(g, ctr.x - rw / 2, ctr.y - rh / 2 - 2, rw, rh, 20);
+      g.fillStyle = 'rgba(6,24,64,0.28)'; g.fill();
+    }
+    g.restore();
     // tray
     const appear = Math.min(1, (time - G.trayT) / 260);
     for (let i = 0; i < 3; i++) {
@@ -826,6 +931,9 @@
       if (p.life <= 0 || p.y > innerHeight + 30) { parts.splice(k, 1); continue; }
       g.save(); g.globalAlpha = Math.min(1, p.life); g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = p.color; g.strokeStyle = p.color;
       if (p.shape === 'flake') { g.lineWidth = 2; g.beginPath(); for (let a = 0; a < 3; a++) { g.moveTo(-p.size, 0); g.lineTo(p.size, 0); g.rotate(Math.PI / 3); } g.stroke(); }
+      else if (p.shape === 'dot') { g.beginPath(); g.arc(0, 0, p.size * (1.6 - p.life), 0, Math.PI * 2); g.fill(); }
+      else if (p.shape === 'shard') { g.beginPath(); g.moveTo(0, -p.size); g.lineTo(p.size * 0.55, p.size * 0.4); g.lineTo(-p.size * 0.45, p.size * 0.6); g.closePath(); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.moveTo(0, -p.size); g.lineTo(p.size * 0.2, 0); g.lineTo(-p.size * 0.2, 0.1); g.fill(); }
+      else if (p.shape === 'spark') { g.fillStyle = '#fff'; g.beginPath(); for (let a = 0; a < 4; a++) { g.lineTo(0, -p.size); g.lineTo(p.size * 0.22, -p.size * 0.22); g.rotate(Math.PI / 2); } g.fill(); }
       else g.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.7);
       g.restore();
     }
