@@ -944,5 +944,5 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if ($('menu').classList.contains('active')) renderMenu(); });
   // first unlock of endless mode
   if (save.unlocked > ENDLESS_UNLOCK && !save.tips.endless) showTip('endless', () => {});
-  window.__tide = { get G() { return G; }, save, startLevel, startEndless, renderMenu, persist };
+  window.__tide = { get G() { return G; }, save, startLevel, startEndless, renderMenu, persist, finish: () => finish(), refresh: () => { G.disp = G.s.cells.slice(); renderHud(); renderQueue(false); renderBoosters(); } };
 })();
