@@ -216,6 +216,7 @@
   }
 
   function baseGame(mode) {
+    drag = null;
     return {
       mode, n: 0, level: null, board: null, tray: [], trayColors: [], trayT: 0, score: 0, combo: { streak: 0, miss: 0 },
       pieces: 0, fishTotal: 0, fishLeft: 0, over: false, continued: false, tool: null, anims: [], busy: false,
@@ -324,6 +325,11 @@
 
   const gx = (c) => LY.bx + LY.pad + c * LY.cell;
   const gy = (r) => LY.by + LY.pad + r * LY.cell;
+  // Size of one block in the tray for a piece (big pieces are drawn a bit smaller).
+  function trayCell(cells) {
+    const sz = L.size(cells);
+    return Math.min(LY.cell * 0.72, (LY.w / 3 - 14) / Math.max(3, sz.w), (LY.trayH - 20) / Math.max(3, sz.h));
+  }
   function slotCenter(i) { return { x: LY.w * (i + 0.5) / 3, y: LY.trayY + LY.trayH / 2 }; }
 
   // ---------- input ----------
@@ -363,7 +369,8 @@
     const cells = G.tray[drag.i];
     const sz = L.size(cells);
     const k = Math.min(1, (performance.now() - drag.t) / 120);
-    const s = LY.tcell + (LY.cell - LY.tcell) * k;
+    const tc = trayCell(cells);
+    const s = tc + (LY.cell - tc) * k;
     const cx = drag.x, cy = drag.y - drag.lift * k;
     return { cells, sz, s, left: cx - sz.w * s / 2, top: cy - sz.h * s / 2 };
   }
@@ -389,7 +396,8 @@
 
   function placePiece(i, r, c) {
     const cells = G.tray[i], color = G.trayColors[i];
-    const before = L.clone(G.board);
+    if (!cells || !L.canPlace(G.board, cells, r, c)) return;
+    if (drag && drag.i === i) drag = null;
     const res = L.place(G.board, cells, r, c, color, G.combo);
     G.tray[i] = null;
     G.pieces++;
@@ -427,7 +435,6 @@
     floatText(px, py - LY.cell * 0.3, '+' + res.points, res.lines ? 24 : 18, '#ffffff');
     if (G.mode === 'level') G.fishLeft -= res.fish.length;
     updateHud(res.fish.length > 0 || (G.mode === 'level' && G.level.goal === 'score'));
-    void before;
     if (G.tray.every((x) => !x)) newTray();
     checkEnd(res.fish.length ? 900 : 450);
     saveClassic();
@@ -613,7 +620,11 @@
     g.clearRect(0, 0, 440, 240);
     const s = 64;
     const row = (y, kinds) => { const x0 = 220 - kinds.length * s / 2; kinds.forEach((k, i) => { if (k === null) ART.slot(g, x0 + i * s, y, s); else ART.cell(g, x0 + i * s, y, s, k[0], k[1]); }); };
-    if (id === 'play') { row(40, [[1, 0], [1, 0], [0 + 5, 0], [0, 1], null, [4, 0]]); row(110, [null, null, [2, 0], [2, 0], [2, 0], null]); g.fillStyle = '#2a64d6'; g.font = '900 34px Nunito'; g.fillText('↑', 290, 230); }
+    if (id === 'play') {
+      row(150, [[1, 0], [1, 0], [1, 1], null, [1, 0], [1, 0]]);
+      ART.cell(g, 220, 18, s, 6, 0);
+      g.fillStyle = '#2a64d6'; g.font = '900 40px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('↓', 252, 130);
+    }
     else if (id === 'score') { row(80, [[6, 0], [6, 0], [6, 0], [3, 0], [3, 0]]); }
     else if (id === 'thick') { row(80, [[1, 2], [1, 2], [3, 0], [1, 2]]); }
     else if (id === 'rock') { row(80, [[2, 0], [1, 3], [5, 0], [1, 3]]); }
@@ -735,12 +746,18 @@
       ART.cell(g, x + ox, y + oy, s, col, G.board.kind[i]);
       if (hl.has(i)) { g.save(); g.globalAlpha = 0.35 + 0.15 * Math.sin(time / 90); ART.rr(g, x + 3, y + 3, cs - 6, cs - 6, cs * 0.18); g.fillStyle = '#fff'; g.fill(); g.restore(); }
     }
-    // ghost of the dragged piece
-    if (drag && drag.target) {
+    // ghost of the dragged piece, and a glow over the lines it would clear
+    if (drag && drag.target && G.tray[drag.i]) {
       const cells = G.tray[drag.i];
       const col = G.trayColors[drag.i];
-      cells.forEach(([dr, dc]) => ART.cell(g, gx(drag.target.c + dc), gy(drag.target.r + dr), cs, col, 0, 0.4));
-      hl.forEach((i) => { if (!G.board.color[i] && !cells.some(([dr, dc]) => (drag.target.r + dr) * N + drag.target.c + dc === i)) return; });
+      cells.forEach(([dr, dc]) => ART.cell(g, gx(drag.target.c + dc), gy(drag.target.r + dr), cs, col, 0, 0.45));
+      const glow = 0.55 + 0.25 * Math.sin(time / 110);
+      g.save();
+      g.lineWidth = 3; g.strokeStyle = `rgba(255,240,150,${glow})`; g.fillStyle = `rgba(255,250,210,${glow * 0.22})`;
+      g.shadowColor = 'rgba(255,220,90,.9)'; g.shadowBlur = 14;
+      drag.target.lines.rows.forEach((r) => { ART.rr(g, gx(0) - 2, gy(r) - 2, cs * N + 4, cs + 4, cs * 0.25); g.fill(); g.stroke(); });
+      drag.target.lines.cols.forEach((c) => { ART.rr(g, gx(c) - 2, gy(0) - 2, cs + 4, cs * N + 4, cs * 0.25); g.fill(); g.stroke(); });
+      g.restore();
     }
     // animations
     G.anims = G.anims.filter((a) => {
@@ -772,7 +789,7 @@
       if (!cells || (drag && drag.i === i && !drag.back)) continue;
       const sz = L.size(cells);
       const ctr = slotCenter(i);
-      let ts = LY.tcell;
+      let ts = trayCell(cells);
       const fitsNow = L.fits(G.board, cells);
       let sc = ease(appear);
       if (G.rotT && G.rotT.i === i) { const k = Math.min(1, (time - G.rotT.t) / 160); sc *= 0.85 + 0.15 * k; }
@@ -814,10 +831,10 @@
     }
     for (let k = texts.length - 1; k >= 0; k--) {
       const tx = texts[k];
-      const a = (time - tx.t0) / 900;
+      const a = (time - tx.t0) / 1300;
       if (a >= 1) { texts.splice(k, 1); continue; }
       const sc = a < 0.15 ? 0.6 + a / 0.15 * 0.5 : 1.1 - Math.min(0.1, (a - 0.15));
-      g.save(); g.globalAlpha = a > 0.7 ? (1 - a) / 0.3 : 1;
+      g.save(); g.globalAlpha = a > 0.8 ? (1 - a) / 0.2 : 1;
       g.translate(tx.x, tx.y - a * 40); g.scale(sc, sc);
       g.font = `900 ${tx.size}px Nunito, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 6; g.strokeStyle = 'rgba(10,30,80,.85)'; g.strokeText(tx.s, 0, 0);
@@ -868,11 +885,19 @@
   // Hooks for screenshots and tests (harmless in the real game).
   window.Frost = {
     S, startLevel, startClassic, show, get G() { return G; }, save, resize, placePiece,
-    debugFill(rows) { G.board = L.boardFromRows(rows, L.rng(3)); G.fishTotal = Math.max(G.fishTotal, L.countFish(G.board)); G.fishLeft = L.countFish(G.board); updateHud(); },
+    debugFill(rows) { G.board = L.boardFromRows(rows, L.rng(3)); G.fishTotal = G.fishLeft = L.countFish(G.board); updateHud(); },
     setTray(trays, colors) { G.tray = trays.map((r) => (r ? L.fromRows(r) : null)); if (colors) G.trayColors = colors; G.trayT = 0; },
     burstAt(r, c) { burst(gx(c) + LY.cell / 2, gy(r) + LY.cell / 2, '#4fd8ff', 12); },
     floatAt(r, c, s) { floatText(gx(c), gy(r), s, 34, '#ffe26a'); },
     win: () => winLevel(), lose: () => loseLevel(), over: () => classicOver(), settings: openSettings, closeModal,
-    dragDemo(i, r, c) { drag = { i, x: 0, y: 0, lift: 0, t: -1e9, target: null, back: null }; const cells = G.tray[i]; const sz = L.size(cells); updateDrag({ x: gx(c) + sz.w * LY.cell / 2, y: gy(r) + sz.h * LY.cell / 2 }); drag.y -= LY.cell * 1.2; },
+    // Shows a piece being dragged over (r, c), floating a little above it (for screenshots).
+    dragDemo(i, r, c) {
+      const cells = G.tray[i];
+      drag = { i, x: 0, y: 0, lift: LY.cell * 0.9, t: -1e9, target: null, back: null };
+      const sz = L.size(cells);
+      updateDrag({ x: gx(c) + sz.w * LY.cell / 2, y: gy(r) + sz.h * LY.cell / 2 + LY.cell * 0.9 });
+      drag.target = { r, c, lines: L.linesIfPlaced(G.board, cells, r, c) };
+      drag.x += LY.cell * 0.35; drag.y += LY.cell * 0.15;
+    },
   };
 })();
