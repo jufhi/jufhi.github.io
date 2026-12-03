@@ -1,4 +1,4 @@
-package com.spinletgames.twistyorchard;
+package com.spinletgames.tidepooltrio;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

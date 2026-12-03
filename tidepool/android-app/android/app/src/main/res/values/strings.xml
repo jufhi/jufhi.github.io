@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Twisty Orchard</string>
-    <string name="title_activity_main">Twisty Orchard</string>
-    <string name="package_name">com.spinletgames.twistyorchard</string>
-    <string name="custom_url_scheme">com.spinletgames.twistyorchard</string>
+    <string name="app_name">Tidepool Trio</string>
+    <string name="title_activity_main">Tidepool Trio</string>
+    <string name="package_name">com.spinletgames.tidepooltrio</string>
+    <string name="custom_url_scheme">com.spinletgames.tidepooltrio</string>
 </resources>

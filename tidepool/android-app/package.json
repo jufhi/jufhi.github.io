@@ -1,8 +1,8 @@
 {
-  "name": "twisty-orchard-android",
+  "name": "tidepool-trio-android",
   "version": "1.0.0",
   "private": true,
-  "description": "Android build of Twisty Orchard (Capacitor wrapper around ../spinlet/play)",
+  "description": "Android build of Tidepool Trio (Capacitor wrapper around ../play)",
   "scripts": {
     "sync": "cap sync android",
     "open": "cap open android"

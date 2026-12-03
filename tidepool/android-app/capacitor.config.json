@@ -1,8 +1,8 @@
 {
-  "appId": "com.spinletgames.twistyorchard",
-  "appName": "Twisty Orchard",
-  "webDir": "../spinlet/play",
+  "appId": "com.spinletgames.tidepooltrio",
+  "appName": "Tidepool Trio",
+  "webDir": "../play",
   "android": {
-    "backgroundColor": "#7cc35a"
+    "backgroundColor": "#1fa8dc"
   }
 }
