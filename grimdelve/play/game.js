@@ -37,7 +37,7 @@
     cssW = window.innerWidth; cssH = window.innerHeight;
     cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
     light.width = Math.ceil(cv.width / 2); light.height = Math.ceil(cv.height / 2);
-    scale = Math.min(cssW, cssH * 0.62) / (11 * T);
+    scale = Math.min(cssW, cssH * 0.62) / (9.5 * T);
     ps = scale * dpr;
     spriteKey = '';
   }
@@ -155,9 +155,9 @@
       cd: Math.max(0.55, 1 - 0.08 * (p.gear || 0)),
       speed: 118 * (1 + 0.04 * (f.boots || 0) + 0.08 * (p.boots || 0)),
       mine: 24 * (1 + 0.12 * (f.pick || 0) + 0.25 * (p.hone || 0) + (cls.mine || 0)),
-      magnet: 46 * (1 + 0.1 * (f.magnet || 0) + 0.3 * (p.magnet || 0) + (cls.magnet || 0)),
+      magnet: 68 * (1 + 0.1 * (f.magnet || 0) + 0.3 * (p.magnet || 0) + (cls.magnet || 0)),
       greed: 1 + 0.1 * (f.greed || 0) + 0.15 * (p.greed || 0),
-      regen: 0.5 * (p.regen || 0),
+      regen: 0.4 + 0.6 * (p.regen || 0),
     };
   }
 
@@ -179,7 +179,7 @@
     return run;
   }
 
-  function xpNeed(l) { return Math.floor(5 + (l - 1) * 4.5 + Math.pow(l - 1, 1.7) * 0.6); }
+  function xpNeed(l) { return Math.floor(3 + (l - 1) * 3.2 + Math.pow(l - 1, 1.6) * 0.5); }
 
   function addWeapon(id) {
     const w = run.weapons.find((x) => x.id === id);
@@ -288,7 +288,7 @@
     run.parts.push({ x, y, vx, vy, life, max: life, color, size, grav: grav || 0, add: !!add });
   }
   function text(x, y, s, color, size) {
-    if (run.texts.length > 40) run.texts.shift();
+    if (run.texts.length > 24) return;
     run.texts.push({ x, y, s, color: color || '#fff', size: size || 13, life: 0.7 });
   }
   function flash(x, y, r, life) { run.lights.push({ x, y, r, life, max: life }); }
@@ -338,7 +338,7 @@
   // ---------- enemies ----------
   function spawnEnemy(type, x, y) {
     const b = D.ENEMIES[type];
-    const hpMul = type === 'boss' ? run.mult : run.mult * (1 + (run.t / D.RUN_TIME) * 1.1);
+    const hpMul = type === 'boss' ? run.mult : run.mult * (1 + (run.t / D.RUN_TIME) * 0.9);
     const e = { type, x, y, r: b.r, hp: b.hp * hpMul, max: b.hp * hpMul, speed: b.speed * (1 + 0.05 * run.di) * (0.9 + Math.random() * 0.2),
       dmg: b.dmg * (1 + 0.25 * run.di), xp: b.xp, vx: 0, vy: 0, kx: 0, ky: 0, pop: 0, seed: Math.random() * 10, shoot: 1 + Math.random() * 2, fuse: -1, cd: {}, a1: 3, a2: 5 };
     run.enemies.push(e);
@@ -377,7 +377,7 @@
     run.spawnT = interval;
     const weights = [{ id: 'mite', weight: 10 }];
     if (t > 20) weights.push({ id: 'bat', weight: 5 });
-    if (t > 55) weights.push({ id: 'spit', weight: 3 });
+    if (t > 75) weights.push({ id: 'spit', weight: 2.5 });
     if (t > 85) weights.push({ id: 'puff', weight: 3 });
     if (t > 125) weights.push({ id: 'golem', weight: 1.6 });
     const group = 1 + Math.floor(t / 55);
@@ -402,7 +402,7 @@
     dmg *= run.stats.might;
     e.hp -= dmg; e.pop = 0.12;
     if (e.type !== 'boss') { e.kx += kx || 0; e.ky += ky || 0; }
-    text(e.x + (Math.random() - 0.5) * 8, e.y - e.r, Math.round(dmg), dmg >= 30 ? '#ffd35a' : '#fff', dmg >= 30 ? 15 : 12);
+    text(e.x + (Math.random() - 0.5) * 8, e.y - e.r, Math.round(dmg), dmg >= 30 ? '#ffd35a' : '#fff', dmg >= 30 ? 13 : 10);
     S.play('hit', 45);
     if (e.hp <= 0) killEnemy(e);
   }
@@ -413,15 +413,15 @@
     for (let k = 0; k < 8; k++) part(e.x, e.y, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160, 0.45, col, 3, 0);
     if (e.type === 'boss') { victoryBlast(e); return; }
     drop(e.x, e.y, e.xp >= 5 ? 'big' : 'gem', e.xp);
-    if (Math.random() < 0.05 + (e.type === 'golem' ? 0.5 : 0)) drop(e.x, e.y, 'gold', 1 + Math.floor(run.di / 2));
-    if (Math.random() < 0.006) drop(e.x, e.y, 'meat', 30);
+    if (Math.random() < 0.08 + (e.type === 'golem' ? 0.5 : 0)) drop(e.x, e.y, 'gold', 1 + Math.floor(run.di / 2));
+    if (Math.random() < 0.015) drop(e.x, e.y, 'meat', 30);
     if (e.type === 'puff') explode(e.x, e.y, 46, 10, 'enemy');
   }
 
   function hurtPlayer(dmg) {
     const p = run.player;
     if (p.inv > 0 || run.over) return;
-    p.hp -= dmg; p.inv = 0.6; run.shake = Math.max(run.shake, 5);
+    p.hp -= dmg; p.inv = 0.7; run.shake = Math.max(run.shake, 5);
     S.play('hurt', 120);
     if (p.hp <= 0) { p.hp = 0; playerDown(); }
   }
@@ -473,7 +473,7 @@
         e.a1 -= dt; e.a2 -= dt;
         if (e.a1 <= 0) { // acid ring
           e.a1 = 3.4;
-          for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.28 + time; run.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, life: 3, dmg: 12 * (1 + 0.25 * run.di) }); }
+          for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.28 + time; run.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, life: 3, dmg: 10 * (1 + 0.25 * run.di) }); }
         }
         if (e.a2 <= 0) { // call the brood
           e.a2 = 5.5;
@@ -512,13 +512,13 @@
           sp = dist < 110 ? -e.speed * 0.5 : 0;
           e.shoot -= dt;
           if (e.shoot <= 0) {
-            e.shoot = 2.3;
-            run.foes.push({ x: e.x, y: e.y, vx: (dx / dist) * 150, vy: (dy / dist) * 150, life: 2.2, dmg: 9 * (1 + 0.25 * run.di) });
+            e.shoot = 3.0;
+            run.foes.push({ x: e.x, y: e.y, vx: (dx / dist) * 120, vy: (dy / dist) * 120, life: 2.6, dmg: 7 * (1 + 0.25 * run.di) });
           }
         }
         if (b.boom) {
-          if (e.fuse < 0 && dist < 34) e.fuse = 0.55;
-          if (e.fuse >= 0) { sp = 0; e.fuse -= dt; if (e.fuse <= 0) { e.hp = 0; explode(e.x, e.y, 58, 22, 'enemy'); run.kills++; drop(e.x, e.y, 'gem', e.xp); continue; } }
+          if (e.fuse < 0 && dist < 34) e.fuse = 0.75;
+          if (e.fuse >= 0) { sp = 0; e.fuse -= dt; if (e.fuse <= 0) { e.hp = 0; explode(e.x, e.y, 58, 16, 'enemy'); run.kills++; drop(e.x, e.y, 'gem', e.xp); continue; } }
         }
       }
       e.vx = mx * sp; e.vy = my * sp;
@@ -775,7 +775,10 @@
     updateEnemies(dt);
     updatePickups(dt);
     updateFx(dt);
-    if (run.pendingLevels > 0 && !paused && !run.over) { run.pendingLevels--; openLevelUp('level'); }
+    if (!paused && !run.over) {
+      if (run.pendingChests > 0) { run.pendingChests--; openLevelUp('chest'); }
+      else if (run.pendingLevels > 0) { run.pendingLevels--; openLevelUp('level'); }
+    }
   }
 
   // ---------- rendering ----------
@@ -874,7 +877,7 @@
     const lw = light.width / cv.width;
     const fog = P.fog;
     lctx.globalCompositeOperation = 'source-over';
-    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.9 : 0.94) + ')';
+    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.86 : 0.9) + ')';
     lctx.fillRect(0, 0, light.width, light.height);
     lctx.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r, a) => {
@@ -884,9 +887,9 @@
       g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(0.55, 'rgba(0,0,0,' + a * 0.8 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
       lctx.fillStyle = g; lctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
     };
-    const lampR = 170 + Math.sin(time * 13) * 3 + Math.sin(time * 7.3) * 4;
+    const lampR = 200 + Math.sin(time * 13) * 3 + Math.sin(time * 7.3) * 4;
     hole(p.x + p.fx * 20, p.y + p.fy * 20 - 6, lampR, 1);
-    hole(p.x, p.y, 70, 1);
+    hole(p.x, p.y, 90, 1);
     for (const [x, y, r] of glow) hole(x, y, r, 0.55);
     if (R.lights) for (const q of R.lights) hole(q.x, q.y, q.r, q.life / q.max);
     if (R.weapons) for (const w of R.weapons) {
@@ -931,7 +934,7 @@
       c.globalAlpha = 1;
     }
     // hurt vignette
-    if (run && run.player.inv > 0.3) {
+    if (run && run.player.inv > 0.3 && run.player.inv <= 0.7) {
       const g = c.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.3, cv.width / 2, cv.height / 2, cv.height * 0.75);
       g.addColorStop(0, 'rgba(200,0,0,0)'); g.addColorStop(1, 'rgba(200,0,0,' + (run.player.inv - 0.3) + ')');
       c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
@@ -1026,7 +1029,7 @@
     run.gold += (8 + 4 * run.di) * run.stats.greed;
     for (let k = 0; k < 4; k++) drop(x, y, 'gold', 1 + Math.floor(run.di / 2));
     flash(x, y, 120, 0.6);
-    setTimeout(() => { if (run && !run.over) { if (paused) run.pendingLevels++; else openLevelUp('chest'); } }, 250);
+    run.pendingChests = (run.pendingChests || 0) + 1;
   }
 
   function openPause() {
@@ -1274,8 +1277,8 @@
     if (mode === 'game' && run && !paused) {
       const steps = dt > 1 / 45 ? 2 : 1;
       for (let k = 0; k < steps; k++) update(dt / steps);
-      updateHud();
     }
+    if (mode === 'game' && run) updateHud();
     render();
     requestAnimationFrame(frame);
   }

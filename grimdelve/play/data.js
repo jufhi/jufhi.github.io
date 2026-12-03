@@ -68,8 +68,8 @@
 
   // hp, speed (px/s), dmg on touch, xp gem value, radius, chew = rock damage per second
   const ENEMIES = {
-    mite: { hp: 11, speed: 46, dmg: 8, xp: 1, r: 11, chew: 7 },
-    bat: { hp: 7, speed: 82, dmg: 6, xp: 1, r: 10, fly: true },
+    mite: { hp: 11, speed: 46, dmg: 6, xp: 1, r: 11, chew: 7 },
+    bat: { hp: 7, speed: 80, dmg: 5, xp: 1, r: 10, fly: true },
     spit: { hp: 20, speed: 38, dmg: 8, xp: 3, r: 12, chew: 5, ranged: true },
     puff: { hp: 14, speed: 52, dmg: 0, xp: 2, r: 12, chew: 6, boom: true },
     golem: { hp: 75, speed: 30, dmg: 18, xp: 7, r: 17, chew: 40 },

@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
   padding: calc(12px + var(--safe-top)) 16px calc(18px + var(--safe-bottom)); }
 #menu { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 0%, rgba(10,6,4,.35) 60%, rgba(10,6,4,.8) 100%); }
-body.has-banner #menu { padding-bottom: calc(70px + var(--safe-bottom)); }
+body.has-banner #menu, body.has-banner .panel-screen { padding-bottom: calc(70px + var(--safe-bottom)); }
 .top { width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .top h2 { margin: 0; font-size: 1.4rem; flex: 1; text-align: center; }
 .logo { margin-top: 4vh; text-align: center; }
