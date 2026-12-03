@@ -1,0 +1,1288 @@
+/* Grimdelve: a dwarf survival-digging roguelite. Engine, game rules and UI. */
+(function () {
+  'use strict';
+  const D = window.GD_DATA, A = window.GD_ART, S = window.GD_AUDIO;
+  const Ads = window.GrimAds || { noAds: true, showRewarded: async () => true, runFinished: async () => {}, showBanner() {}, hideBanner() {}, onChange() {}, canBuy: () => false, hasPrivacySettings: () => false };
+
+  // ---------- constants ----------
+  const T = 32; // tile size in world pixels
+  const MW = 64, MH = 64;
+  const EMPTY = 0, DIRT = 1, STONE = 2, HARD = 3, GOLD = 4, CRYSTAL = 5, BEDROCK = 6, CHEST = 7;
+  const TILE_HP = [0, 10, 22, 45, 22, 22, Infinity, 6];
+  const MAX_WEAPONS = 4, MAX_PERKS = 4;
+  const PRIVACY_URL = 'https://jufhi.github.io/grimdelve/privacy-policy.html';
+
+  // ---------- save ----------
+  const SAVE_KEY = 'grim.save.v1';
+  const save = Object.assign({ gold: 0, forge: {}, owned: { oak: true }, dwarf: 'oak', unlocked: 1, depth: 1, best: {}, runs: 0, sound: true, lang: null, tut: false }, (() => {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; }
+  })());
+  function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+  S.enabled = save.sound;
+
+  let lang = save.lang || ((navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en');
+  const tr = (k) => (D.TEXT[lang] && D.TEXT[lang][k]) || D.TEXT.en[k] || k;
+  const L = (o) => (o ? o[lang] || o.en : '');
+
+  // ---------- canvas ----------
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const light = document.createElement('canvas');
+  const lctx = light.getContext('2d');
+  let cssW = 0, cssH = 0, dpr = 1, scale = 1, ps = 1; // ps = device pixels per world pixel
+  let sprites = null, spriteKey = '';
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cssW = window.innerWidth; cssH = window.innerHeight;
+    cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+    light.width = Math.ceil(cv.width / 2); light.height = Math.ceil(cv.height / 2);
+    scale = Math.min(cssW, cssH * 0.62) / (11 * T);
+    ps = scale * dpr;
+    spriteKey = '';
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function ensureSprites(depthIdx) {
+    const key = ps.toFixed(3) + ':' + depthIdx;
+    if (key === spriteKey) return;
+    spriteKey = key;
+    const P = D.DEPTHS[depthIdx];
+    const sh = (draw) => A.sprite(T, T, ps, 0, 0, draw);
+    sprites = {
+      P,
+      tiles: A.makeTiles(P, ps, T),
+      actors: A.makeActors(D.DWARVES, ps),
+      bits: A.makeBits(ps, P),
+      shadowTop: sh((g) => { const gr = g.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, T, 12); }),
+      shadowL: sh((g) => { const gr = g.createLinearGradient(0, 0, 8, 0); gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, T); }),
+      shadowR: sh((g) => { const gr = g.createLinearGradient(T, 0, T - 8, 0); gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(T - 8, 0, 8, T); }),
+      lip: sh((g) => { const gr = g.createLinearGradient(0, T - 8, 0, T); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = gr; g.fillRect(0, T - 8, T, 8); }),
+      rim: sh((g) => { g.fillStyle = 'rgba(255,240,220,.16)'; g.fillRect(0, 0, T, 2.5); }),
+      cracks: [1, 2, 3].map((n) => sh((g) => {
+        const r = A.rng(n * 31);
+        g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.6;
+        for (let k = 0; k < n * 2; k++) {
+          let x = 16, y = 16; g.beginPath(); g.moveTo(x, y);
+          const a = r() * 6.28;
+          for (let s = 0; s < 3; s++) { x += Math.cos(a + (r() - 0.5)) * 6; y += Math.sin(a + (r() - 0.5)) * 6; g.lineTo(x, y); }
+          g.stroke();
+        }
+      })),
+    };
+  }
+
+  // ---------- map ----------
+  function genMap(depth, seed) {
+    const r = A.rng(seed);
+    const N = MW * MH;
+    let g = new Uint8Array(N);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      g[y * MW + x] = (x < 2 || y < 2 || x >= MW - 2 || y >= MH - 2) ? 1 : (r() < 0.47 ? 1 : 0);
+    }
+    for (let it = 0; it < 4; it++) {
+      const n = new Uint8Array(N);
+      for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+        if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1) { n[y * MW + x] = 1; continue; }
+        let c = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c += g[(y + dy) * MW + x + dx];
+        n[y * MW + x] = c >= 5 ? 1 : 0;
+      }
+      g = n;
+    }
+    const cx = MW >> 1, cy = MH >> 1;
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      if (Math.hypot(x - cx, y - cy) < 3.6) g[y * MW + x] = 0;
+    }
+    // smooth value noise for rock hardness
+    const G = 7, gw = Math.ceil(MW / G) + 2;
+    const grid = []; for (let i = 0; i < gw * gw; i++) grid.push(r());
+    const noise = (x, y) => {
+      const fx = x / G, fy = y / G, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+      const a = grid[iy * gw + ix], b = grid[iy * gw + ix + 1], c = grid[(iy + 1) * gw + ix], d = grid[(iy + 1) * gw + ix + 1];
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+    };
+    const tiles = new Uint8Array(N), hp = new Float32Array(N);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      const i = y * MW + x;
+      if (x === 0 || y === 0 || x === MW - 1 || y === MH - 1) tiles[i] = BEDROCK;
+      else if (g[i]) {
+        const h = noise(x, y) * 0.9 + Math.hypot(x - cx, y - cy) / 80 + (r() - 0.5) * 0.12;
+        tiles[i] = h < 0.5 ? DIRT : h < 0.86 ? STONE : HARD;
+      }
+    }
+    const isRock = (i) => tiles[i] >= DIRT && tiles[i] <= HARD;
+    function vein(type, size) {
+      for (let tries = 0; tries < 40; tries++) {
+        let x = 2 + Math.floor(r() * (MW - 4)), y = 2 + Math.floor(r() * (MH - 4));
+        if (!isRock(y * MW + x) || Math.hypot(x - cx, y - cy) < 5) continue;
+        for (let k = 0; k < size; k++) {
+          const i = y * MW + x;
+          if (isRock(i)) tiles[i] = type;
+          const d = Math.floor(r() * 4);
+          x = Math.max(1, Math.min(MW - 2, x + [1, -1, 0, 0][d])); y = Math.max(1, Math.min(MH - 2, y + [0, 0, 1, -1][d]));
+        }
+        return;
+      }
+    }
+    for (let k = 0; k < 26; k++) vein(GOLD, 3 + Math.floor(r() * 4));
+    for (let k = 0; k < 16; k++) vein(CRYSTAL, 2 + Math.floor(r() * 3));
+    for (let k = 0, placed = 0; k < 400 && placed < 6; k++) {
+      const x = 2 + Math.floor(r() * (MW - 4)), y = 2 + Math.floor(r() * (MH - 4));
+      if (isRock(y * MW + x) && Math.hypot(x - cx, y - cy) > 9) { tiles[y * MW + x] = CHEST; placed++; }
+    }
+    for (let i = 0; i < N; i++) hp[i] = TILE_HP[tiles[i]];
+    return { tiles, hp };
+  }
+
+  // ---------- state ----------
+  let mode = 'menu'; // menu | game | forge | dwarves
+  let paused = false;
+  let run = null;
+  let menuScene = null;
+  let time = 0;
+  const input = { x: 0, y: 0, keys: {}, joyId: null, ox: 0, oy: 0 };
+
+  const dwarfById = (id) => D.DWARVES.find((d) => d.id === id) || D.DWARVES[0];
+
+  function calcStats() {
+    const f = save.forge, p = run.perks, cls = dwarfById(run.dwarf).bonus;
+    return {
+      maxHp: Math.round((100 + 15 * (f.hp || 0) + (cls.hp || 0)) * (1 + 0.2 * (p.beard || 0))),
+      might: 1 + 0.06 * (f.might || 0) + 0.12 * (p.might || 0) + (cls.might || 0),
+      cd: Math.max(0.55, 1 - 0.08 * (p.gear || 0)),
+      speed: 118 * (1 + 0.04 * (f.boots || 0) + 0.08 * (p.boots || 0)),
+      mine: 24 * (1 + 0.12 * (f.pick || 0) + 0.25 * (p.hone || 0) + (cls.mine || 0)),
+      magnet: 46 * (1 + 0.1 * (f.magnet || 0) + 0.3 * (p.magnet || 0) + (cls.magnet || 0)),
+      greed: 1 + 0.1 * (f.greed || 0) + 0.15 * (p.greed || 0),
+      regen: 0.5 * (p.regen || 0),
+    };
+  }
+
+  function newRun(depth) {
+    const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+    const m = genMap(depth, seed);
+    const dw = dwarfById(save.dwarf);
+    run = {
+      depth, di: depth - 1, mult: 1 + 0.5 * (depth - 1), t: 0,
+      tiles: m.tiles, hp: m.hp, flow: new Float32Array(MW * MH), flowT: 0, flowDirty: true, flowTile: -1,
+      player: { x: (MW / 2) * T, y: (MH / 2) * T, r: 11, hp: 100, inv: 0, fx: 1, fy: 0, moving: false, mineT: 0, walkT: 0 },
+      dwarf: dw.id, weapons: [], perks: {}, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [],
+      level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [60, 120, 180],
+      boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
+    };
+    run.stats = calcStats();
+    run.player.hp = run.stats.maxHp;
+    addWeapon(dw.weapon);
+    return run;
+  }
+
+  function xpNeed(l) { return Math.floor(5 + (l - 1) * 4.5 + Math.pow(l - 1, 1.7) * 0.6); }
+
+  function addWeapon(id) {
+    const w = run.weapons.find((x) => x.id === id);
+    if (w) { w.lvl = Math.min(5, w.lvl + 1); return; }
+    run.weapons.push({ id, lvl: 1, t: 0.4, ang: 0, aim: 0 });
+  }
+  function addPerk(id) {
+    const before = run.stats.maxHp;
+    run.perks[id] = Math.min(5, (run.perks[id] || 0) + 1);
+    run.stats = calcStats();
+    const p = run.player;
+    if (run.stats.maxHp > before) p.hp += run.stats.maxHp - before;
+    if (id === 'beard') p.hp = Math.min(run.stats.maxHp, p.hp + 20);
+  }
+
+  // ---------- tiles ----------
+  const tileAt = (x, y) => {
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return -1;
+    return ty * MW + tx;
+  };
+  const solidI = (i) => i < 0 || run.tiles[i] !== EMPTY;
+
+  function damageTile(i, amt, src) {
+    if (i < 0) return;
+    const ty = run.tiles[i];
+    if (ty === EMPTY || ty === BEDROCK) return;
+    if (src === 'enemy' && ty === CHEST) return;
+    run.hp[i] -= amt;
+    if (src === 'player' && Math.random() < 0.5) {
+      const x = (i % MW) * T + T / 2, y = Math.floor(i / MW) * T + T / 2;
+      chips(x, y, ty, 2);
+    }
+    if (run.hp[i] <= 0) breakTile(i, src !== 'enemy');
+  }
+
+  function tileColor(ty) {
+    const P = D.DEPTHS[run.di];
+    return ty === DIRT ? P.dirt : ty === HARD ? P.hard : ty === GOLD ? '#f2c230' : ty === CRYSTAL ? P.accent : ty === CHEST ? '#9a6233' : P.stone;
+  }
+  function chips(x, y, ty, n) {
+    const col = tileColor(ty);
+    for (let k = 0; k < n; k++) part(x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 120, -40 - Math.random() * 80, 0.5, col, 2.5 + Math.random() * 2, 300);
+  }
+
+  function breakTile(i, drops) {
+    const ty = run.tiles[i];
+    run.tiles[i] = EMPTY; run.hp[i] = 0; run.flowDirty = true;
+    const x = (i % MW) * T + T / 2, y = Math.floor(i / MW) * T + T / 2;
+    chips(x, y, ty, 7);
+    S.play('crumble', 70);
+    if (!drops) return;
+    const gv = 1 + Math.floor((run.depth - 1) / 2);
+    if (ty === GOLD) { const n = 2 + (Math.random() < 0.5 ? 1 : 0); for (let k = 0; k < n; k++) drop(x, y, 'gold', gv); }
+    else if (ty === CRYSTAL) { drop(x, y, 'big', 6); drop(x, y, 'gem', 1); }
+    else if (ty === CHEST) openChest(x, y);
+    else if (Math.random() < (ty === HARD ? 0.12 : 0.04)) drop(x, y, 'gem', 1);
+  }
+
+  // ---------- flow field (Dijkstra from the player; rock costs more, so foes tunnel when needed) ----------
+  const heapI = new Int32Array(MW * MH * 4), heapD = new Float32Array(MW * MH * 4);
+  function computeFlow() {
+    const dist = run.flow; dist.fill(1e9);
+    const start = tileAt(run.player.x, run.player.y);
+    if (start < 0) return;
+    let n = 0;
+    const push = (i, d) => {
+      let k = n++;
+      while (k > 0) { const p = (k - 1) >> 1; if (heapD[p] <= d) break; heapI[k] = heapI[p]; heapD[k] = heapD[p]; k = p; }
+      heapI[k] = i; heapD[k] = d;
+    };
+    const pop = () => {
+      const top = heapI[0]; n--;
+      const li = heapI[n], ld = heapD[n];
+      let k = 0;
+      for (;;) {
+        let c = k * 2 + 1; if (c >= n) break;
+        if (c + 1 < n && heapD[c + 1] < heapD[c]) c++;
+        if (heapD[c] >= ld) break;
+        heapI[k] = heapI[c]; heapD[k] = heapD[c]; k = c;
+      }
+      heapI[k] = li; heapD[k] = ld;
+      return top;
+    };
+    dist[start] = 0; push(start, 0);
+    const tiles = run.tiles, hp = run.hp;
+    while (n > 0) {
+      const d0 = heapD[0], i = pop();
+      if (d0 > dist[i]) continue;
+      const x = i % MW, y = (i / MW) | 0;
+      for (let k = 0; k < 4; k++) {
+        const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
+        if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+        const j = ny * MW + nx, tt = tiles[j];
+        if (tt === BEDROCK || tt === CHEST) continue;
+        const nd = d0 + (tt === EMPTY ? 1 : 1 + hp[j] / 5);
+        if (nd < dist[j] && n < heapI.length - 1) { dist[j] = nd; push(j, nd); }
+      }
+    }
+    run.flowDirty = false; run.flowTile = start;
+  }
+
+  // ---------- helpers ----------
+  function part(x, y, vx, vy, life, color, size, grav, add) {
+    if (run.parts.length > 420) run.parts.shift();
+    run.parts.push({ x, y, vx, vy, life, max: life, color, size, grav: grav || 0, add: !!add });
+  }
+  function text(x, y, s, color, size) {
+    if (run.texts.length > 40) run.texts.shift();
+    run.texts.push({ x, y, s, color: color || '#fff', size: size || 13, life: 0.7 });
+  }
+  function flash(x, y, r, life) { run.lights.push({ x, y, r, life, max: life }); }
+  function drop(x, y, kind, v) {
+    const a = Math.random() * 6.28, s = 40 + Math.random() * 60;
+    run.pickups.push({ x, y, kind, v, vx: Math.cos(a) * s, vy: Math.sin(a) * s, mag: false, t: 0 });
+  }
+  function collide(e) {
+    const r = e.r;
+    const x0 = Math.floor((e.x - r) / T), x1 = Math.floor((e.x + r) / T), y0 = Math.floor((e.y - r) / T), y1 = Math.floor((e.y + r) / T);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      if (tx >= 0 && ty >= 0 && tx < MW && ty < MH && run.tiles[ty * MW + tx] === EMPTY) continue;
+      const cx = Math.max(tx * T, Math.min(e.x, tx * T + T)), cy = Math.max(ty * T, Math.min(e.y, ty * T + T));
+      let dx = e.x - cx, dy = e.y - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= r * r) continue;
+      if (d2 > 0.0001) {
+        const d = Math.sqrt(d2), push = r - d;
+        e.x += (dx / d) * push; e.y += (dy / d) * push;
+      } else {
+        const mx = tx * T + T / 2, my = ty * T + T / 2;
+        dx = e.x - mx; dy = e.y - my;
+        if (Math.abs(dx) > Math.abs(dy)) e.x = mx + Math.sign(dx || 1) * (T / 2 + r); else e.y = my + Math.sign(dy || 1) * (T / 2 + r);
+      }
+    }
+  }
+  function nearest(x, y, maxR) {
+    let best = null, bd = maxR * maxR;
+    for (const e of run.enemies) {
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function lineClear(x0, y0, x1, y1) {
+    const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 12);
+    for (let k = 1; k < n; k++) if (solidI(tileAt(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n))) return false;
+    return true;
+  }
+  function pickWeighted(list) {
+    let sum = 0; for (const o of list) sum += o.weight;
+    let r = Math.random() * sum;
+    for (const o of list) { r -= o.weight; if (r <= 0) return o; }
+    return list[list.length - 1];
+  }
+
+  // ---------- enemies ----------
+  function spawnEnemy(type, x, y) {
+    const b = D.ENEMIES[type];
+    const hpMul = type === 'boss' ? run.mult : run.mult * (1 + (run.t / D.RUN_TIME) * 1.1);
+    const e = { type, x, y, r: b.r, hp: b.hp * hpMul, max: b.hp * hpMul, speed: b.speed * (1 + 0.05 * run.di) * (0.9 + Math.random() * 0.2),
+      dmg: b.dmg * (1 + 0.25 * run.di), xp: b.xp, vx: 0, vy: 0, kx: 0, ky: 0, pop: 0, seed: Math.random() * 10, shoot: 1 + Math.random() * 2, fuse: -1, cd: {}, a1: 3, a2: 5 };
+    run.enemies.push(e);
+    return e;
+  }
+  function spawnPoint(minD, maxD) {
+    const p = run.player;
+    let rockFallback = -1;
+    for (let k = 0; k < 16; k++) {
+      const a = Math.random() * 6.28, d = minD + Math.random() * (maxD - minD);
+      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+      const tx = Math.floor(x / T), ty = Math.floor(y / T);
+      if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) continue;
+      const i = ty * MW + tx;
+      if (run.tiles[i] === EMPTY) return { x: tx * T + T / 2, y: ty * T + T / 2 };
+      if (run.tiles[i] !== BEDROCK && run.tiles[i] !== CHEST && rockFallback < 0) rockFallback = i;
+    }
+    if (rockFallback >= 0) { // burst out of the wall
+      breakTile(rockFallback, false);
+      return { x: (rockFallback % MW) * T + T / 2, y: Math.floor(rockFallback / MW) * T + T / 2 };
+    }
+    return null;
+  }
+  function spawner(dt) {
+    const t = run.t;
+    run.spawnT -= dt;
+    if (run.swarms.length && t >= run.swarms[0]) {
+      run.swarms.shift();
+      showBig(tr('swarm'), 1600);
+      const type = Math.random() < 0.5 ? 'bat' : 'mite';
+      for (let k = 0; k < 12 + run.di * 2; k++) { const s = spawnPoint(230, 300); if (s) spawnEnemy(type, s.x, s.y); }
+    }
+    if (run.spawnT > 0 || run.enemies.length > 140) return;
+    let interval = Math.max(0.22, 1.25 - 0.9 * (t / D.RUN_TIME)) / (1 + 0.12 * run.di);
+    if (run.bossSpawned) interval *= 2.2;
+    run.spawnT = interval;
+    const weights = [{ id: 'mite', weight: 10 }];
+    if (t > 20) weights.push({ id: 'bat', weight: 5 });
+    if (t > 55) weights.push({ id: 'spit', weight: 3 });
+    if (t > 85) weights.push({ id: 'puff', weight: 3 });
+    if (t > 125) weights.push({ id: 'golem', weight: 1.6 });
+    const group = 1 + Math.floor(t / 55);
+    for (let k = 0; k < group; k++) {
+      const s = spawnPoint(260, 380);
+      if (s) spawnEnemy(pickWeighted(weights).id, s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10);
+    }
+  }
+  function spawnBoss() {
+    run.bossSpawned = true;
+    const s = spawnPoint(280, 320) || { x: run.player.x + 300, y: run.player.y };
+    run.boss = spawnEnemy('boss', s.x, s.y);
+    showBig(tr('bossWarn'), 2400);
+    S.play('roar');
+    run.shake = 10;
+    document.getElementById('bossbar').classList.remove('hidden');
+    document.getElementById('bossname').textContent = tr('boss');
+  }
+
+  function hurtEnemy(e, dmg, kx, ky) {
+    if (e.hp <= 0) return;
+    dmg *= run.stats.might;
+    e.hp -= dmg; e.pop = 0.12;
+    if (e.type !== 'boss') { e.kx += kx || 0; e.ky += ky || 0; }
+    text(e.x + (Math.random() - 0.5) * 8, e.y - e.r, Math.round(dmg), dmg >= 30 ? '#ffd35a' : '#fff', dmg >= 30 ? 15 : 12);
+    S.play('hit', 45);
+    if (e.hp <= 0) killEnemy(e);
+  }
+  function killEnemy(e) {
+    run.kills++;
+    S.play('kill', 40);
+    const col = { mite: '#7a4a96', bat: '#5a4248', spit: '#6fae3a', puff: '#d95a48', golem: '#77706a', boss: '#7a4a96' }[e.type];
+    for (let k = 0; k < 8; k++) part(e.x, e.y, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160, 0.45, col, 3, 0);
+    if (e.type === 'boss') { victoryBlast(e); return; }
+    drop(e.x, e.y, e.xp >= 5 ? 'big' : 'gem', e.xp);
+    if (Math.random() < 0.05 + (e.type === 'golem' ? 0.5 : 0)) drop(e.x, e.y, 'gold', 1 + Math.floor(run.di / 2));
+    if (Math.random() < 0.006) drop(e.x, e.y, 'meat', 30);
+    if (e.type === 'puff') explode(e.x, e.y, 46, 10, 'enemy');
+  }
+
+  function hurtPlayer(dmg) {
+    const p = run.player;
+    if (p.inv > 0 || run.over) return;
+    p.hp -= dmg; p.inv = 0.6; run.shake = Math.max(run.shake, 5);
+    S.play('hurt', 120);
+    if (p.hp <= 0) { p.hp = 0; playerDown(); }
+  }
+
+  function explode(x, y, R, dmg, src) {
+    S.play('boom', 60);
+    run.shake = Math.max(run.shake, src === 'enemy' ? 4 : 7);
+    flash(x, y, R * 2.2, 0.35);
+    for (let k = 0; k < 22; k++) {
+      const a = Math.random() * 6.28, s = 60 + Math.random() * 220;
+      part(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.5, k % 3 ? '#ffb347' : '#ffe58a', 3 + Math.random() * 3, 0, true);
+    }
+    for (let k = 0; k < 8; k++) part(x, y, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, 0.9, 'rgba(90,80,70,.6)', 9, -20);
+    if (src === 'enemy') {
+      const p = run.player;
+      if (Math.hypot(p.x - x, p.y - y) < R + p.r) hurtPlayer(dmg * (1 + 0.25 * run.di));
+    } else {
+      for (const e of run.enemies.slice()) {
+        const d = Math.hypot(e.x - x, e.y - y);
+        if (d < R + e.r) hurtEnemy(e, dmg, ((e.x - x) / (d || 1)) * 120, ((e.y - y) / (d || 1)) * 120);
+      }
+    }
+    const tr0 = Math.floor((x - R) / T), tr1 = Math.floor((x + R) / T), tc0 = Math.floor((y - R) / T), tc1 = Math.floor((y + R) / T);
+    for (let ty = tc0; ty <= tr1 + (tc1 - tr1); ty++) for (let tx = tr0; tx <= tr1; tx++) {
+      if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
+      const d = Math.hypot(tx * T + T / 2 - x, ty * T + T / 2 - y);
+      if (d < R) damageTile(ty * MW + tx, (src === 'enemy' ? 18 : dmg * 0.9) * (1 - d / R * 0.5), src === 'enemy' ? 'enemy' : 'player');
+    }
+  }
+
+  function updateEnemies(dt) {
+    const p = run.player;
+    const list = run.enemies;
+    for (let n = list.length - 1; n >= 0; n--) {
+      const e = list[n];
+      if (e.hp <= 0) { list.splice(n, 1); continue; }
+      e.pop = Math.max(0, e.pop - dt);
+      for (const k in e.cd) e.cd[k] -= dt;
+      let dx = p.x - e.x, dy = p.y - e.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      let mx = dx / dist, my = dy / dist, sp = e.speed;
+      const b = D.ENEMIES[e.type];
+      let chewTile = -1;
+      if (e.type === 'bat') {
+        const w = Math.sin(time * 5 + e.seed) * 0.6;
+        const c = Math.cos(w), s = Math.sin(w);
+        [mx, my] = [mx * c - my * s, mx * s + my * c];
+      } else if (e.type === 'boss') {
+        e.a1 -= dt; e.a2 -= dt;
+        if (e.a1 <= 0) { // acid ring
+          e.a1 = 3.4;
+          for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.28 + time; run.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, life: 3, dmg: 12 * (1 + 0.25 * run.di) }); }
+        }
+        if (e.a2 <= 0) { // call the brood
+          e.a2 = 5.5;
+          for (let k = 0; k < 4 + run.di; k++) spawnEnemy('mite', e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40);
+          S.play('roar', 2000);
+        }
+        // the broodmother bores straight through rock
+        const r = e.r * 0.8;
+        for (let ty = Math.floor((e.y - r) / T); ty <= Math.floor((e.y + r) / T); ty++) for (let tx = Math.floor((e.x - r) / T); tx <= Math.floor((e.x + r) / T); tx++) {
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) { const i = ty * MW + tx; if (run.tiles[i] !== EMPTY && run.tiles[i] !== CHEST) damageTile(i, b.chew * dt, 'enemy'); }
+        }
+      } else {
+        if (dist > T * 1.4 || !lineClear(e.x, e.y, p.x, p.y)) {
+          const ti = tileAt(e.x, e.y);
+          if (ti >= 0) {
+            const x = ti % MW, y = (ti / MW) | 0;
+            let best = -1, bd = run.flow[ti];
+            for (let k = 0; k < 8; k++) {
+              const ox = [1, -1, 0, 0, 1, 1, -1, -1][k], oy = [0, 0, 1, -1, 1, -1, 1, -1][k];
+              const nx = x + ox, ny = y + oy;
+              if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+              const j = ny * MW + nx;
+              if (k >= 4 && (run.tiles[y * MW + nx] !== EMPTY || run.tiles[ny * MW + x] !== EMPTY || run.tiles[j] !== EMPTY)) continue;
+              const v = run.flow[j] + (k >= 4 ? 0.4 : 0);
+              if (v < bd) { bd = v; best = j; }
+            }
+            if (best >= 0) {
+              const tx = (best % MW) * T + T / 2, ty = ((best / MW) | 0) * T + T / 2;
+              const ddx = tx - e.x, ddy = ty - e.y, dd = Math.hypot(ddx, ddy) || 1;
+              mx = ddx / dd; my = ddy / dd;
+              if (run.tiles[best] !== EMPTY) chewTile = best;
+            }
+          }
+        }
+        if (b.ranged && dist < 160 && lineClear(e.x, e.y, p.x, p.y)) {
+          sp = dist < 110 ? -e.speed * 0.5 : 0;
+          e.shoot -= dt;
+          if (e.shoot <= 0) {
+            e.shoot = 2.3;
+            run.foes.push({ x: e.x, y: e.y, vx: (dx / dist) * 150, vy: (dy / dist) * 150, life: 2.2, dmg: 9 * (1 + 0.25 * run.di) });
+          }
+        }
+        if (b.boom) {
+          if (e.fuse < 0 && dist < 34) e.fuse = 0.55;
+          if (e.fuse >= 0) { sp = 0; e.fuse -= dt; if (e.fuse <= 0) { e.hp = 0; explode(e.x, e.y, 58, 22, 'enemy'); run.kills++; drop(e.x, e.y, 'gem', e.xp); continue; } }
+        }
+      }
+      e.vx = mx * sp; e.vy = my * sp;
+      e.x += (e.vx + e.kx) * dt; e.y += (e.vy + e.ky) * dt;
+      const kd = Math.pow(0.002, dt); e.kx *= kd; e.ky *= kd;
+      if (!b.fly && e.type !== 'boss') {
+        collide(e);
+        if (chewTile >= 0) {
+          const cx = (chewTile % MW) * T + T / 2, cy = ((chewTile / MW) | 0) * T + T / 2;
+          if (Math.hypot(cx - e.x, cy - e.y) < T / 2 + e.r + 6) damageTile(chewTile, b.chew * dt, 'enemy');
+        }
+      }
+      e.x = Math.max(T, Math.min((MW - 1) * T, e.x)); e.y = Math.max(T, Math.min((MH - 1) * T, e.y));
+      if (dist < e.r + p.r - 2 && b.dmg > 0) hurtPlayer(e.dmg);
+    }
+    // keep foes from stacking on one spot
+    for (let a = 0; a < list.length; a++) {
+      const e = list[a];
+      if (e.type === 'bat') continue;
+      for (let c = a + 1; c < list.length; c++) {
+        const f = list[c];
+        if (f.type === 'bat') continue;
+        const dx = f.x - e.x, dy = f.y - e.y, rr = e.r + f.r - 4;
+        if (dx > rr || dx < -rr || dy > rr || dy < -rr) continue;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= rr * rr || d2 < 0.01) continue;
+        const d = Math.sqrt(d2), push = (rr - d) / 2, ux = dx / d, uy = dy / d;
+        const we = e.type === 'boss' ? 0 : 1, wf = f.type === 'boss' ? 0 : 1;
+        e.x -= ux * push * we * (wf ? 1 : 2); e.y -= uy * push * we * (wf ? 1 : 2);
+        f.x += ux * push * wf * (we ? 1 : 2); f.y += uy * push * wf * (we ? 1 : 2);
+      }
+    }
+  }
+
+  // ---------- weapons ----------
+  function updateWeapons(dt) {
+    const p = run.player, st = run.stats;
+    for (const w of run.weapons) {
+      const s = D.WEAPONS[w.id].lv(w.lvl);
+      w.t -= dt;
+      if (w.id === 'pick') {
+        if (w.t > 0) continue;
+        const tg = nearest(p.x, p.y, 240);
+        const base = tg ? Math.atan2(tg.y - p.y, tg.x - p.x) : Math.atan2(p.fy, p.fx);
+        for (let k = 0; k < s.count; k++) {
+          const a = base + (k - (s.count - 1) / 2) * 0.55;
+          run.shots.push({ kind: 'pick', x: p.x, y: p.y, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, life: 0.45, back: false, dmg: s.dmg, hit: new Set(), spin: 0 });
+        }
+        S.play('throw', 80);
+        w.t = s.cd * st.cd;
+      } else if (w.id === 'rivet') {
+        if (w.t > 0) continue;
+        const tg = nearest(p.x, p.y, 300);
+        if (!tg) { w.t = 0.1; continue; }
+        const base = Math.atan2(tg.y - p.y, tg.x - p.x);
+        for (let k = 0; k < s.count; k++) {
+          const a = base + (k - (s.count - 1) / 2) * 0.14;
+          run.shots.push({ kind: 'rivet', x: p.x, y: p.y - 4, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 0.7, dmg: s.dmg, ang: a });
+        }
+        S.play('shoot', 60);
+        w.t = s.cd * st.cd;
+      } else if (w.id === 'flame') {
+        const tg = nearest(p.x, p.y, s.range + 30);
+        const want = tg ? Math.atan2(tg.y - p.y, tg.x - p.x) : Math.atan2(p.fy, p.fx);
+        let da = want - w.aim; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283;
+        w.aim += da * Math.min(1, dt * 10);
+        w.on = !!tg || p.moving;
+        if (!w.on) continue;
+        for (let k = 0; k < 3; k++) {
+          const a = w.aim + (Math.random() - 0.5) * s.arc * 1.6, sp2 = s.range * (2 + Math.random() * 1.5);
+          part(p.x + Math.cos(w.aim) * 10, p.y + Math.sin(w.aim) * 10, Math.cos(a) * sp2, Math.sin(a) * sp2, 0.32, Math.random() < 0.5 ? '#ff7a2a' : '#ffd24a', 4 + Math.random() * 4, -30, true);
+        }
+        if (w.t > 0) continue;
+        w.t = s.cd * st.cd;
+        for (const e of run.enemies.slice()) {
+          const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+          if (d > s.range + e.r) continue;
+          let da2 = Math.atan2(dy, dx) - w.aim; while (da2 > Math.PI) da2 -= 6.283; while (da2 < -Math.PI) da2 += 6.283;
+          if (Math.abs(da2) < s.arc || d < e.r + 14) hurtEnemy(e, s.dmg, 0, 0);
+        }
+        damageTile(tileAt(p.x + Math.cos(w.aim) * 30, p.y + Math.sin(w.aim) * 30), s.dmg * 0.6, 'player');
+      } else if (w.id === 'wisp') {
+        w.ang += dt * 3.3;
+        w.pos = [];
+        for (let k = 0; k < s.count; k++) {
+          const a = w.ang + (k / s.count) * 6.283;
+          const x = p.x + Math.cos(a) * s.radius, y = p.y + Math.sin(a) * s.radius;
+          w.pos.push([x, y]);
+          for (const e of run.enemies) {
+            if ((e.cd.wisp || 0) > 0) continue;
+            if (Math.abs(e.x - x) < e.r + 10 && Math.abs(e.y - y) < e.r + 10) { e.cd.wisp = 0.45; hurtEnemy(e, s.dmg, (e.x - p.x) * 0.8, (e.y - p.y) * 0.8); }
+          }
+        }
+      } else if (w.id === 'dyna') {
+        if (w.t > 0) continue;
+        w.t = s.cd * st.cd;
+        for (let k = 0; k < s.count; k++) {
+          const near = run.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 230);
+          let tx, ty;
+          if (near.length) { const e = near[Math.floor(Math.random() * near.length)]; tx = e.x; ty = e.y; }
+          else { const a = Math.random() * 6.28; tx = p.x + Math.cos(a) * 90; ty = p.y + Math.sin(a) * 90; }
+          run.shots.push({ kind: 'dyna', x: p.x, y: p.y, sx: p.x, sy: p.y, tx, ty, t: 0, dur: 0.55, fuse: 0.3 + k * 0.12, dmg: s.dmg, radius: s.radius });
+        }
+        S.play('throw', 80);
+      } else if (w.id === 'quake') {
+        if (w.t > 0) continue;
+        w.t = s.cd * st.cd;
+        S.play('stomp');
+        run.shake = Math.max(run.shake, 3);
+        run.shots.push({ kind: 'ring', x: p.x, y: p.y, r: 10, max: s.radius, life: 0.35 });
+        for (const e of run.enemies.slice()) {
+          const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+          if (d < s.radius + e.r) hurtEnemy(e, s.dmg, (dx / d) * 260, (dy / d) * 260);
+        }
+      }
+    }
+  }
+
+  function updateShots(dt) {
+    const p = run.player;
+    for (let n = run.shots.length - 1; n >= 0; n--) {
+      const s = run.shots[n];
+      let dead = false;
+      if (s.kind === 'pick') {
+        s.spin += dt * 18;
+        if (!s.back) {
+          s.life -= dt;
+          const i = tileAt(s.x + s.vx * dt, s.y + s.vy * dt);
+          if (solidI(i)) { damageTile(i, s.dmg * 0.9 * (run.stats.mine / 24), 'player'); s.back = true; s.hit.clear(); }
+          else { s.x += s.vx * dt; s.y += s.vy * dt; }
+          if (s.life <= 0) { s.back = true; s.hit.clear(); }
+        } else {
+          const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy) || 1;
+          s.x += (dx / d) * 400 * dt; s.y += (dy / d) * 400 * dt;
+          if (d < 16) dead = true;
+        }
+        for (const e of run.enemies) {
+          if (s.hit.has(e)) continue;
+          if (Math.abs(e.x - s.x) < e.r + 10 && Math.abs(e.y - s.y) < e.r + 10) { s.hit.add(e); hurtEnemy(e, s.dmg, s.vx * 0.15, s.vy * 0.15); }
+        }
+      } else if (s.kind === 'rivet') {
+        s.life -= dt;
+        s.x += s.vx * dt; s.y += s.vy * dt;
+        const i = tileAt(s.x, s.y);
+        if (solidI(i)) { damageTile(i, s.dmg * 0.9, 'player'); dead = true; }
+        else for (const e of run.enemies) {
+          if (Math.abs(e.x - s.x) < e.r + 3 && Math.abs(e.y - s.y) < e.r + 3) { hurtEnemy(e, s.dmg, s.vx * 0.08, s.vy * 0.08); dead = true; break; }
+        }
+        if (s.life <= 0) dead = true;
+      } else if (s.kind === 'dyna') {
+        if (s.t < s.dur) {
+          s.t += dt;
+          const k = Math.min(1, s.t / s.dur);
+          s.x = s.sx + (s.tx - s.sx) * k; s.y = s.sy + (s.ty - s.sy) * k - Math.sin(k * Math.PI) * 40;
+        } else {
+          s.fuse -= dt;
+          if (Math.random() < 0.6) part(s.x + 2, s.y - 10, (Math.random() - 0.5) * 40, -60, 0.25, '#ffe58a', 2, 0, true);
+          if (s.fuse <= 0) { explode(s.x, s.y, s.radius, s.dmg, 'player'); dead = true; }
+        }
+      } else if (s.kind === 'ring') {
+        s.life -= dt; s.r += (s.max - s.r) * Math.min(1, dt * 14);
+        if (s.life <= 0) dead = true;
+      }
+      if (dead) run.shots.splice(n, 1);
+    }
+    for (let n = run.foes.length - 1; n >= 0; n--) {
+      const f = run.foes[n];
+      f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt;
+      let dead = f.life <= 0 || solidI(tileAt(f.x, f.y));
+      if (!dead && Math.hypot(f.x - p.x, f.y - p.y) < p.r + 5) { hurtPlayer(f.dmg); dead = true; }
+      if (dead) run.foes.splice(n, 1);
+    }
+  }
+
+  // ---------- player ----------
+  function updatePlayer(dt) {
+    const p = run.player, st = run.stats;
+    let ix = input.x, iy = input.y;
+    const kx = (input.keys.ArrowRight || input.keys.KeyD ? 1 : 0) - (input.keys.ArrowLeft || input.keys.KeyA ? 1 : 0);
+    const ky = (input.keys.ArrowDown || input.keys.KeyS ? 1 : 0) - (input.keys.ArrowUp || input.keys.KeyW ? 1 : 0);
+    if (kx || ky) { const l = Math.hypot(kx, ky); ix = kx / l; iy = ky / l; }
+    const len = Math.hypot(ix, iy);
+    p.moving = len > 0.15;
+    if (p.moving) { p.fx = ix / len; p.fy = iy / len; p.walkT += dt * 9; }
+    const ox = p.x, oy = p.y;
+    p.x += ix * st.speed * dt; p.y += iy * st.speed * dt;
+    collide(p);
+    // walking into rock digs it
+    if (p.moving) {
+      const moved = Math.hypot(p.x - ox, p.y - oy);
+      const tx = p.x + p.fx * (p.r + 6), ty = p.y + p.fy * (p.r + 6);
+      const i = tileAt(tx, ty);
+      if (moved < st.speed * dt * 0.7 && solidI(i)) {
+        damageTile(i, st.mine * dt, 'player');
+        p.mineT -= dt;
+        if (p.mineT <= 0) { p.mineT = 0.22; S.play('dig', 150); }
+      }
+    }
+    p.inv = Math.max(0, p.inv - dt);
+    if (st.regen) p.hp = Math.min(st.maxHp, p.hp + st.regen * dt);
+    // flow field follows the player
+    run.flowT -= dt;
+    const pt = tileAt(p.x, p.y);
+    if ((run.flowDirty || pt !== run.flowTile) && run.flowT <= 0) { computeFlow(); run.flowT = 0.25; }
+  }
+
+  function updatePickups(dt) {
+    const p = run.player, st = run.stats;
+    for (let n = run.pickups.length - 1; n >= 0; n--) {
+      const k = run.pickups[n];
+      k.t += dt;
+      k.x += k.vx * dt; k.y += k.vy * dt;
+      const fr = Math.pow(0.02, dt); k.vx *= fr; k.vy *= fr;
+      const dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy) || 1;
+      if (!k.mag && d < st.magnet && k.t > 0.25) k.mag = true;
+      if (k.mag) { const s = 260 + k.t * 60; k.x += (dx / d) * s * dt; k.y += (dy / d) * s * dt; }
+      if (d < p.r + 8 && k.t > 0.2) {
+        run.pickups.splice(n, 1);
+        if (k.kind === 'gem' || k.kind === 'big') { gainXp(k.v); S.play('gem', 40); }
+        else if (k.kind === 'gold') { run.gold += k.v * st.greed; S.play('gold', 50); text(p.x, p.y - 20, '+' + k.v, '#ffd35a', 12); }
+        else if (k.kind === 'meat') { p.hp = Math.min(st.maxHp, p.hp + k.v); text(p.x, p.y - 20, '+' + k.v, '#7dff7a', 14); S.play('gem'); }
+      }
+    }
+    if (run.pickups.length > 300) { // merge far gems so phones stay fast
+      const old = run.pickups.splice(0, 60);
+      let v = 0; for (const o of old) if (o.kind === 'gem' || o.kind === 'big') v += o.v; else run.pickups.push(o);
+      if (v) run.pickups.push({ x: p.x + 60, y: p.y, kind: 'big', v, vx: 0, vy: 0, mag: true, t: 1 });
+    }
+  }
+
+  function gainXp(v) {
+    run.xp += v;
+    while (run.xp >= xpNeed(run.level)) { run.xp -= xpNeed(run.level); run.level++; run.pendingLevels++; }
+  }
+
+  function updateFx(dt) {
+    for (let n = run.parts.length - 1; n >= 0; n--) {
+      const q = run.parts[n];
+      q.life -= dt; if (q.life <= 0) { run.parts.splice(n, 1); continue; }
+      q.x += q.vx * dt; q.y += q.vy * dt; q.vy += q.grav * dt;
+      const f = Math.pow(0.05, dt); q.vx *= f; q.vy *= f;
+    }
+    for (let n = run.texts.length - 1; n >= 0; n--) { const q = run.texts[n]; q.life -= dt; q.y -= 30 * dt; if (q.life <= 0) run.texts.splice(n, 1); }
+    for (let n = run.lights.length - 1; n >= 0; n--) { const q = run.lights[n]; q.life -= dt; if (q.life <= 0) run.lights.splice(n, 1); }
+    run.shake = Math.max(0, run.shake - dt * 25);
+  }
+
+  function update(dt) {
+    run.t += dt;
+    updatePlayer(dt);
+    updateWeapons(dt);
+    updateShots(dt);
+    if (!run.over) { spawner(dt); if (run.t >= D.RUN_TIME && !run.bossSpawned) spawnBoss(); }
+    updateEnemies(dt);
+    updatePickups(dt);
+    updateFx(dt);
+    if (run.pendingLevels > 0 && !paused && !run.over) { run.pendingLevels--; openLevelUp('level'); }
+  }
+
+  // ---------- rendering ----------
+  function render() {
+    const c = ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#000'; c.fillRect(0, 0, cv.width, cv.height);
+    const R = run || menuScene;
+    if (!R) return;
+    ensureSprites(R.di);
+    const P = sprites.P, p = R.player;
+    const vw = cv.width / ps, vh = cv.height / ps;
+    let camX = p.x - vw / 2, camY = p.y - vh / 2 + (mode === 'menu' ? -vh * 0.06 : 0);
+    camX = Math.max(-T, Math.min(MW * T + T - vw, camX)); camY = Math.max(-T, Math.min(MH * T + T - vh, camY));
+    if (R.shake) { camX += (Math.random() - 0.5) * R.shake; camY += (Math.random() - 0.5) * R.shake; }
+    const X = (wx) => (wx - camX) * ps, Y = (wy) => (wy - camY) * ps;
+    const ts = Math.ceil(T * ps) + 1;
+    const tx0 = Math.max(0, Math.floor(camX / T)), tx1 = Math.min(MW - 1, Math.floor((camX + vw) / T));
+    const ty0 = Math.max(0, Math.floor(camY / T)), ty1 = Math.min(MH - 1, Math.floor((camY + vh) / T));
+    const tiles = R.tiles, hp = R.hp;
+    const glow = [];
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const i = ty * MW + tx, t = tiles[i];
+      const sx = Math.floor(X(tx * T)), sy = Math.floor(Y(ty * T));
+      c.drawImage(sprites.tiles[t][(tx * 7 + ty * 13) & 3], sx, sy, ts, ts);
+      if (t === EMPTY || t === CHEST) {
+        if (t === EMPTY) {
+          if (ty > 0 && tiles[i - MW] !== EMPTY) c.drawImage(sprites.shadowTop, sx, sy, ts, ts);
+          if (tx > 0 && tiles[i - 1] !== EMPTY) c.drawImage(sprites.shadowL, sx, sy, ts, ts);
+          if (tx < MW - 1 && tiles[i + 1] !== EMPTY) c.drawImage(sprites.shadowR, sx, sy, ts, ts);
+        }
+        if (t === CHEST) glow.push([tx * T + 16, ty * T + 16, 26]);
+      } else {
+        if (ty > 0 && tiles[i - MW] === EMPTY) c.drawImage(sprites.rim, sx, sy, ts, ts);
+        if (ty < MH - 1 && tiles[i + MW] === EMPTY) c.drawImage(sprites.lip, sx, sy, ts, ts);
+        if (t !== BEDROCK && hp[i] < TILE_HP[t]) {
+          const f = hp[i] / TILE_HP[t];
+          c.drawImage(sprites.cracks[f < 0.34 ? 2 : f < 0.67 ? 1 : 0], sx, sy, ts, ts);
+        }
+        if (t === CRYSTAL) glow.push([tx * T + 16, ty * T + 16, 38]);
+        else if (t === GOLD) glow.push([tx * T + 16, ty * T + 16, 18]);
+      }
+    }
+    const draw = (spr, x, y, flip, sc) => {
+      sc = sc || 1;
+      const w = spr.width * sc, h = spr.height * sc;
+      if (flip) {
+        c.save(); c.translate(X(x), Y(y)); c.scale(-1, 1);
+        c.drawImage(spr, -spr.ox * ps * sc, -spr.oy * ps * sc, w, h); c.restore();
+      } else c.drawImage(spr, X(x) - spr.ox * ps * sc, Y(y) - spr.oy * ps * sc, w, h);
+    };
+    const B = sprites.bits;
+    // pickups
+    if (R.pickups) for (const k of R.pickups) {
+      const bob = Math.sin(time * 5 + k.x) * 1.5;
+      draw(k.kind === 'gem' ? B.gem : k.kind === 'big' ? B.bigGem : k.kind === 'gold' ? B.gold : B.meat, k.x, k.y + bob);
+    }
+    // shadows
+    c.fillStyle = 'rgba(0,0,0,.35)';
+    const shadow = (x, y, r) => { c.beginPath(); c.ellipse(X(x), Y(y + r * 0.8), r * ps, r * 0.38 * ps, 0, 0, 7); c.fill(); };
+    if (R.enemies) for (const e of R.enemies) if (e.type !== 'bat') shadow(e.x, e.y, e.r);
+    shadow(p.x, p.y + 2, 11);
+    // enemies
+    if (R.enemies) for (const e of R.enemies) {
+      const f = ((time * 7 + e.seed) | 0) % 2;
+      let sc = 1 + e.pop * 1.4;
+      if (e.fuse >= 0) sc *= 1 + Math.sin(time * 40) * 0.12 + 0.15;
+      draw(sprites.actors.enemy[e.type][f], e.x, e.y, e.vx < 0, sc);
+    }
+    // player
+    const blink = p.inv > 0 && ((time * 20) | 0) % 2 === 0;
+    if (!blink) draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y, p.fx < 0);
+    // shots
+    if (R.shots) for (const s of R.shots) {
+      if (s.kind === 'pick') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.spin); c.drawImage(B.pick, -B.pick.ox * ps, -B.pick.oy * ps); c.restore(); }
+      else if (s.kind === 'rivet') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.ang); c.drawImage(B.rivet, -B.rivet.ox * ps, -B.rivet.oy * ps); c.restore(); }
+      else if (s.kind === 'dyna') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.t < s.dur ? s.t * 12 : 0); c.drawImage(B.dyna, -B.dyna.ox * ps, -B.dyna.oy * ps); c.restore(); }
+      else if (s.kind === 'ring') {
+        c.strokeStyle = 'rgba(255,220,140,' + (s.life / 0.35) * 0.8 + ')'; c.lineWidth = 5 * ps;
+        c.beginPath(); c.ellipse(X(s.x), Y(s.y), s.r * ps, s.r * 0.8 * ps, 0, 0, 7); c.stroke();
+      }
+    }
+    if (R.foes) for (const f of R.foes) draw(B.acid, f.x, f.y);
+    if (R.weapons) for (const w of R.weapons) if (w.id === 'wisp' && w.pos) for (const [x, y] of w.pos) draw(B.moth, x, y + Math.sin(time * 9 + x) * 2);
+    // particles
+    if (R.parts) {
+      for (const q of R.parts) {
+        if (q.add) continue;
+        c.globalAlpha = Math.min(1, q.life / q.max * 1.5); c.fillStyle = q.color;
+        const s = q.size * ps; c.fillRect(X(q.x) - s / 2, Y(q.y) - s / 2, s, s);
+      }
+      c.globalAlpha = 1;
+    }
+    // ---- darkness ----
+    const lw = light.width / cv.width;
+    const fog = P.fog;
+    lctx.globalCompositeOperation = 'source-over';
+    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.9 : 0.94) + ')';
+    lctx.fillRect(0, 0, light.width, light.height);
+    lctx.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, r, a) => {
+      const sx = X(x) * lw, sy = Y(y) * lw, sr = r * ps * lw;
+      if (sx < -sr || sy < -sr || sx > light.width + sr || sy > light.height + sr) return;
+      const g = lctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+      g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(0.55, 'rgba(0,0,0,' + a * 0.8 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      lctx.fillStyle = g; lctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+    };
+    const lampR = 170 + Math.sin(time * 13) * 3 + Math.sin(time * 7.3) * 4;
+    hole(p.x + p.fx * 20, p.y + p.fy * 20 - 6, lampR, 1);
+    hole(p.x, p.y, 70, 1);
+    for (const [x, y, r] of glow) hole(x, y, r, 0.55);
+    if (R.lights) for (const q of R.lights) hole(q.x, q.y, q.r, q.life / q.max);
+    if (R.weapons) for (const w of R.weapons) {
+      if (w.id === 'wisp' && w.pos) for (const [x, y] of w.pos) hole(x, y, 55, 0.9);
+      if (w.id === 'flame' && w.on) hole(p.x + Math.cos(w.aim) * 50, p.y + Math.sin(w.aim) * 50, 85, 0.9);
+    }
+    if (R.shots) for (const s of R.shots) if (s.kind === 'dyna') hole(s.x, s.y, 40, 0.6);
+    if (R.foes) for (const f of R.foes) hole(f.x, f.y, 22, 0.6);
+    c.drawImage(light, 0, 0, cv.width, cv.height);
+    // ---- glowing things on top of the dark ----
+    c.globalCompositeOperation = 'lighter';
+    if (R.parts) for (const q of R.parts) {
+      if (!q.add) continue;
+      c.globalAlpha = Math.min(1, q.life / q.max * 1.4); c.fillStyle = q.color;
+      c.beginPath(); c.arc(X(q.x), Y(q.y), q.size * ps * 0.6, 0, 7); c.fill();
+    }
+    c.globalAlpha = 1;
+    // eyes in the dark
+    if (R.enemies) for (const e of R.enemies) {
+      const art = A.ENEMY_ART[e.type];
+      const flip = e.vx < 0;
+      const blinkE = ((time * 0.7 + e.seed) % 3) < 0.08;
+      if (blinkE) continue;
+      c.fillStyle = art.eye;
+      for (const [ex, ey] of art.eyes) {
+        const x = X(e.x + (flip ? -ex : ex)), y = Y(e.y + ey);
+        c.globalAlpha = 0.35; c.beginPath(); c.arc(x, y, 4 * ps, 0, 7); c.fill();
+        c.globalAlpha = 1; c.beginPath(); c.arc(x, y, 1.4 * ps, 0, 7); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+    // floating numbers
+    if (R.texts) {
+      c.textAlign = 'center'; c.lineJoin = 'round';
+      for (const q of R.texts) {
+        c.globalAlpha = Math.min(1, q.life * 3);
+        c.font = '900 ' + Math.round(q.size * ps) + 'px Nunito, sans-serif';
+        c.lineWidth = 3 * ps; c.strokeStyle = 'rgba(0,0,0,.8)';
+        c.strokeText(q.s, X(q.x), Y(q.y)); c.fillStyle = q.color; c.fillText(q.s, X(q.x), Y(q.y));
+      }
+      c.globalAlpha = 1;
+    }
+    // hurt vignette
+    if (run && run.player.inv > 0.3) {
+      const g = c.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.3, cv.width / 2, cv.height / 2, cv.height * 0.75);
+      g.addColorStop(0, 'rgba(200,0,0,0)'); g.addColorStop(1, 'rgba(200,0,0,' + (run.player.inv - 0.3) + ')');
+      c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+    }
+  }
+
+  // ---------- HUD ----------
+  const $ = (id) => document.getElementById(id);
+  const hudCache = {};
+  function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+  function setWidth(id, f) { const v = Math.round(Math.max(0, Math.min(1, f)) * 1000) / 10 + '%'; if (hudCache[id] !== v) { hudCache[id] = v; $(id).style.width = v; } }
+  function fmtTime(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function updateHud() {
+    if (!run) return;
+    const p = run.player;
+    setWidth('xpfill', run.xp / xpNeed(run.level));
+    setText('lvl', String(run.level));
+    setWidth('hpfill', p.hp / run.stats.maxHp);
+    setText('hptext', Math.ceil(p.hp) + ' / ' + run.stats.maxHp);
+    setText('timer', run.bossSpawned ? '☠' : fmtTime(D.RUN_TIME - run.t));
+    setText('goldnow', String(Math.floor(run.gold)));
+    if (run.boss) setWidth('bossfill', run.boss.hp / run.boss.max);
+  }
+  let bigTimer = 0;
+  function showBig(s, ms) {
+    const el = $('bigmsg'); el.textContent = s; el.classList.add('show');
+    clearTimeout(bigTimer); bigTimer = setTimeout(() => el.classList.remove('show'), ms || 1500);
+  }
+  let toastTimer = 0;
+  function toast(s) {
+    const el = $('toast'); el.textContent = s; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  // ---------- modal ----------
+  const modal = $('modal'), card = $('modalcard');
+  function openModal(html) { card.innerHTML = html; modal.classList.remove('hidden'); card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
+  function closeModal() { modal.classList.add('hidden'); card.innerHTML = ''; }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+  function buildChoices(n) {
+    const pool = [];
+    for (const w of run.weapons) if (w.lvl < 5) pool.push({ kind: 'w', id: w.id, lvl: w.lvl + 1, weight: 3 });
+    if (run.weapons.length < MAX_WEAPONS) for (const id in D.WEAPONS) if (!run.weapons.some((w) => w.id === id)) pool.push({ kind: 'w', id, lvl: 1, weight: 2 });
+    const owned = Object.keys(run.perks);
+    for (const id of owned) if (run.perks[id] < 5) pool.push({ kind: 'p', id, lvl: run.perks[id] + 1, weight: 2 });
+    if (owned.length < MAX_PERKS) for (const id in D.PERKS) if (!run.perks[id]) pool.push({ kind: 'p', id, lvl: 1, weight: 1.4 });
+    const out = [];
+    while (out.length < n && pool.length) { const o = pickWeighted(pool); out.push(o); pool.splice(pool.indexOf(o), 1); }
+    if (!out.length) out.push({ kind: 'heal', weight: 1 });
+    return out;
+  }
+  function choiceHtml(o, k) {
+    let ic, name, desc, tag;
+    if (o.kind === 'w') {
+      const W = D.WEAPONS[o.id]; ic = W.icon; name = L(W.name);
+      desc = o.lvl === 1 ? L(W.desc) : W.up[lang][o.lvl - 1] || W.up.en[o.lvl - 1];
+      tag = o.lvl === 1 ? '<span class="tagline">' + tr('newItem') + '</span>' : '<span class="tagline lv">' + tr('level') + ' ' + o.lvl + '</span>';
+    } else if (o.kind === 'p') {
+      const Pk = D.PERKS[o.id]; ic = Pk.icon; name = L(Pk.name); desc = L(Pk.desc);
+      tag = o.lvl === 1 ? '<span class="tagline">' + tr('newItem') + '</span>' : '<span class="tagline lv">' + tr('level') + ' ' + o.lvl + '</span>';
+    } else { ic = 'heal'; name = tr('heal'); desc = tr('healDesc'); tag = ''; }
+    return '<button class="choice" data-k="' + k + '"><img src="' + A.icon(ic) + '" alt=""><div><div class="name">' + esc(name) + tag + '</div><div class="desc">' + esc(desc) + '</div></div></button>';
+  }
+  function loadoutHtml() {
+    let h = '<div class="loadout">';
+    for (const w of run.weapons) h += '<span><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + w.lvl + '</b></span>';
+    for (const id in run.perks) h += '<span><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perks[id] + '</b></span>';
+    return h + '</div>';
+  }
+  function openLevelUp(kind) {
+    paused = true;
+    if (kind === 'level') S.play('level'); else S.play('chest');
+    const choices = buildChoices(3);
+    let h = '<h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div>';
+    choices.forEach((o, k) => { h += choiceHtml(o, k); });
+    if (run.rerolls > 0 && choices[0].kind !== 'heal') h += '<button class="btn dark" id="rerollbtn"><img src="' + A.icon('reroll') + '" alt="">' + tr('reroll') + ' (' + run.rerolls + ')</button>';
+    h += loadoutHtml();
+    openModal(h);
+    card.querySelectorAll('.choice').forEach((b) => b.addEventListener('click', () => {
+      const o = choices[+b.dataset.k];
+      S.play('click');
+      if (o.kind === 'w') addWeapon(o.id);
+      else if (o.kind === 'p') addPerk(o.id);
+      else { run.player.hp = Math.min(run.stats.maxHp, run.player.hp + 40); run.gold += 15; }
+      closeModal(); paused = false;
+    }));
+    const rb = $('rerollbtn');
+    if (rb) rb.addEventListener('click', () => { run.rerolls--; closeModal(); openLevelUp(kind); });
+  }
+  function openChest(x, y) {
+    run.gold += (8 + 4 * run.di) * run.stats.greed;
+    for (let k = 0; k < 4; k++) drop(x, y, 'gold', 1 + Math.floor(run.di / 2));
+    flash(x, y, 120, 0.6);
+    setTimeout(() => { if (run && !run.over) { if (paused) run.pendingLevels++; else openLevelUp('chest'); } }, 250);
+  }
+
+  function openPause() {
+    if (!run || run.over || paused) return;
+    paused = true;
+    openModal('<h3>' + tr('paused') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + fmtTime(run.t) + '</div>' + loadoutHtml() +
+      '<div class="btns"><button class="btn gold" id="resumebtn">' + tr('resume') + '</button><button class="btn dark" id="quitbtn">' + tr('quit') + '</button></div>');
+    $('resumebtn').onclick = () => { closeModal(); paused = false; };
+    $('quitbtn').onclick = () => { closeModal(); endRun(false); };
+  }
+
+  function playerDown() {
+    if (run.over) return;
+    if (!run.revived) {
+      paused = true;
+      S.play('lose');
+      openModal('<h3>' + tr('revive') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + '</div>' +
+        '<div class="btns"><button class="btn green big" id="revbtn">' + tr('reviveBtn') + ' <span class="ad">▶ ' + tr('watch') + '</span></button><button class="btn dark" id="giveup">' + tr('giveUp') + '</button></div>');
+      $('revbtn').onclick = async () => {
+        $('revbtn').disabled = true;
+        const ok = await Ads.showRewarded();
+        if (!ok) { toast(tr('noVideo')); $('revbtn').disabled = false; return; }
+        run.revived = true;
+        const p = run.player;
+        p.hp = Math.ceil(run.stats.maxHp * 0.6); p.inv = 2.5;
+        for (const e of run.enemies) { if (e.type !== 'boss' && Math.hypot(e.x - p.x, e.y - p.y) < 200) e.hp = 0; }
+        flash(p.x, p.y, 300, 0.8);
+        closeModal(); paused = false;
+      };
+      $('giveup').onclick = () => { closeModal(); endRun(false); };
+    } else {
+      S.play('lose');
+      endRun(false);
+    }
+  }
+
+  function victoryBlast(boss) {
+    run.boss = null;
+    flash(boss.x, boss.y, 400, 1.2);
+    for (let k = 0; k < 60; k++) { const a = Math.random() * 6.28, s = 80 + Math.random() * 300; part(boss.x, boss.y, Math.cos(a) * s, Math.sin(a) * s, 0.9, k % 2 ? '#e59bff' : '#ffe58a', 4, 0, true); }
+    for (const e of run.enemies) e.hp = 0;
+    for (let k = 0; k < 12; k++) drop(boss.x, boss.y, 'gold', 2 + run.di);
+    S.play('win');
+    run.over = true;
+    setTimeout(() => endRun(true), 1800);
+  }
+
+  function endRun(won) {
+    if (!run || run.ended) return;
+    run.ended = true; run.over = true; paused = true;
+    $('bossbar').classList.add('hidden');
+    const bonus = won ? 40 * run.depth : 0;
+    const gold = Math.floor(run.gold) + bonus;
+    save.gold += gold; save.runs++;
+    const b = save.best[run.depth] || { t: 0, won: false };
+    save.best[run.depth] = { t: Math.max(b.t, Math.floor(run.t)), won: b.won || won };
+    let unlocked = false;
+    if (won && run.depth >= save.unlocked && run.depth < D.DEPTHS.length) { save.unlocked = run.depth + 1; save.depth = run.depth + 1; unlocked = true; }
+    store();
+    let doubled = false;
+    const html = () => '<h3>' + tr(won ? 'victory' : 'defeat') + '</h3><div class="sub">' + tr('depth') + ' ' + run.depth + ' · ' + esc(L(D.DEPTHS[run.di].name)) + '</div>' +
+      '<div class="stats"><div><b>' + fmtTime(run.t) + '</b><span>' + tr('time') + '</span></div><div><b>' + run.kills + '</b><span>' + tr('kills') + '</span></div><div><b>' + run.level + '</b><span>' + tr('level') + '</span></div></div>' +
+      loadoutHtml() +
+      '<div class="goldline"><img src="' + A.icon('gold') + '" alt=""><b>+' + (doubled ? gold * 2 : gold) + '</b></div>' +
+      (bonus ? '<div class="sub">' + tr('bonus') + ': +' + bonus + '</div>' : '') +
+      (unlocked ? '<div class="sub" style="color:#8fe06a">' + tr('unlockDepth') + '</div>' : '') +
+      '<div class="btns">' + (!doubled && gold > 0 ? '<button class="btn green" id="dblbtn">' + tr('double') + ' <span class="ad">▶ ' + tr('watch') + '</span></button>' : '') +
+      '<button class="btn gold" id="contbtn">' + tr('cont') + '</button></div>';
+    const wire = () => {
+      const db = $('dblbtn');
+      if (db) db.onclick = async () => {
+        db.disabled = true;
+        const ok = await Ads.showRewarded();
+        if (!ok) { toast(tr('noVideo')); db.disabled = false; return; }
+        doubled = true; save.gold += gold; store();
+        S.play('gold');
+        openModal(html()); wire();
+      };
+      $('contbtn').onclick = async () => {
+        closeModal();
+        await Ads.runFinished(save.runs);
+        goMenu();
+      };
+    };
+    setTimeout(() => { openModal(html()); wire(); if (!won) S.play('lose', 1500); }, won ? 0 : 400);
+  }
+
+  // ---------- screens ----------
+  function showScreen(id) {
+    for (const s of ['menu', 'forge', 'dwarves']) $(s).classList.toggle('hidden', s !== id);
+  }
+  function buildMenuScene() {
+    const di = Math.min(save.depth, save.unlocked) - 1;
+    const m = genMap(di + 1, 1234 + di * 77);
+    // open a small cave around the dwarf for the title scene
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (Math.hypot(x - MW / 2, (y - MH / 2) * 1.3) < 4.4) { m.tiles[y * MW + x] = EMPTY; m.hp[y * MW + x] = 0; }
+    menuScene = { di, tiles: m.tiles, hp: m.hp, dwarf: save.dwarf, player: { x: (MW / 2) * T, y: (MH / 2) * T + 8, fx: 1, fy: 0, moving: false, inv: 0, walkT: 0 }, enemies: [], pickups: [], shake: 0 };
+    // a few watchers in the dark
+    const eyes = [['mite', -150, -60], ['bat', 140, -150], ['spit', 160, 90], ['mite', -130, 150]];
+    for (const [type, dx, dy] of eyes) menuScene.enemies.push({ type, x: menuScene.player.x + dx, y: menuScene.player.y + dy, r: D.ENEMIES[type].r, vx: dx > 0 ? -1 : 1, seed: Math.random() * 10, pop: 0, fuse: -1 });
+  }
+  function refreshMenu() {
+    const d = Math.min(save.depth, save.unlocked);
+    save.depth = d;
+    const P = D.DEPTHS[d - 1];
+    $('dnum').textContent = d;
+    $('dname').textContent = L(P.name);
+    const b = save.best[d];
+    $('dbest').textContent = b ? (b.won ? '✓ ' : '') + tr('best') + ': ' + fmtTime(b.t) : '';
+    $('dprev').disabled = d <= 1;
+    $('dnext').disabled = d >= save.unlocked;
+    $('goldtotal').textContent = save.gold;
+    document.querySelectorAll('.goldtotal2').forEach((el) => { el.textContent = save.gold; });
+    document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
+    $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56);
+  }
+  function goMenu() {
+    mode = 'menu'; run = null; paused = false;
+    $('hud').classList.add('hidden'); $('joy').classList.add('hidden');
+    showScreen('menu');
+    buildMenuScene(); refreshMenu();
+    Ads.showBanner();
+  }
+  function startRun() {
+    S.unlock();
+    Ads.hideBanner();
+    mode = 'game';
+    newRun(Math.min(save.depth, save.unlocked));
+    showScreen(null);
+    $('hud').classList.remove('hidden');
+    $('bossbar').classList.add('hidden');
+    for (const k in hudCache) delete hudCache[k];
+    paused = false;
+    if (!save.tut) {
+      paused = true;
+      openModal('<h3>Grimdelve</h3><div class="sub" style="font-size:1.05rem;color:var(--text)">' + tr('howto') + '</div><div class="btns"><button class="btn gold" id="tutok">' + tr('tutorialOk') + '</button></div>');
+      $('tutok').onclick = () => { save.tut = true; store(); closeModal(); paused = false; };
+    }
+  }
+
+  function renderForge() {
+    const list = $('forgelist'); list.innerHTML = '';
+    for (const f of D.FORGE) {
+      const lvl = save.forge[f.id] || 0, cost = D.forgeCost(f, lvl), maxed = lvl >= f.max;
+      const row = document.createElement('div'); row.className = 'row';
+      let pips = ''; for (let k = 0; k < f.max; k++) pips += '<i class="' + (k < lvl ? 'on' : '') + '"></i>';
+      row.innerHTML = '<img class="ic" src="' + A.icon(f.icon) + '" alt=""><div class="info"><div class="name">' + esc(L(f.name)) + '</div><div class="sub">' + esc(L(f.desc)) + '</div><div class="pips">' + pips + '</div></div>' +
+        '<button class="btn ' + (maxed ? 'dark' : 'gold') + '"' + (maxed || save.gold < cost ? ' disabled' : '') + '>' + (maxed ? tr('max') : '<img src="' + A.icon('gold') + '" alt="">' + cost) + '</button>';
+      row.querySelector('button').onclick = () => {
+        if (save.gold < cost || maxed) return;
+        save.gold -= cost; save.forge[f.id] = lvl + 1; store(); S.play('gold'); renderForge(); refreshMenu();
+      };
+      list.appendChild(row);
+    }
+  }
+  function renderDwarves() {
+    const list = $('dwarflist'); list.innerHTML = '';
+    for (const d of D.DWARVES) {
+      const own = !!save.owned[d.id], sel = save.dwarf === d.id;
+      const row = document.createElement('div'); row.className = 'row' + (sel ? ' sel' : '');
+      const W = D.WEAPONS[d.weapon];
+      row.innerHTML = '<img class="portrait" src="' + A.dwarfPortrait(d, 144) + '" alt=""><div class="info"><div class="name">' + esc(L(d.name)) + '</div><div class="sub">' + esc(L(d.role)) + '</div><div class="sub">' + esc(L(d.desc)) + '</div></div>' +
+        (own ? '<button class="btn ' + (sel ? 'dark' : 'green') + '"' + (sel ? ' disabled' : '') + '>' + tr(sel ? 'selected' : 'select') + '</button>'
+          : '<button class="btn gold"' + (save.gold < d.cost ? ' disabled' : '') + '><img src="' + A.icon('gold') + '" alt="">' + d.cost + '</button>');
+      row.querySelector('button').onclick = () => {
+        if (!own) { if (save.gold < d.cost) return; save.gold -= d.cost; save.owned[d.id] = true; S.play('chest'); }
+        save.dwarf = d.id; store(); renderDwarves(); refreshMenu();
+        if (menuScene) menuScene.dwarf = d.id;
+      };
+      void W;
+      list.appendChild(row);
+    }
+  }
+
+  function openSettings() {
+    const adsLine = Ads.noAds ? '<div class="sub">' + tr('adsRemoved') + '</div>'
+      : '<button class="btn gold" id="buyads">' + tr('removeAds') + (Ads.price ? ' · ' + esc(Ads.price) : '') + '</button>';
+    openModal('<h3>' + tr('settings') + '</h3>' +
+      '<div class="setrow"><span>' + tr('sound') + '</span><button class="btn dark" id="sndbtn">' + tr(save.sound ? 'on' : 'off') + '</button></div>' +
+      '<div class="setrow"><span>' + tr('language') + '</span><button class="btn dark" id="langbtn">' + (lang === 'ru' ? 'Русский' : 'English') + '</button></div>' +
+      '<div class="btns">' + adsLine +
+      (Ads.canBuy() ? '<button class="btn dark" id="restorebtn">' + tr('restore') + '</button>' : '') +
+      (Ads.hasPrivacySettings() ? '<button class="btn dark" id="adprivbtn">' + tr('adsPrivacy') + '</button>' : '') +
+      '<button class="linkbtn" id="privbtn">' + tr('privacy') + '</button>' +
+      '<button class="btn gold" id="closeset">' + tr('close') + '</button></div>');
+    $('sndbtn').onclick = () => { save.sound = !save.sound; S.enabled = save.sound; store(); openSettings(); };
+    $('langbtn').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; save.lang = lang; store(); refreshMenu(); openSettings(); };
+    const ba = $('buyads');
+    if (ba) ba.onclick = async () => {
+      if (!Ads.canBuy()) { toast(lang === 'ru' ? 'Покупка доступна в приложении из Google Play.' : 'Purchases work in the Google Play app.'); return; }
+      const r = await Ads.buyRemoveAds();
+      if (r === 'failed') toast(tr('noVideo'));
+    };
+    const rs = $('restorebtn'); if (rs) rs.onclick = () => Ads.restore();
+    const ap = $('adprivbtn'); if (ap) ap.onclick = () => Ads.privacySettings();
+    $('privbtn').onclick = () => window.open(PRIVACY_URL, '_blank');
+    $('closeset').onclick = closeModal;
+  }
+  Ads.onChange(() => { if (mode === 'menu' && !modal.classList.contains('hidden') && $('closeset')) openSettings(); });
+
+  // ---------- input ----------
+  const joy = $('joy'), knob = $('joyknob');
+  cv.addEventListener('pointerdown', (e) => {
+    if (mode !== 'game' || paused || input.joyId !== null) return;
+    S.unlock();
+    input.joyId = e.pointerId; input.ox = e.clientX; input.oy = e.clientY; input.x = input.y = 0;
+    joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px';
+    knob.style.transform = 'translate(0,0)';
+    joy.classList.remove('hidden');
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== input.joyId) return;
+    let dx = e.clientX - input.ox, dy = e.clientY - input.oy;
+    const d = Math.hypot(dx, dy), max = 50;
+    if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
+    input.x = dx / max; input.y = dy / max;
+    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+  });
+  const release = (e) => { if (e.pointerId !== input.joyId) return; input.joyId = null; input.x = input.y = 0; joy.classList.add('hidden'); };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  window.addEventListener('keydown', (e) => { input.keys[e.code] = true; if (e.code === 'Escape' && mode === 'game') openPause(); });
+  window.addEventListener('keyup', (e) => { input.keys[e.code] = false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'game') openPause(); });
+
+  $('playbtn').onclick = () => { S.play('click'); startRun(); };
+  $('dprev').onclick = () => { if (save.depth > 1) { save.depth--; store(); buildMenuScene(); refreshMenu(); } };
+  $('dnext').onclick = () => { if (save.depth < save.unlocked) { save.depth++; store(); buildMenuScene(); refreshMenu(); } };
+  $('forgebtn').onclick = () => { S.play('click'); mode = 'forge'; showScreen('forge'); renderForge(); refreshMenu(); };
+  $('dwarfbtn').onclick = () => { S.play('click'); mode = 'dwarves'; showScreen('dwarves'); renderDwarves(); refreshMenu(); };
+  document.querySelectorAll('.back').forEach((b) => { b.onclick = () => { S.play('click'); mode = 'menu'; showScreen('menu'); refreshMenu(); }; });
+  $('setbtn').onclick = () => { S.play('click'); openSettings(); };
+  $('pausebtn').onclick = openPause;
+  $('forgeicon').src = A.icon('quake');
+  document.querySelectorAll('.goldimg').forEach((el) => { el.src = A.icon('gold'); });
+  $('goldicon').src = A.icon('gold');
+  $('forgeicon').src = A.icon('hone');
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    let dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    time += dt;
+    if (mode === 'game' && run && !paused) {
+      const steps = dt > 1 / 45 ? 2 : 1;
+      for (let k = 0; k < steps; k++) update(dt / steps);
+      updateHud();
+    }
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  goMenu();
+  requestAnimationFrame(frame);
+
+  // test hooks (used by automated checks; harmless in the app)
+  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed };
+})();
