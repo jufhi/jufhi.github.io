@@ -105,7 +105,7 @@
   renderSoundBtn();
 
   // ---------- gem sprites ----------
-  const COLORS = ['#ff3b5c', '#ffc21a', '#22c55e', '#2f86ff', '#a855f7', '#ff7a1a'];
+  const COLORS = window.SpinletArt.COLORS;
   function polygon(n, rOuter, rInner, rot, cy) {
     const pts = [];
     const steps = rInner ? n * 2 : n;
@@ -185,7 +185,7 @@
     const pad = px * 0.06;
     const g = c.getContext('2d');
     g.translate(pad, pad);
-    drawGem(g, color, px - pad * 2);
+    window.SpinletArt.drawFruit(g, color, px - pad * 2);
     return c;
   }
   let sprites = [];
@@ -214,11 +214,31 @@
       const a = pos[i - 1], b = pos[i];
       dDone += ' C' + a.x + ' ' + (a.y - gap * 0.55) + ' ' + b.x + ' ' + (b.y + gap * 0.55) + ' ' + b.x + ' ' + b.y;
     }
-    let html = '<svg viewBox="0 0 ' + w + ' ' + H + '" preserveAspectRatio="none">' +
-      '<path d="' + d + '" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="22" stroke-linecap="round" transform="translate(0,5)"/>' +
-      '<path d="' + d + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="22" stroke-linecap="round"/>' +
-      (cur > 0 ? '<path d="' + dDone + '" fill="none" stroke="#ffd34a" stroke-width="10" stroke-linecap="round"/>' : '') +
-      '<path d="' + d + '" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="4" stroke-dasharray="2 14" stroke-linecap="round"/>' +
+    const tree = (x, y, sc) => '<g transform="translate(' + x + ' ' + y + ') scale(' + sc + ')">' +
+      '<ellipse cx="0" cy="34" rx="26" ry="7" fill="rgba(30,70,10,.3)"/>' +
+      '<rect x="-6" y="6" width="12" height="28" rx="4" fill="#8a5a2b" stroke="#4a2a10" stroke-width="3"/>' +
+      '<circle cx="0" cy="-10" r="26" fill="#4fae2e" stroke="#25651a" stroke-width="3.5"/>' +
+      '<circle cx="-16" cy="2" r="16" fill="#5cc236" stroke="#25651a" stroke-width="3.5"/>' +
+      '<circle cx="16" cy="2" r="16" fill="#5cc236" stroke="#25651a" stroke-width="3.5"/>' +
+      '<circle cx="-8" cy="-18" r="8" fill="rgba(255,255,255,.25)"/>' +
+      '<circle cx="-10" cy="-2" r="5" fill="#f2304f" stroke="#7a0f1f" stroke-width="2"/><circle cx="12" cy="-12" r="5" fill="#f2304f" stroke="#7a0f1f" stroke-width="2"/><circle cx="8" cy="6" r="5" fill="#f2304f" stroke="#7a0f1f" stroke-width="2"/></g>';
+    const flower = (x, y, col) => '<g transform="translate(' + x + ' ' + y + ')">' +
+      '<path d="M0 0 V14" stroke="#2f8a1f" stroke-width="3"/>' +
+      [0, 72, 144, 216, 288].map((a) => '<circle cx="' + (Math.cos(a * Math.PI / 180) * 6).toFixed(1) + '" cy="' + (Math.sin(a * Math.PI / 180) * 6).toFixed(1) + '" r="5" fill="' + col + '" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/>').join('') +
+      '<circle r="3.5" fill="#ffd84d"/></g>';
+    let deco = '';
+    for (let i = 0; i < n; i++) {
+      const side = Math.sin(i * 1.05) > 0 ? -1 : 1;
+      const x = w / 2 + side * w * 0.33;
+      if (i % 2 === 0) deco += tree(Math.max(30, Math.min(w - 30, x)), pos[i].y - 20, 0.9 + (i % 3) * 0.1);
+      else deco += flower(Math.max(20, Math.min(w - 20, x + side * 10)), pos[i].y, ['#ff7aa8', '#fff', '#ffb02e'][i % 3]) +
+        flower(Math.max(20, Math.min(w - 20, x - side * 22)), pos[i].y + 26, ['#fff', '#ff7aa8', '#b27aff'][i % 3]);
+    }
+    let html = '<svg viewBox="0 0 ' + w + ' ' + H + '" preserveAspectRatio="none">' + deco +
+      '<path d="' + d + '" fill="none" stroke="#9c6a2e" stroke-width="30" stroke-linecap="round"/>' +
+      '<path d="' + d + '" fill="none" stroke="#f3d9a0" stroke-width="24" stroke-linecap="round"/>' +
+      (cur > 0 ? '<path d="' + dDone + '" fill="none" stroke="#ffcf3a" stroke-width="12" stroke-linecap="round"/>' : '') +
+      '<path d="' + d + '" fill="none" stroke="rgba(156,106,46,.55)" stroke-width="4" stroke-dasharray="3 16" stroke-linecap="round"/>' +
       '</svg>';
     LEVELS.forEach((lv, i) => {
       const s = save.stars[i] || 0;
@@ -487,10 +507,10 @@
     ctx.clearRect(0, 0, cell * COLS, cell * ROWS);
 
     // slots
-    ctx.fillStyle = 'rgba(20, 6, 70, .55)';
+    ctx.fillStyle = '#f6e7c1';
     ctx.fillRect(0, 0, cell * COLS, cell * ROWS);
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      ctx.fillStyle = (r + c) % 2 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.035)';
+      ctx.fillStyle = (r + c) % 2 ? 'rgba(170,120,40,.16)' : 'rgba(255,255,255,.35)';
       roundRect(ctx, c * cell + 2, r * cell + 2, cell - 4, cell - 4, cell * 0.22);
       ctx.fill();
     }
