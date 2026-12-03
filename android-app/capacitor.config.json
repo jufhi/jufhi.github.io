@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.twistyorchard",
+  "appName": "Twisty Orchard",
+  "webDir": "../spinlet/play",
+  "android": {
+    "backgroundColor": "#7cc35a"
+  }
+}
