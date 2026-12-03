@@ -22,6 +22,19 @@
     rg.addColorStop(1, mix(base, 'b', 0.28));
     g.fillStyle = rg;
     g.fill(path);
+    // inner rim: reflected light along the bottom right edge, soft shade along the top left
+    g.save();
+    g.clip(path);
+    g.translate(-4, -5);
+    g.strokeStyle = mix(base, 'w', 0.55); g.globalAlpha = 0.55; g.lineWidth = 7;
+    g.stroke(path);
+    g.restore();
+    g.save();
+    g.clip(path);
+    g.translate(0, 9);
+    g.strokeStyle = mix(base, 'b', 0.4); g.globalAlpha = 0.18; g.lineWidth = 12;
+    g.stroke(path);
+    g.restore();
   }
   function gloss(g, x, y, rx, ry, rot, a) {
     g.save();
@@ -32,6 +45,14 @@
     g.fillStyle = gr;
     g.scale(1, ry / rx);
     g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
+    // crisp candy highlight on top of the soft glow
+    const cg = g.createLinearGradient(0, -rx * 0.5, 0, rx * 0.5);
+    cg.addColorStop(0, 'rgba(255,255,255,' + Math.min(1, (a || 0.85) + 0.1) + ')');
+    cg.addColorStop(1, 'rgba(255,255,255,.15)');
+    g.fillStyle = cg;
+    g.beginPath(); g.ellipse(-rx * 0.08, -rx * 0.12, rx * 0.62, rx * 0.4, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.95)';
+    g.beginPath(); g.arc(rx * 0.72, rx * 0.5, rx * 0.13, 0, Math.PI * 2); g.fill();
     g.restore();
   }
   function leaf(g, x, y, len, rot, col) {
