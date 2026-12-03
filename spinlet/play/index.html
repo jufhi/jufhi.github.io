@@ -21,7 +21,7 @@
           <div class="tag" data-t="subtitle"></div>
         </div>
       </div>
-      <button id="sound" class="round-btn" aria-label="Sound"></button>
+      <button id="settings" class="round-btn" aria-label="Settings"></button>
     </header>
     <div id="map" class="map"><div id="map-inner" class="map-inner"></div></div>
     <button id="play" class="btn green big"></button>
@@ -71,10 +71,25 @@
       <button id="tip-ok" class="btn green big" data-t="gotIt"></button>
     </div>
   </div>
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card settings-card">
+      <div class="ribbon green-ribbon" data-t="settings"></div>
+      <div class="set-list">
+        <button id="set-sound" class="btn ghost set-row"></button>
+        <button id="set-noads" class="btn set-row"></button>
+        <button id="set-restore" class="btn ghost set-row" data-t="restore"></button>
+        <button id="set-privacy" class="btn ghost set-row" data-t="privacy"></button>
+        <a class="set-link" href="https://jufhi.github.io/spinlet/privacy-policy.html" target="_blank" rel="noopener" data-t="policy"></a>
+      </div>
+      <button id="set-close" class="btn green big" data-t="close"></button>
+    </div>
+  </div>
+  <div id="banner-stub" class="banner-stub">AdMob banner · TEST</div>
 </main>
 <script src="logic.js"></script>
 <script src="levels.js"></script>
 <script src="fruits.js"></script>
+<script src="ads.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

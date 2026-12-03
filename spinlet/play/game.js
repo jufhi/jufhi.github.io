@@ -12,13 +12,13 @@
       subtitle: 'Fruit garden puzzle', level: 'Level', moves: 'moves', map: 'Levels', goal: 'Goal',
       play: 'Play · Level ', win: 'Level complete!', lose: 'Out of moves', next: 'Next', retry: 'Retry',
       score: 'Score', loseText: 'So close! Only a little left to collect.', allDone: 'You beat every level so far!',
-      extra: '+5 moves', chapter: 'Chapter', hardLevel: 'Hard level!', bossLevel: 'Super hard!', gotIt: 'Got it', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
+      extra: '+5 moves', settings: 'Settings', soundOn: 'Sound: on', soundOff: 'Sound: off', removeAds: 'Remove ads', noAdsOwned: 'Ads removed ✓', inAppOnly: 'available in the app', restore: 'Restore purchases', privacy: 'Privacy settings', policy: 'Privacy policy', close: 'Close', chapter: 'Chapter', hardLevel: 'Hard level!', bossLevel: 'Super hard!', gotIt: 'Got it', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
     },
     ru: {
       subtitle: 'Весёлый сад', level: 'Уровень', moves: 'ходов', map: 'Уровни', goal: 'Цель',
       play: 'Играть · Уровень ', win: 'Уровень пройден!', lose: 'Ходы закончились', next: 'Дальше', retry: 'Заново',
       score: 'Очки', loseText: 'Почти получилось! Осталось совсем немного.', allDone: 'Вы прошли все уровни!',
-      extra: '+5 ходов', chapter: 'Глава', hardLevel: 'Сложный уровень!', bossLevel: 'Очень сложно!', gotIt: 'Понятно', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
+      extra: '+5 ходов', settings: 'Настройки', soundOn: 'Звук: вкл', soundOff: 'Звук: выкл', removeAds: 'Убрать рекламу', noAdsOwned: 'Реклама отключена ✓', inAppOnly: 'доступно в приложении', restore: 'Восстановить покупки', privacy: 'Настройки конфиденциальности', policy: 'Политика конфиденциальности', close: 'Закрыть', chapter: 'Глава', hardLevel: 'Сложный уровень!', bossLevel: 'Очень сложно!', gotIt: 'Понятно', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
     },
   };
   const t = (k) => TEXT[LANG][k];
@@ -123,9 +123,26 @@
     lose() { [523, 440, 349].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', vol: 0.14, delay: i * 0.14 })); },
   };
   document.addEventListener('pointerdown', () => Sound.unlock(), { capture: true });
-  function renderSoundBtn() { $('sound').innerHTML = save.sound ? ICON.soundOn : ICON.soundOff; }
-  $('sound').addEventListener('click', () => { save.sound = !save.sound; persist(); renderSoundBtn(); Sound.click(); });
-  renderSoundBtn();
+  // ---------- settings ----------
+  const GEAR = '<svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 4.6l1.6 1.3-1.8 3.1-2-.7a7.6 7.6 0 0 1-2 1.2l-.3 2.1h-3.6l-.3-2.1a7.6 7.6 0 0 1-2-1.2l-2 .7-1.8-3.1 1.6-1.3a7.8 7.8 0 0 1 0-2.2L2 9.6l1.8-3.1 2 .7a7.6 7.6 0 0 1 2-1.2l.3-2.1h3.6l.3 2.1a7.6 7.6 0 0 1 2 1.2l2-.7 1.8 3.1-1.6 1.3a7.8 7.8 0 0 1 0 2.2z" fill="currentColor"/></svg>';
+  $('settings').innerHTML = GEAR;
+  function renderSettings() {
+    const A = window.TwistyAds;
+    $('set-sound').innerHTML = (save.sound ? ICON.soundOn : ICON.soundOff) + '<span>' + (save.sound ? t('soundOn') : t('soundOff')) + '</span>';
+    const buy = $('set-noads');
+    if (A && A.noAds) { buy.disabled = true; buy.innerHTML = '<span>' + t('noAdsOwned') + '</span>'; }
+    else if (A && A.canBuy()) { buy.disabled = false; buy.innerHTML = '<span>' + t('removeAds') + (A.price ? ' · ' + A.price : '') + '</span>'; }
+    else { buy.disabled = true; buy.innerHTML = '<span>' + t('removeAds') + '</span><small>' + t('inAppOnly') + '</small>'; }
+    $('set-restore').classList.toggle('hidden', !(A && A.canBuy()));
+    $('set-privacy').classList.toggle('hidden', !(A && A.hasPrivacySettings()));
+  }
+  $('settings').addEventListener('click', () => { Sound.click(); renderSettings(); $('settings-modal').classList.remove('hidden'); });
+  $('set-close').addEventListener('click', () => { Sound.click(); $('settings-modal').classList.add('hidden'); });
+  $('set-sound').addEventListener('click', () => { save.sound = !save.sound; persist(); Sound.click(); renderSettings(); });
+  $('set-noads').addEventListener('click', async () => { Sound.click(); if (window.TwistyAds) await window.TwistyAds.buyRemoveAds(); renderSettings(); });
+  $('set-restore').addEventListener('click', async () => { Sound.click(); if (window.TwistyAds) await window.TwistyAds.restore(); renderSettings(); });
+  $('set-privacy').addEventListener('click', async () => { Sound.click(); if (window.TwistyAds) await window.TwistyAds.privacySettings(); });
+  if (window.TwistyAds) window.TwistyAds.onChange(renderSettings);
 
   // ---------- tile sprites ----------
   const COLORS = window.SpinletArt.COLORS;
@@ -236,6 +253,7 @@
     $('play').textContent = t('play') + (cur + 1);
     $('play').onclick = () => { Sound.click(); startLevel(cur); };
     show('menu');
+    if (window.TwistyAds) window.TwistyAds.showBanner();
     const map = $('map');
     map.scrollTop = pos[cur].y - map.clientHeight / 2;
   }
@@ -267,6 +285,7 @@
     renderGoals();
     renderMoves();
     hideModal();
+    if (window.TwistyAds) window.TwistyAds.hideBanner();
     show('game');
     resize();
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -913,7 +932,7 @@
   function showModal(won, stars) {
     const st = state;
     const last = st.idx === LEVELS.length - 1;
-    const card = document.querySelector('.card');
+    const card = document.querySelector('#modal .card');
     card.classList.toggle('won', won);
     card.classList.toggle('lost', !won);
     $('modal-title').textContent = won ? t('win') : t('lose');
@@ -933,9 +952,12 @@
     const extra = $('modal-extra');
     extra.classList.toggle('hidden', won || st.extraUsed);
     extra.innerHTML = ICON.video + '<span>' + t('extra') + '</span>';
-    extra.onclick = () => {
-      // Later: show a rewarded ad first.
+    extra.onclick = async () => {
       Sound.click();
+      extra.disabled = true;
+      const earned = window.TwistyAds ? await window.TwistyAds.showRewarded() : true;
+      extra.disabled = false;
+      if (!earned || state !== st) return;
       st.extraUsed = true;
       st.movesLeft += 5;
       st.over = false;
@@ -945,7 +967,11 @@
     };
     const main = $('modal-main');
     main.textContent = won && !last ? t('next') : t('retry');
-    main.onclick = () => { Sound.click(); startLevel(won && !last ? st.idx + 1 : st.idx); };
+    main.onclick = async () => {
+      Sound.click();
+      await afterLevel(st);
+      startLevel(won && !last ? st.idx + 1 : st.idx);
+    };
     $('modal').classList.remove('hidden');
   }
   function hideModal() { $('modal').classList.add('hidden'); }
@@ -978,7 +1004,12 @@
       done();
     };
   }
-  $('modal-map').addEventListener('click', () => { Sound.click(); hideModal(); renderMenu(); });
+  // A finished level may be followed by an interstitial (the ads module decides).
+  async function afterLevel(st) {
+    hideModal();
+    if (window.TwistyAds && st) await window.TwistyAds.levelFinished(st.idx + 1);
+  }
+  $('modal-map').addEventListener('click', async () => { Sound.click(); const st = state; await afterLevel(st); renderMenu(); });
   $('back').addEventListener('click', () => { Sound.click(); if (state) state.over = true; state = null; renderMenu(); });
 
   requestAnimationFrame(frame);
