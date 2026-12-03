@@ -12,12 +12,14 @@
       subtitle: 'Fruit garden puzzle', level: 'Level', moves: 'moves', map: 'Levels', goal: 'Goal',
       play: 'Play · Level ', win: 'Level complete!', lose: 'Out of moves', next: 'Next', retry: 'Retry',
       score: 'Score', loseText: 'So close! Only a little left to collect.', allDone: 'You beat every level so far!',
+      hammer: 'Hammer', glove: 'Glove', shuffle: 'Shuffle', pickCell: 'Tap a cell to smash', pickTwo: 'Tap two fruits side by side', coins: 'Coins', buyFor: 'Buy for', watchFree: 'Watch a video: +1', notEnough: 'Not enough coins', lvShort: 'lv ', gotCoins: 'coins',
       extra: '+5 moves', settings: 'Settings', soundOn: 'Sound: on', soundOff: 'Sound: off', removeAds: 'Remove ads', noAdsOwned: 'Ads removed ✓', inAppOnly: 'available in the app', restore: 'Restore purchases', privacy: 'Privacy settings', policy: 'Privacy policy', close: 'Close', chapter: 'Chapter', hardLevel: 'Hard level!', bossLevel: 'Super hard!', gotIt: 'Got it', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
     },
     ru: {
       subtitle: 'Весёлый сад', level: 'Уровень', moves: 'ходов', map: 'Уровни', goal: 'Цель',
       play: 'Играть · Уровень ', win: 'Уровень пройден!', lose: 'Ходы закончились', next: 'Дальше', retry: 'Заново',
       score: 'Очки', loseText: 'Почти получилось! Осталось совсем немного.', allDone: 'Вы прошли все уровни!',
+      hammer: 'Молоток', glove: 'Перчатка', shuffle: 'Перемешать', pickCell: 'Нажмите на клетку', pickTwo: 'Нажмите на два соседних фрукта', coins: 'Монеты', buyFor: 'Купить за', watchFree: 'Видео: +1 бесплатно', notEnough: 'Не хватает монет', lvShort: 'ур. ', gotCoins: 'монет',
       extra: '+5 ходов', settings: 'Настройки', soundOn: 'Звук: вкл', soundOff: 'Звук: выкл', removeAds: 'Убрать рекламу', noAdsOwned: 'Реклама отключена ✓', inAppOnly: 'доступно в приложении', restore: 'Восстановить покупки', privacy: 'Настройки конфиденциальности', policy: 'Политика конфиденциальности', close: 'Закрыть', chapter: 'Глава', hardLevel: 'Сложный уровень!', bossLevel: 'Очень сложно!', gotIt: 'Понятно', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
     },
   };
@@ -30,6 +32,9 @@
       ice2: ['Thick ice', 'Darker ice has two layers: match on it twice.'],
       lock: ['Vines', 'Fruit tied with vines cannot be twisted. Match it once to cut the vines.'],
       crate2: ['Strong crates', 'Crates with iron bands need two hits.'],
+      hammer: ['Hammer', 'Smashes any one cell, even a crate or fruit in vines. Here are 3 hammers to start!'],
+      glove: ['Glove', 'Swaps two fruits side by side and does not use a move. Here are 3 gloves!'],
+      shuffle: ['Shuffle', 'Mixes up all the fruit on the board. Here are 3 shuffles!'],
     },
     ru: {
       ice: ['Лёд', 'Некоторые фрукты лежат на льду. Соберите такой фрукт в ряд, и лёд под ним растает.'],
@@ -38,6 +43,9 @@
       ice2: ['Толстый лёд', 'Тёмный лёд в два слоя: собирать на нём нужно дважды.'],
       lock: ['Лианы', 'Фрукт в лианах нельзя повернуть. Соберите его один раз в ряд, и лианы исчезнут.'],
       crate2: ['Крепкие ящики', 'Ящик с железными полосами нужно ударить дважды.'],
+      hammer: ['Молоток', 'Разбивает любую клетку, даже ящик или фрукт в лианах. Держите 3 молотка в подарок!'],
+      glove: ['Перчатка', 'Меняет местами два соседних фрукта и не тратит ход. Держите 3 перчатки!'],
+      shuffle: ['Перемешать', 'Перемешивает все фрукты на поле. Держите 3 штуки!'],
     },
   };
   const CHAPTERS = window.SpinletChapters || [];
@@ -53,12 +61,22 @@
     video: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3.5" fill="rgba(255,255,255,.25)"/><path d="M10 8.8v6.4l5.2-3.2z" fill="#fff"/></svg>',
   };
 
+  // ---------- boosters ----------
+  const BOOSTERS = {
+    hammer: { unlock: 7, svg: '<svg viewBox="0 0 48 48"><path d="M22 20l6 6-15 15a4.2 4.2 0 0 1-6-6z" fill="#c98a4a" stroke="#6b3a12" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 37l14-14" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round"/><path d="M19 13l8-8 4 1 11 11 1 4-8 8z" fill="#9aa7b8" stroke="#3f4a5c" stroke-width="2.2" stroke-linejoin="round"/><path d="M22 12l6-6 3 1" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/></svg>' },
+    glove: { unlock: 13, svg: '<svg viewBox="0 0 48 48"><path d="M13 26V13a3 3 0 0 1 6 0v9V9a3 3 0 0 1 6 0v13V11a3 3 0 0 1 6 0v12-7a3 3 0 0 1 6 0v14c0 8-5 13-12 13h-2c-5 0-8-3-10-6l-6-8a3 3 0 0 1 5-4z" fill="#fff" stroke="#c0392b" stroke-width="2.4" stroke-linejoin="round"/><path d="M15 38h18" stroke="#ff5a4a" stroke-width="4" stroke-linecap="round"/></svg>' },
+    shuffle: { unlock: 18, svg: '<svg viewBox="0 0 48 48"><path d="M6 15h8c9 0 11 18 20 18h4M6 33h8c4 0 6-4 8-8M26 19c2-2 4-4 8-4h4" fill="none" stroke="#2f7d1f" stroke-width="5" stroke-linecap="round"/><path d="M6 15h8c9 0 11 18 20 18h4M6 33h8c4 0 6-4 8-8M26 19c2-2 4-4 8-4h4" fill="none" stroke="#7fe05a" stroke-width="2.6" stroke-linecap="round"/><path d="M36 9l7 6-7 6zM36 27l7 6-7 6z" fill="#7fe05a" stroke="#2f7d1f" stroke-width="2" stroke-linejoin="round"/></svg>' },
+  };
+  const BOOSTER_PRICE = 30;
+  const COIN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffcf3a" stroke="#c97800" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#e8a200" stroke-width="1.6"/><path d="M9 8.5l2-1.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
   // ---------- save ----------
   const SAVE_KEY = 'spinlet.v1';
-  let save = { unlocked: 1, stars: [], best: [], sound: true, tips: {} };
+  let save = { unlocked: 1, stars: [], best: [], sound: true, tips: {}, coins: 0, boosters: { hammer: 0, glove: 0, shuffle: 0 } };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) save = Object.assign(save, JSON.parse(raw));
+    save.boosters = Object.assign({ hammer: 0, glove: 0, shuffle: 0 }, save.boosters);
   } catch (e) { /* storage unavailable */ }
   function persist() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
@@ -250,6 +268,7 @@
     });
     inner.innerHTML = html;
     inner.querySelectorAll('.node:not(.locked)').forEach((b) => b.addEventListener('click', () => { Sound.click(); startLevel(+b.dataset.i); }));
+    $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>';
     $('play').textContent = t('play') + (cur + 1);
     $('play').onclick = () => { Sound.click(); startLevel(cur); };
     show('menu');
@@ -277,13 +296,14 @@
     }
     state = {
       idx, lv, grid, movesLeft: lv.moves, need: Object.assign({}, lv.goals), shown: Object.assign({}, lv.goals),
-      busy: true, over: false, score: 0, extraUsed: false, lastAct: performance.now(), hint: null,
+      busy: true, over: false, score: 0, extraUsed: false, lastAct: performance.now(), hint: null, mode: null, sel: null,
     };
     dying = [];
     $('lvl-num').textContent = idx + 1;
     $('score').textContent = '0';
     renderGoals();
     renderMoves();
+    renderBoosters();
     hideModal();
     if (window.TwistyAds) window.TwistyAds.hideBanner();
     show('game');
@@ -295,8 +315,17 @@
     const st = state;
     wait(420 + ROWS * 35 + COLS * 18).then(() => {
       if (state !== st) return;
-      if (lv.tip && !save.tips[lv.tip]) showTip(lv.tip, () => { st.busy = false; st.lastAct = performance.now(); });
-      else { st.busy = false; st.lastAct = performance.now(); }
+      const intros = [];
+      if (lv.tip && !save.tips[lv.tip]) intros.push(lv.tip);
+      for (const id of Object.keys(BOOSTERS)) if (idx + 1 >= BOOSTERS[id].unlock && !save.tips[id]) intros.push(id);
+      const next = () => {
+        if (state !== st) return;
+        const id = intros.shift();
+        if (!id) { st.busy = false; st.lastAct = performance.now(); return; }
+        if (BOOSTERS[id]) { save.boosters[id] += 3; persist(); renderBoosters(); }
+        showTip(id, next);
+      };
+      next();
     });
   }
 
@@ -544,11 +573,28 @@
     dying = dying.filter((tl) => { stepAnim(tl, tnow); drawTile(tl); return !!tl.anim; });
 
     const idle = !state.busy && !state.over;
+    if (state.mode && idle) { drawModeOverlay(tnow); return; }
     if (hover && idle) drawHighlight(hover.pc, hover.pr, 1, !L.canRotate(G, hover.pc, hover.pr));
     else if (idle && !hover) {
       if (!state.hint && tnow - state.lastAct > 6000) state.hint = findHint();
       if (state.hint) drawHighlight(state.hint.pc, state.hint.pr, 0.45 + 0.4 * Math.sin(tnow / 220));
     }
+  }
+
+  function drawModeOverlay(tnow) {
+    ctx.save();
+    ctx.strokeStyle = state.mode === 'hammer' ? '#ffd34a' : '#fff';
+    ctx.lineWidth = Math.max(3, cell * 0.06);
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(tnow / 200);
+    roundRect(ctx, 2, 2, cell * COLS - 4, cell * ROWS - 4, cell * 0.3);
+    ctx.stroke();
+    if (state.sel) {
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = cell * 0.4;
+      roundRect(ctx, state.sel.c * cell + 3, state.sel.r * cell + 3, cell - 6, cell - 6, cell * 0.25);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function findHint() {
@@ -710,9 +756,10 @@
     };
   })();
 
-  function toast(str) {
+  function toast(str, small) {
     const el = $('toast');
     el.textContent = str;
+    el.classList.toggle('small', !!small);
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
   function shake() {
@@ -741,7 +788,13 @@
     if (e.pointerType === 'mouse' || downPivot) hover = pivotAt(e);
   });
   canvas.addEventListener('pointerleave', () => { hover = null; downPivot = null; });
+  function cellAt(ev) {
+    const rect = canvas.getBoundingClientRect();
+    const c = Math.floor((ev.clientX - rect.left) / cell), r = Math.floor((ev.clientY - rect.top) / cell);
+    return r >= 0 && r < ROWS && c >= 0 && c < COLS ? { r, c } : null;
+  }
   canvas.addEventListener('pointerup', (e) => {
+    if (state && state.mode) { downPivot = null; hover = null; const q = cellAt(e); if (q) boosterTap(q.r, q.c); return; }
     const p = pivotAt(e);
     if (p && downPivot && p.pc === downPivot.pc && p.pr === downPivot.pr) doMove(p.pc, p.pr);
     downPivot = null;
@@ -779,11 +832,12 @@
   }
 
   // Clears matches, sets off special tiles and drops tiles until the board is stable.
-  async function resolve(st, prefer) {
+  async function resolve(st, prefer, first) {
     const g = st.grid;
     let combo = 0;
     for (let guard = 0; guard < 60; guard++) {
-      const step = L.resolveStep(g, prefer);
+      const step = first || L.resolveStep(g, prefer);
+      first = null;
       prefer = null;
       if (!step) break;
       combo++;
@@ -920,6 +974,8 @@
       save.stars[i] = Math.max(save.stars[i] || 0, stars);
       save.best[i] = Math.max(save.best[i] || 0, st.score);
       save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
+      st.coinsWon = stars * 10;
+      save.coins += st.coinsWon;
       persist();
       setTimeout(() => { if (state === st) { Sound.win(); FX.confetti(); showModal(true, stars); } }, 900);
     } else if (st.movesLeft <= 0) {
@@ -927,6 +983,139 @@
       setTimeout(() => { if (state === st) { Sound.lose(); showModal(false, 0); } }, 700);
     }
   }
+
+  // ---------- booster use ----------
+  function renderBoosters() {
+    const bar = $('boosters');
+    if (!state) return;
+    bar.innerHTML = '';
+    for (const id of Object.keys(BOOSTERS)) {
+      const B = BOOSTERS[id];
+      const locked = state.idx + 1 < B.unlock;
+      const n = save.boosters[id] || 0;
+      const b = document.createElement('button');
+      b.className = 'boost' + (locked ? ' locked' : '') + (state.mode === id ? ' active' : '');
+      b.dataset.id = id;
+      b.setAttribute('aria-label', t(id));
+      b.innerHTML = B.svg + (locked ? '<span class="blv">' + t('lvShort') + B.unlock + '</span>'
+        : '<span class="bcount' + (n ? '' : ' plus') + '">' + (n ? n : '+') + '</span>');
+      if (locked) b.disabled = true;
+      b.addEventListener('click', () => boosterPress(id));
+      bar.appendChild(b);
+    }
+  }
+  function setMode(mode) {
+    if (!state) return;
+    state.mode = mode;
+    state.sel = null;
+    renderBoosters();
+    if (mode) toast(t(mode === 'hammer' ? 'pickCell' : 'pickTwo'), true);
+  }
+  function spend(id) { save.boosters[id] = Math.max(0, (save.boosters[id] || 0) - 1); persist(); }
+  function boosterPress(id) {
+    const st = state;
+    if (!st || st.over) return;
+    Sound.click();
+    if (st.mode === id) { setMode(null); return; }
+    if (st.busy) return;
+    if (!(save.boosters[id] > 0)) { openBoosterShop(id); return; }
+    if (id === 'shuffle') { setMode(null); useShuffle(st); return; }
+    setMode(id);
+  }
+  async function boosterTap(r, c) {
+    const st = state;
+    if (!st || st.busy || st.over) return;
+    const g = st.grid;
+    if (st.mode === 'hammer') {
+      const step = L.hammerStep(g, r, c);
+      if (!step) { Sound.nope(); return; }
+      spend('hammer');
+      st.mode = null;
+      renderBoosters();
+      st.busy = true;
+      stopHint();
+      const p = cellPoint(r, c);
+      FX.shock(p.x, p.y, cell * 0.9);
+      Sound.thud();
+      shake();
+      await wait(120);
+      if (state !== st) return;
+      await resolve(st, null, step);
+    } else if (st.mode === 'glove') {
+      const tl = g[r][c];
+      if (!tl || tl.crate || tl.lock) { Sound.nope(); return; }
+      if (!st.sel || (st.sel.r === r && st.sel.c === c)) { st.sel = st.sel ? null : { r, c }; Sound.click(); return; }
+      const a = st.sel;
+      if (!L.canSwap(g, a.r, a.c, r, c)) { st.sel = { r, c }; Sound.click(); return; }
+      spend('glove');
+      st.mode = null; st.sel = null;
+      renderBoosters();
+      st.busy = true;
+      stopHint();
+      moveTo(g[a.r][a.c], c, r, 220, easeInOut);
+      moveTo(g[r][c], a.c, a.r, 220, easeInOut);
+      L.swap(g, a.r, a.c, r, c);
+      Sound.twist();
+      await wait(230);
+      if (state !== st) return;
+      await resolve(st, new Set([a.r * COLS + a.c, r * COLS + c]));
+    } else return;
+    if (state !== st) return;
+    st.busy = false;
+    st.lastAct = now();
+    checkEnd(st);
+  }
+  async function useShuffle(st) {
+    spend('shuffle');
+    renderBoosters();
+    st.busy = true;
+    stopHint();
+    const moved = L.shuffle(st.grid);
+    for (const m of moved) moveTo(m.tile, m.c, m.r, 420, easeInOut);
+    Sound.shimmer();
+    await wait(440);
+    if (state !== st) return;
+    await resolve(st, null);
+    if (state !== st) return;
+    st.busy = false;
+    st.lastAct = now();
+    checkEnd(st);
+  }
+  let shopId = null;
+  function openBoosterShop(id) {
+    shopId = id;
+    $('shop-title').textContent = t(id);
+    $('shop-pic').innerHTML = BOOSTERS[id].svg;
+    $('shop-text').textContent = TIPS[LANG][id][1].split('.')[0] + '.';
+    $('shop-coins').innerHTML = COIN + '<b>' + save.coins + '</b>';
+    const buy = $('shop-buy');
+    buy.innerHTML = t('buyFor') + ' ' + BOOSTER_PRICE + ' ' + COIN;
+    buy.disabled = save.coins < BOOSTER_PRICE;
+    $('shop-video').innerHTML = ICON.video + '<span>' + t('watchFree') + '</span>';
+    $('shop').classList.remove('hidden');
+  }
+  function closeShop() { $('shop').classList.add('hidden'); renderBoosters(); }
+  $('shop-close').addEventListener('click', () => { Sound.click(); closeShop(); });
+  $('shop-buy').addEventListener('click', () => {
+    if (save.coins < BOOSTER_PRICE) { toast(t('notEnough'), true); return; }
+    Sound.collect();
+    save.coins -= BOOSTER_PRICE;
+    save.boosters[shopId]++;
+    persist();
+    closeShop();
+  });
+  $('shop-video').addEventListener('click', async () => {
+    Sound.click();
+    const v = $('shop-video');
+    v.disabled = true;
+    const earned = window.TwistyAds ? await window.TwistyAds.showRewarded() : true;
+    v.disabled = false;
+    if (!earned) return;
+    save.boosters[shopId]++;
+    persist();
+    Sound.collect();
+    closeShop();
+  });
 
   // ---------- modal ----------
   function showModal(won, stars) {
@@ -947,7 +1136,7 @@
       });
     }
     $('modal-text').innerHTML = won
-      ? (last ? t('allDone') + '<br>' : '') + t('score') + ': <b>' + st.score + '</b>'
+      ? (last ? t('allDone') + '<br>' : '') + t('score') + ': <b>' + st.score + '</b><span class="coin-gain">' + COIN + '+' + (st.coinsWon || 0) + '</span>'
       : t('loseText');
     const extra = $('modal-extra');
     extra.classList.toggle('hidden', won || st.extraUsed);
@@ -981,6 +1170,12 @@
     const [title, text] = TIPS[LANG][id];
     $('tip-title').textContent = title;
     $('tip-text').textContent = text;
+    if (BOOSTERS[id]) {
+      $('tip-pic').innerHTML = '<div class="tip-booster">' + BOOSTERS[id].svg + '<b>×3</b></div>';
+      $('tip').classList.remove('hidden');
+      $('tip-ok').onclick = () => { Sound.click(); save.tips[id] = true; persist(); $('tip').classList.add('hidden'); done(); };
+      return;
+    }
     const pic = document.createElement('canvas');
     const S = 84, R = Math.min(2, window.devicePixelRatio || 1);
     pic.width = S * 2 * R; pic.height = S * R;
@@ -1010,7 +1205,7 @@
     if (window.TwistyAds && st) await window.TwistyAds.levelFinished(st.idx + 1);
   }
   $('modal-map').addEventListener('click', async () => { Sound.click(); const st = state; await afterLevel(st); renderMenu(); });
-  $('back').addEventListener('click', () => { Sound.click(); if (state) state.over = true; state = null; renderMenu(); });
+  $('back').addEventListener('click', () => { Sound.click(); $('shop').classList.add('hidden'); if (state) state.over = true; state = null; renderMenu(); });
 
   requestAnimationFrame(frame);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(renderMenu); else renderMenu();

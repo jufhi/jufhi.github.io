@@ -21,7 +21,7 @@
           <div class="tag" data-t="subtitle"></div>
         </div>
       </div>
-      <button id="settings" class="round-btn" aria-label="Settings"></button>
+      <div class="menu-right"><span id="coins" class="coins"></span><button id="settings" class="round-btn" aria-label="Settings"></button></div>
     </header>
     <div id="map" class="map"><div id="map-inner" class="map-inner"></div></div>
     <button id="play" class="btn green big"></button>
@@ -45,6 +45,7 @@
     <div id="board-wrap" class="board-wrap">
       <div id="board-frame" class="board-frame"><canvas id="board"></canvas></div>
     </div>
+    <div id="boosters" class="boosters"></div>
   </section>
 
   <div id="toast" class="toast" aria-live="polite"></div>
@@ -82,6 +83,19 @@
         <a class="set-link" href="https://jufhi.github.io/spinlet/privacy-policy.html" target="_blank" rel="noopener" data-t="policy"></a>
       </div>
       <button id="set-close" class="btn green big" data-t="close"></button>
+    </div>
+  </div>
+  <div id="shop" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card shop-card">
+      <div class="ribbon green-ribbon" id="shop-title"></div>
+      <div id="shop-pic" class="shop-pic"></div>
+      <p id="shop-text" class="modal-text"></p>
+      <div id="shop-coins" class="coins dark"></div>
+      <button id="shop-video" class="btn green extra"></button>
+      <div class="row">
+        <button id="shop-close" class="btn ghost" data-t="close"></button>
+        <button id="shop-buy" class="btn"></button>
+      </div>
     </div>
   </div>
   <div id="banner-stub" class="banner-stub">AdMob banner · TEST</div>

@@ -36,8 +36,8 @@ npx cap open android     # открывает проект в Android Studio
 1. **ID приложения AdMob** (`ca-app-pub-XXXX~YYYY`) укажите в `android/app/src/main/AndroidManifest.xml`, в поле `com.google.android.gms.ads.APPLICATION_ID`.
 2. **Три рекламных блока** укажите в `../spinlet/play/ads.js`, в `CONFIG.android`. Там же поставьте `useTestAds: false`.
 3. В Play Console создайте разовый товар `remove_ads`.
-4. Добавьте файл `app-ads.txt` в корень сайта (jufhi.github.io) со строкой:
-   `google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0`
+4. Файл `app-ads.txt` уже лежит в корне сайта (pub-8462864155117442). Он заработает после слияния PR:
+   https://jufhi.github.io/app-ads.txt
 
 ## Яндекс Реклама (через медиацию AdMob)
 

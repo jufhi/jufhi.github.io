@@ -199,7 +199,15 @@
       if (p) create.set(key(p[0], p[1]), { r: p[0], c: p[1], special: run.dir === 'h' ? 'row' : 'col' });
     });
 
-    // Chain reactions from specials caught in the hit.
+    const activated = chain(g, hit, create);
+    for (const k of create.keys()) hit.delete(k);
+    return { hit: [...hit.values()], matched: matched, create: [...create.values()], activated: activated };
+  }
+
+  // Sets off the special tiles inside hit (a Map of key -> [r, c]), chaining into
+  // each other. Adds the cells they hit to the map and returns the activations.
+  function chain(g, hit, create) {
+    const key = (r, c) => r * COLS + c;
     const activated = [];
     const fired = new Set();
     const queue = [];
@@ -220,8 +228,57 @@
         if (t && t.special && !t.lock && !fired.has(tk)) queue.push([tr, tc]);
       }
     }
-    for (const k of create.keys()) hit.delete(k);
-    return { hit: [...hit.values()], matched: matched, create: [...create.values()], activated: activated };
+    return activated;
+  }
+
+  // ---- boosters ----
+  // Hammer: smashes one cell. A crate breaks at once, vines go with the fruit,
+  // a special tile goes off. Returns a step for applyStep, or null.
+  function hammerStep(g, r, c) {
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS || isHole(g, r, c)) return null;
+    const t = g[r][c];
+    if (!t) return null;
+    if (t.crate) t.crate = 1;
+    if (t.lock) t.lock = false;
+    const hit = new Map([[r * COLS + c, [r, c]]]);
+    const activated = chain(g, hit, new Map());
+    return { hit: [...hit.values()], matched: [], create: [], activated: activated };
+  }
+
+  function canSwap(g, r1, c1, r2, c2) {
+    if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return false;
+    for (const [r, c] of [[r1, c1], [r2, c2]]) {
+      if (r < 0 || r >= ROWS || c < 0 || c >= COLS || isHole(g, r, c)) return false;
+      const t = g[r][c];
+      if (!t || t.crate || t.lock) return false;
+    }
+    return true;
+  }
+  function swap(g, r1, c1, r2, c2) {
+    const a = g[r1][c1];
+    g[r1][c1] = g[r2][c2];
+    g[r2][c2] = a;
+  }
+
+  // Shuffle: moves the free tiles (not crates, not in vines) to new places so that
+  // nothing matches right away. Returns [{ tile, r, c }] for the tiles that moved.
+  function shuffle(g, rand) {
+    rand = rand || Math.random;
+    const cells = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const t = g[r][c];
+      if (t && !t.crate && !t.lock && !isHole(g, r, c)) cells.push([r, c]);
+    }
+    const tiles = cells.map(([r, c]) => g[r][c]);
+    for (let tries = 0; tries < 200; tries++) {
+      for (let i = tiles.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const x = tiles[i]; tiles[i] = tiles[j]; tiles[j] = x;
+      }
+      cells.forEach(([r, c], i) => { g[r][c] = tiles[i]; });
+      if (!findMatches(g).length) break;
+    }
+    return cells.map(([r, c]) => ({ tile: g[r][c], r: r, c: c }));
   }
 
   // Applies a step to the board. Locked tiles lose their vine instead of clearing,
@@ -409,7 +466,7 @@
 
   const api = {
     COLS, ROWS, seeded, newBoard, findMatches, findRuns, resolveStep, applyStep, specialTargets,
-    canRotate, rotate, collapse, clone, simulateMove, moveValue, countIce, countCrates, starsFor,
+    canRotate, rotate, collapse, hammerStep, canSwap, swap, shuffle, clone, simulateMove, moveValue, countIce, countCrates, starsFor,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpinletLogic = api;
