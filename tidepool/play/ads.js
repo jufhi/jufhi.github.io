@@ -1,0 +1,211 @@
+/* Ads, consent and the "Remove ads" purchase.
+   In the Android app (Capacitor) it uses the AdMob plugin and Google Play Billing
+   (cordova-plugin-purchase). In a browser it shows clearly marked test stand-ins so the
+   placements can be seen and tried. Everything here fails soft: a missing plugin or a
+   failed ad never blocks the game. */
+(function (root) {
+  'use strict';
+
+  // ---- configuration ----
+  // Tidepool Trio needs its own AdMob app and units. Until they exist these are Google's
+  // public test units. Replace them with the real ones, then set useTestAds to false for release.
+  const CONFIG = {
+    useTestAds: true,
+    android: {
+      banner: 'ca-app-pub-3940256099942544/6300978111',
+      interstitial: 'ca-app-pub-3940256099942544/1033173712',
+      rewarded: 'ca-app-pub-3940256099942544/5224354917',
+    },
+    removeAdsProduct: 'remove_ads',
+    // Interstitial rules
+    firstInterstitialLevel: 8, // no interstitials before this level number
+    levelsBetween: 3, // at most one interstitial every N finished levels
+    minSecondsBetween: 90, // and never more often than this
+  };
+
+  const cap = root.Capacitor;
+  const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const AdMob = native && cap.Plugins ? cap.Plugins.AdMob : null;
+
+  const state = {
+    noAds: false,
+    levelsSince: 0,
+    lastShown: 0,
+    bannerOn: false,
+    ready: false,
+    price: '',
+  };
+  try { state.noAds = localStorage.getItem('tide.noAds') === '1'; } catch (e) { /* ignore */ }
+  const listeners = [];
+  function changed() { listeners.forEach((f) => { try { f(); } catch (e) { /* ignore */ } }); }
+
+  function setNoAds(v) {
+    state.noAds = v;
+    try { localStorage.setItem('tide.noAds', v ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (v) hideBanner();
+    changed();
+  }
+
+  // ---- web stand-ins ----
+  function webOverlay(kind) {
+    return new Promise((resolve) => {
+      const ru = (navigator.language || '').toLowerCase().startsWith('ru');
+      const el = document.createElement('div');
+      el.className = 'ad-stub';
+      const secs = kind === 'rewarded' ? 5 : 3;
+      el.innerHTML = '<div class="ad-stub-box"><div class="ad-stub-tag">' + (ru ? 'ТЕСТ' : 'TEST') + '</div>' +
+        '<div class="ad-stub-title">' + (kind === 'rewarded'
+          ? (ru ? 'Здесь будет видео за награду' : 'A rewarded video plays here')
+          : (ru ? 'Здесь будет межстраничная реклама' : 'An interstitial ad shows here')) + '</div>' +
+        '<div class="ad-stub-count">' + secs + '</div>' +
+        '<button class="btn ghost ad-stub-close" disabled>' + (ru ? 'Закрыть' : 'Close') + '</button></div>';
+      document.body.appendChild(el);
+      let left = secs;
+      const count = el.querySelector('.ad-stub-count');
+      const btn = el.querySelector('.ad-stub-close');
+      let done = false;
+      const timer = setInterval(() => {
+        left--;
+        count.textContent = left > 0 ? left : '✓';
+        if (left <= 0) { clearInterval(timer); done = true; btn.disabled = false; }
+      }, 1000);
+      btn.onclick = () => { clearInterval(timer); el.remove(); resolve(done); };
+    });
+  }
+
+  // ---- AdMob ----
+  async function init() {
+    if (!AdMob) { state.ready = true; return; }
+    try {
+      await AdMob.initialize({ initializeForTesting: CONFIG.useTestAds });
+      const info = await AdMob.requestConsentInfo();
+      if (info && info.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
+    } catch (e) { /* consent or init failed: ads may still work non-personalized */ }
+    state.ready = true;
+    prepareInterstitial();
+    prepareRewarded();
+  }
+
+  let interReady = false, rewardReady = false;
+  async function prepareInterstitial() {
+    if (!AdMob || state.noAds) return;
+    try { await AdMob.prepareInterstitial({ adId: CONFIG.android.interstitial, isTesting: CONFIG.useTestAds }); interReady = true; } catch (e) { interReady = false; }
+  }
+  async function prepareRewarded() {
+    if (!AdMob) return;
+    try { await AdMob.prepareRewardVideoAd({ adId: CONFIG.android.rewarded, isTesting: CONFIG.useTestAds }); rewardReady = true; } catch (e) { rewardReady = false; }
+  }
+
+  // Call when a level ends (won or lost). Shows an interstitial if the rules allow.
+  async function levelFinished(levelNumber) {
+    if (state.noAds) return;
+    state.levelsSince++;
+    const now = Date.now();
+    if (levelNumber < CONFIG.firstInterstitialLevel) return;
+    if (state.levelsSince < CONFIG.levelsBetween) return;
+    if (now - state.lastShown < CONFIG.minSecondsBetween * 1000) return;
+    if (AdMob && !interReady) { prepareInterstitial(); return; }
+    // Count the break before showing, so a second call while the ad is open does nothing.
+    state.levelsSince = 0;
+    state.lastShown = now;
+    if (AdMob) {
+      try { await AdMob.showInterstitial(); } catch (e) { /* ignore */ }
+      interReady = false;
+      prepareInterstitial();
+    } else {
+      await webOverlay('interstitial');
+    }
+    state.lastShown = Date.now();
+  }
+
+  // Shows a rewarded video. Resolves true only if the player earned the reward.
+  async function showRewarded() {
+    let earned = false;
+    if (AdMob) {
+      if (!rewardReady) await prepareRewarded();
+      try {
+        const res = await AdMob.showRewardVideoAd();
+        earned = !!res;
+      } catch (e) { earned = false; }
+      rewardReady = false;
+      prepareRewarded();
+    } else {
+      earned = await webOverlay('rewarded');
+    }
+    // A rewarded view also counts as a break, so no interstitial right after it.
+    state.lastShown = Date.now();
+    state.levelsSince = 0;
+    return earned;
+  }
+
+  async function showBanner() {
+    if (state.noAds || state.bannerOn) return;
+    state.bannerOn = true;
+    if (AdMob) {
+      try {
+        await AdMob.showBanner({ adId: CONFIG.android.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: CONFIG.useTestAds });
+      } catch (e) { state.bannerOn = false; }
+    } else {
+      document.body.classList.add('has-banner');
+    }
+  }
+  async function hideBanner() {
+    if (!state.bannerOn) return;
+    state.bannerOn = false;
+    if (AdMob) { try { await AdMob.removeBanner(); } catch (e) { /* ignore */ } }
+    document.body.classList.remove('has-banner');
+  }
+
+  async function privacySettings() {
+    if (!AdMob) return false;
+    try { await AdMob.showConsentForm(); return true; } catch (e) { return false; }
+  }
+
+  // ---- Remove ads purchase (Google Play Billing via cordova-plugin-purchase) ----
+  function initStore() {
+    const P = root.CdvPurchase;
+    if (!P || !native) return;
+    const { store, ProductType, Platform } = P;
+    store.register([{ id: CONFIG.removeAdsProduct, type: ProductType.NON_CONSUMABLE, platform: Platform.GOOGLE_PLAY }]);
+    store.when()
+      .productUpdated((p) => {
+        if (p.id !== CONFIG.removeAdsProduct) return;
+        const offer = p.getOffer && p.getOffer();
+        state.price = offer && offer.pricingPhases && offer.pricingPhases[0] ? offer.pricingPhases[0].price : '';
+        if (p.owned) setNoAds(true);
+        changed();
+      })
+      .approved((t) => t.verify())
+      .verified((r) => r.finish())
+      .finished((t) => { if (t.products && t.products.some((x) => x.id === CONFIG.removeAdsProduct)) setNoAds(true); });
+    store.initialize([Platform.GOOGLE_PLAY]);
+  }
+  async function buyRemoveAds() {
+    const P = root.CdvPurchase;
+    if (!P || !native) return 'unavailable';
+    const p = P.store.get(CONFIG.removeAdsProduct, P.Platform.GOOGLE_PLAY);
+    const offer = p && p.getOffer();
+    if (!offer) return 'unavailable';
+    const err = await offer.order();
+    return err ? 'failed' : 'ok';
+  }
+  async function restore() {
+    const P = root.CdvPurchase;
+    if (!P || !native) return;
+    try { await P.store.restorePurchases(); } catch (e) { /* ignore */ }
+  }
+
+  document.addEventListener('deviceready', initStore, false);
+  init();
+
+  root.TideAds = {
+    native: native,
+    get noAds() { return state.noAds; },
+    get price() { return state.price; },
+    canBuy: () => !!(root.CdvPurchase && native),
+    hasPrivacySettings: () => !!AdMob,
+    levelFinished, showRewarded, showBanner, hideBanner, privacySettings, buyRemoveAds, restore,
+    onChange: (f) => listeners.push(f),
+    _debugSetNoAds: setNoAds,
+  };
+})(this);
