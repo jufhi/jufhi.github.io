@@ -8,7 +8,7 @@
 - покупка «Убрать рекламу» через Google Play Billing (`cordova-plugin-purchase`), товар `remove_ads`;
 - вся логика рекламы находится в `../spinlet/play/ads.js`.
 
-Пока стоят **тестовые** блоки Google. С ними можно спокойно нажимать на рекламу.
+Ваши блоки AdMob уже прописаны. Пока в `ads.js` стоит `useTestAds: true`, по ним показывается тестовая реклама Google, и на неё можно спокойно нажимать.
 
 ## Что нужно на компьютере
 
@@ -31,10 +31,10 @@ npx cap open android     # открывает проект в Android Studio
 
 После любых изменений в игре снова выполните `npx cap sync android`.
 
-## Перед релизом: замените тестовые ID
+## Перед релизом
 
-1. **ID приложения AdMob** (`ca-app-pub-XXXX~YYYY`) укажите в `android/app/src/main/AndroidManifest.xml`, в поле `com.google.android.gms.ads.APPLICATION_ID`.
-2. **Три рекламных блока** укажите в `../spinlet/play/ads.js`, в `CONFIG.android`. Там же поставьте `useTestAds: false`.
+1. ID приложения и три блока AdMob уже прописаны (`AndroidManifest.xml` и `../spinlet/play/ads.js`).
+2. Для релизной сборки поставьте в `../spinlet/play/ads.js` значение `useTestAds: false`. До этого не нажимайте на настоящую рекламу на своём телефоне: AdMob может заблокировать аккаунт.
 3. В Play Console создайте разовый товар `remove_ads`.
 4. Файл `app-ads.txt` уже лежит в корне сайта (pub-8462864155117442). Он заработает после слияния PR:
    https://jufhi.github.io/app-ads.txt

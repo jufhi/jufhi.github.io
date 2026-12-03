@@ -13,8 +13,8 @@
     useTestAds: true,
     android: {
       banner: 'ca-app-pub-8462864155117442/1858755308',
-      interstitial: 'ca-app-pub-3940256099942544/1033173712',
-      rewarded: 'ca-app-pub-3940256099942544/5224354917',
+      interstitial: 'ca-app-pub-8462864155117442/1747074666',
+      rewarded: 'ca-app-pub-8462864155117442/2521759427',
     },
     removeAdsProduct: 'remove_ads',
     // Interstitial rules
