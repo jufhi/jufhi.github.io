@@ -177,46 +177,98 @@
     if (id === 'menu') Ads.showBanner(); else Ads.hideBanner();
   }
   function starsHtml(n) { let h = ''; for (let i = 0; i < 3; i++) h += i < n ? ICONS.star : ICONS.starOff; return h; }
+  // chapter looks: water colours (top, bottom), accent, decoration creatures
+  const WORLDS = [
+    { top: '#8eeaf5', bot: '#2fb2e0', acc: '#ffb21e', deco: [0, 3, 9, 5] },
+    { top: '#ffb3d1', bot: '#3aa7e0', acc: '#ff6f9a', deco: [14, 2, 7, 10] },
+    { top: '#a9d2e3', bot: '#3d7fa8', acc: '#7d8fa3', deco: [1, 15, 4, 16] },
+    { top: '#79e0b0', bot: '#1b7f78', acc: '#2e9e4f', deco: [19, 4, 8, 11] },
+    { top: '#d3c6ff', bot: '#4b78d6', acc: '#9b7bff', deco: [12, 5, 6, 3] },
+    { top: '#86c3d6', bot: '#245a7a', acc: '#a0612d', deco: [18, 13, 17, 1] },
+    { top: '#3f86e0', bot: '#10307a', acc: '#1d5fd1', deco: [6, 11, 17, 2] },
+    { top: '#3a3f9a', bot: '#120f3d', acc: '#13b5a6', deco: [5, 12, 15, 8] },
+  ];
+  const decoCache = {};
+  function creatureImg(kind, px) {
+    const key = kind + ':' + px;
+    if (decoCache[key]) return decoCache[key];
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    const c = document.createElement('canvas'); c.width = px * d; c.height = px * d;
+    const x = c.getContext('2d'); x.scale(d, d);
+    Art.draw(x, kind, px / 2, px / 2, px);
+    return (decoCache[key] = c.toDataURL());
+  }
+  function smoothPath(pts) { // Catmull-Rom through the points, as an SVG path
+    let d = 'M' + pts[0][0] + ' ' + pts[0][1];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ' C' + (p1[0] + (p2[0] - p0[0]) / 6) + ' ' + (p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ' ' + (p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ' ' + p2[1];
+    }
+    return d;
+  }
   function renderMenu() {
     renderCoins();
     const inner = $('map-inner');
     inner.innerHTML = '';
     const chapters = Math.ceil(LEVELS.length / CH_SIZE);
+    const W = Math.max(300, $('map').clientWidth || 358);
+    const STEP = 84, TOPPAD = 96, H = TOPPAD + CH_SIZE * STEP + 20;
     let currentEl = null;
     for (let ch = 0; ch < chapters; ch++) {
+      const wd = WORLDS[ch];
       const sec = document.createElement('div');
-      sec.className = 'chapter';
+      sec.className = 'world' + (ch === chapters - 1 ? ' glow' : '');
+      sec.style.height = H + 'px';
+      sec.style.background = 'linear-gradient(180deg, ' + wd.top + ' 0%, ' + wd.bot + ' 100%)';
       const first = ch * CH_SIZE + 1;
-      if (first > save.unlocked) sec.classList.add('locked-ch');
       let got = 0;
       for (let i = 0; i < CH_SIZE; i++) got += save.stars[ch * CH_SIZE + i] || 0;
-      sec.style.background = 'linear-gradient(180deg, ' + CH_COLORS[ch] + '33, rgba(255,255,255,.08))';
-      sec.innerHTML = '<div class="chapter-sign" style="background:' + CH_COLORS[ch] + '">' + T.chapters[ch] + '<small>★ ' + got + '/' + CH_SIZE * 3 + '</small></div>';
-      const grid = document.createElement('div');
-      grid.className = 'chapter-grid';
+      // node positions along a winding path
+      const pts = [];
+      for (let i = 0; i < CH_SIZE; i++) pts.push([Math.round(W / 2 + Math.sin(i * 0.85 + ch) * W * 0.3), TOPPAD + i * STEP]);
+      let html = '<div class="world-sand"></div>';
+      html += '<svg class="world-path" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
+        '<path d="' + smoothPath(pts) + '" fill="none" stroke="rgba(0,40,80,.22)" stroke-width="22" stroke-linecap="round"/>' +
+        '<path d="' + smoothPath(pts) + '" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 16"/></svg>';
+      // decorations: seaweed on the edges and creatures in the space away from the path
+      for (let k = 0; k < 5; k++) {
+        const y = 120 + k * (H - 220) / 4, left = k % 2 === 0;
+        html += '<i class="weed ' + (left ? 'l' : 'r') + '" style="top:' + y + 'px;animation-delay:' + (-k * 0.7) + 's"></i>';
+      }
+      for (let k = 0; k < 4; k++) {
+        const i = 2 + k * 5, p = pts[i];
+        const left = p[0] > W / 2;
+        const x = left ? W * 0.06 : W * 0.94 - 64;
+        html += '<img class="deco" alt="" src="' + creatureImg(wd.deco[k], 64) + '" style="left:' + x + 'px;top:' + (p[1] - 30) + 'px;animation-delay:' + (-k * 1.3) + 's">';
+      }
+      html += '<div class="chapter-sign" style="--acc:' + wd.acc + '"><span class="wnum">' + (RU ? 'Мир ' : 'World ') + (ch + 1) + '</span>' + T.chapters[ch] +
+        '<small>' + ICONS.star + got + '/' + CH_SIZE * 3 + '</small></div>';
+      sec.innerHTML = html;
       for (let i = 0; i < CH_SIZE; i++) {
-        // snake order: rows of five go left-right, then right-left
-        const row = Math.floor(i / 5), col = i % 5;
-        const idx = ch * CH_SIZE + row * 5 + (row % 2 ? 4 - col : col);
-        const n = idx + 1;
+        const idx = ch * CH_SIZE + i, n = idx + 1;
         const b = document.createElement('button');
         b.className = 'node';
-        const st = save.stars[idx] || 0;
-        if (n > save.unlocked) { b.classList.add('locked'); b.innerHTML = ICONS.lock; }
+        b.style.left = pts[i][0] + 'px'; b.style.top = pts[i][1] + 'px';
+        const stn = save.stars[idx] || 0;
+        if (n > save.unlocked) { b.classList.add('locked'); b.innerHTML = '<span>' + n + '</span>'; }
         else {
-          b.textContent = n;
-          if (n === save.unlocked) { b.classList.add('current'); currentEl = b; }
-          else b.classList.add('done');
-          if (st) b.insertAdjacentHTML('beforeend', '<span class="nstars">' + starsHtml(st) + '</span>');
+          b.innerHTML = '<span>' + n + '</span>';
+          if (n === save.unlocked) {
+            b.classList.add('current'); currentEl = b;
+            b.insertAdjacentHTML('beforeend', '<img class="marker" alt="" src="' + creatureImg(0, 56) + '">');
+          } else b.classList.add('done');
+          if (stn) b.insertAdjacentHTML('beforeend', '<span class="nstars">' + starsHtml(stn) + '</span>');
           b.onclick = () => { SFX.tap(); startLevel(idx); };
         }
-        if (LEVELS[idx].hard) b.classList.add('hard');
-        grid.appendChild(b);
+        if (LEVELS[idx].hard) { b.classList.add('hard'); }
+        sec.appendChild(b);
       }
-      sec.appendChild(grid);
+      if (first > save.unlocked) {
+        sec.insertAdjacentHTML('beforeend', '<div class="world-lock"><div>' + ICONS.lock + '<span>' + (RU ? 'Пройдите уровень ' : 'Clear level ') + (first - 1) + '</span></div></div>');
+      }
       inner.appendChild(sec);
     }
-    $('play').textContent = T.play + ' · ' + T.level + ' ' + Math.min(save.unlocked, LEVELS.length);
+    $('play').innerHTML = '<span class="shine"></span>' + T.play + ' · ' + T.level + ' ' + Math.min(save.unlocked, LEVELS.length);
     requestAnimationFrame(() => { if (currentEl) currentEl.scrollIntoView({ block: 'center' }); });
   }
   $('play').onclick = () => { SFX.tap(); startLevel(Math.min(save.unlocked, LEVELS.length) - 1); };
@@ -238,6 +290,8 @@
       rand: L.rng(lv.seed * 7 + 3), lastTick: now(), lastAct: now(), started: false,
     };
     $('lvl-num').textContent = idx + 1;
+    setWorld(Math.floor(idx / CH_SIZE));
+    st.intro = now();
     const gb = $('gravity');
     gb.className = 'gravity-badge' + (lv.g === 'none' ? ' none' : '');
     gb.innerHTML = GRAV_ICON(lv.g);
@@ -248,6 +302,12 @@
     hideModal();
     const tip = tipFor(idx + 1);
     if (tip) showTip(tip); else st.started = true;
+  }
+  function setWorld(ch) {
+    const w = ch === null ? null : WORLDS[ch];
+    const bs = document.body.style;
+    if (!w) { bs.removeProperty('--sea-top'); bs.removeProperty('--sea-bot'); bs.removeProperty('--acc'); return; }
+    bs.setProperty('--sea-top', w.top); bs.setProperty('--sea-bot', w.bot); bs.setProperty('--acc', w.acc);
   }
   function tipFor(n) {
     const lv = LEVELS[n - 1];
@@ -295,6 +355,7 @@
     canvas.style.width = cw + 'px'; canvas.style.height = chh + 'px';
     OX = (cw - C * TW) / 2; OY = (chh - R * TH) / 2;
     buildSprites();
+    buildTray(cw, chh);
     resizeFx();
   }
   addEventListener('resize', resize);
@@ -313,7 +374,26 @@
     x.fillStyle = gr; rr(x, pad, pad, w - pad * 2, h - pad * 2 - depth, r); x.fill();
     x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = Math.max(1, w * 0.03);
     rr(x, pad + 1.5, pad + 1.5, w - pad * 2 - 3, h - pad * 2 - depth - 3, r * 0.85); x.stroke();
+    // soft gloss on the top half
+    const gl = x.createLinearGradient(0, pad, 0, h * 0.45);
+    gl.addColorStop(0, 'rgba(255,255,255,.75)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gl; rr(x, pad + w * 0.08, pad + 2, w - pad * 2 - w * 0.16, h * 0.3, r * 0.7); x.fill();
     return { cx: w / 2, cy: (h - depth) / 2 + pad * 0.3, s: Math.min(w - pad * 2, h - depth - pad * 2) * 0.98 };
+  }
+  let tray = null;
+  function buildTray(cw, chh) {
+    const [c, x] = mk(cw, chh);
+    const b = st.board, R = b.rows, C = b.cols;
+    const mask = L.maskFor({ rows: R, cols: C, shape: st.lv.sh });
+    // sockets for every cell of the board shape, like a tray the tiles sit in
+    for (let i = 0; i < R * C; i++) {
+      if (!mask[i]) continue;
+      const r = Math.floor(i / C), cc = i % C;
+      const px = OX + cc * TW, py = OY + r * TH;
+      x.fillStyle = 'rgba(0,35,75,.22)'; rr(x, px + TW * 0.06, py + TH * 0.06, TW * 0.88, TH * 0.84, TW * 0.2); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1.5; rr(x, px + TW * 0.06, py + TH * 0.06 + 1, TW * 0.88, TH * 0.84, TW * 0.2); x.stroke();
+    }
+    tray = c;
   }
   function buildSprites() {
     sprites = {};
@@ -383,9 +463,8 @@
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
     const b = st.board, C = b.cols;
-    // sea floor tint under the board
-    g.fillStyle = 'rgba(0,40,80,.18)';
-    rr(g, OX - 4, OY - 4, C * TW + 8, b.rows * TH + 8, TW * 0.25); g.fill();
+    if (tray) g.drawImage(tray, 0, 0, canvas.width / DPR, canvas.height / DPR);
+    const introK = st.intro ? t - st.intro : 1e9;
     const order = [];
     for (let i = 0; i < b.cells.length; i++) if (b.cells[i] !== L.EMPTY) order.push(i);
     for (const i of order) {
@@ -399,9 +478,16 @@
         if (k >= 1) delete st.slides[i];
       }
       const v = b.cells[i];
-      if (v === L.ROCK) { g.drawImage(sprites.rock, x, y, TW, TH); continue; }
       let lift = 0, scale = 1;
-      if (i === st.sel) { lift = -TH * 0.08; scale = 1.06; }
+      const delay = (r + c) * 32;
+      if (introK < delay + 420) {
+        const k = Math.max(0, (introK - delay) / 420);
+        if (k <= 0) continue;
+        const e = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); // ease out back
+        scale = Math.max(0.01, e); lift = -(1 - k) * TH * 0.5;
+      }
+      if (v === L.ROCK) { g.drawImage(sprites.rock, x + (TW - TW * scale) / 2, y + (TH - TH * scale) / 2 + lift, TW * scale, TH * scale); continue; }
+      if (i === st.sel) { lift = -TH * 0.08 - Math.abs(Math.sin(t / 180)) * TH * 0.04; scale = 1.08; }
       const op = st.opened[i];
       let spr = b.cover[i] ? sprites.shell : sprites[v];
       if (op) {
@@ -425,12 +511,16 @@
     }
     // vanishing tiles
     st.vanish = st.vanish.filter((v) => {
-      const k = (t - v.t0) / 320;
+      const k = (t - v.t0) / 380;
       if (k >= 1) return false;
-      const s = 1 + k * 0.25;
-      g.globalAlpha = 1 - k;
-      g.drawImage(sprites[v.kind], v.x + (TW - TW * s) / 2, v.y + (TH - TH * s) / 2 - k * TH * 0.2, TW * s, TH * s);
-      g.globalAlpha = 1;
+      const up = k < 0.35 ? k / 0.35 : 1, fall = k < 0.35 ? 0 : (k - 0.35) / 0.65;
+      const s = (1 + up * 0.18) * (1 - fall * 0.8);
+      const x = v.x + (v.tx - v.x) * fall * fall, y = v.y + (v.ty - v.y) * fall * fall - up * TH * 0.12;
+      g.save();
+      g.globalAlpha = 1 - fall * 0.6;
+      g.translate(x + TW / 2, y + TH / 2); g.rotate(fall * (v.dir || 1) * 0.6);
+      g.drawImage(sprites[v.kind], -TW * s / 2, -TH * s / 2, TW * s, TH * s);
+      g.restore();
       return true;
     });
     // connection lines
@@ -486,6 +576,7 @@
     fxItems = fxItems.filter((p) => {
       const k = (t - p.t0) / p.life;
       if (k >= 1) return false;
+      if (k < 0) return true;
       const s = (t - p.t0) / 1000;
       if (p.type === 'p') {
         fg.globalAlpha = 1 - k; fg.fillStyle = p.color;
@@ -493,6 +584,20 @@
       } else if (p.type === 'b') {
         fg.globalAlpha = 1 - k; fg.strokeStyle = '#fff'; fg.lineWidth = 1.5;
         fg.beginPath(); fg.arc(p.x + Math.sin(s * 8) * 4, p.y + p.vy * s, p.r, 0, Math.PI * 2); fg.stroke();
+      } else if (p.type === 'ring') {
+        fg.globalAlpha = 1 - k; fg.strokeStyle = p.color; fg.lineWidth = 6 * (1 - k) + 1;
+        fg.beginPath(); fg.arc(p.x, p.y, 10 + k * 55, 0, Math.PI * 2); fg.stroke();
+        fg.strokeStyle = '#fff'; fg.lineWidth = 2 * (1 - k);
+        fg.beginPath(); fg.arc(p.x, p.y, 6 + k * 40, 0, Math.PI * 2); fg.stroke();
+      } else if (p.type === 'star') {
+        const x = p.x + Math.cos(p.a) * p.v * s, y = p.y + Math.sin(p.a) * p.v * s, r = 7 * (1 - k * 0.6);
+        fg.globalAlpha = 1 - k * k; fg.fillStyle = '#fff6b0';
+        fg.beginPath(); fg.moveTo(x, y - r); fg.quadraticCurveTo(x, y, x + r, y); fg.quadraticCurveTo(x, y, x, y + r); fg.quadraticCurveTo(x, y, x - r, y); fg.quadraticCurveTo(x, y, x, y - r); fg.fill();
+      } else if (p.type === 'confetti') {
+        const x = p.x + p.vx * s, y = p.y + p.vy * s + 220 * s * s;
+        fg.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2;
+        fg.save(); fg.translate(x, y); fg.rotate(p.rot + s * p.spin); fg.scale(1, Math.cos(s * p.flip));
+        fg.fillStyle = p.color; fg.fillRect(-5, -3, 10, 6); fg.restore();
       } else if (p.type === 't') {
         fg.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
         fg.font = '900 22px Nunito, sans-serif'; fg.textAlign = 'center';
@@ -547,12 +652,17 @@
     st.autoHint = false;
     st.sel = -1;
     st.paths.push({ pts: path, t0: t, color: Art.KINDS[kind].color });
-    for (const i of [a, b2]) {
+    const mx = (OX + (a % C) * TW + OX + (b2 % C) * TW) / 2, my = (OY + Math.floor(a / C) * TH + OY + Math.floor(b2 / C) * TH) / 2;
+    [a, b2].forEach((i, n) => {
       const x = OX + (i % C) * TW, y = OY + Math.floor(i / C) * TH;
-      st.vanish.push({ kind, x, y, t0: t });
-      const [ax, ay] = boardToApp(x + TW / 2, y + TH / 2);
-      burst(ax, ay, Art.KINDS[kind].color, 12);
-    }
+      st.vanish.push({ kind, x, y, tx: mx, ty: my, t0: t, dir: n ? 1 : -1 });
+    });
+    setTimeout(() => {
+      const [ax, ay] = boardToApp(mx + TW / 2, my + TH / 2);
+      burst(ax, ay, Art.KINDS[kind].color, 18);
+      fxItems.push({ type: 'ring', x: ax, y: ay, color: Art.KINDS[kind].color, t0: now(), life: 450 });
+      for (let k = 0; k < 5; k++) fxItems.push({ type: 'star', x: ax, y: ay, a: Math.random() * Math.PI * 2, v: 60 + Math.random() * 90, t0: now(), life: 650 });
+    }, 300);
     // combo
     if (t - st.lastMatch < 3500) st.combo++; else st.combo = 1;
     st.lastMatch = t;
@@ -617,6 +727,8 @@
     SFX.win();
     toast(T.great[Math.floor(Math.random() * T.great.length)]);
     const r = $('app').getBoundingClientRect();
+    const cols = ['#ffd34a', '#5ef0d9', '#ff7eb6', '#9b5de5', '#ff8a2b', '#3a86ff'];
+    for (let i = 0; i < 90; i++) fxItems.push({ type: 'confetti', x: r.width * Math.random(), y: -20 - Math.random() * 120, vx: (Math.random() - 0.5) * 80, vy: 60 + Math.random() * 120, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 10, flip: 4 + Math.random() * 6, color: cols[i % cols.length], t0: now() + Math.random() * 300, life: 2600 });
     for (let i = 0; i < 5; i++) setTimeout(() => burst(r.width * (0.2 + Math.random() * 0.6), r.height * (0.3 + Math.random() * 0.3), ['#ffd34a', '#5ef0d9', '#ff7eb6', '#9b5de5'][i % 4], 22), i * 140);
     setTimeout(() => showModal(true, stars, coins), 900);
   }
@@ -678,7 +790,7 @@
     $('modal').classList.remove('hidden');
   }
   function hideModal() { $('modal').classList.add('hidden'); }
-  function toMenu() { hideModal(); st = null; show('menu'); renderMenu(); }
+  function toMenu() { hideModal(); st = null; setWorld(null); show('menu'); renderMenu(); }
   $('back').onclick = () => { SFX.tap(); toMenu(); };
 
   // ---------- tips ----------
