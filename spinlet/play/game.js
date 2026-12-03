@@ -9,13 +9,13 @@
   const LANG = (navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en';
   const TEXT = {
     en: {
-      subtitle: 'Twist & Match Puzzle', level: 'Level', moves: 'moves', map: 'Levels', goal: 'Goal',
+      subtitle: 'Fruit garden puzzle', level: 'Level', moves: 'moves', map: 'Levels', goal: 'Goal',
       play: 'Play · Level ', win: 'Level complete!', lose: 'Out of moves', next: 'Next', retry: 'Retry',
       score: 'Score', loseText: 'So close! Only a little left to collect.', allDone: 'You beat every level so far!',
       extra: '+5 moves', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
     },
     ru: {
-      subtitle: 'Поверни и собери', level: 'Уровень', moves: 'ходов', map: 'Уровни', goal: 'Цель',
+      subtitle: 'Весёлый сад', level: 'Уровень', moves: 'ходов', map: 'Уровни', goal: 'Цель',
       play: 'Играть · Уровень ', win: 'Уровень пройден!', lose: 'Ходы закончились', next: 'Дальше', retry: 'Заново',
       score: 'Очки', loseText: 'Почти получилось! Осталось совсем немного.', allDone: 'Вы прошли все уровни!',
       extra: '+5 ходов', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],

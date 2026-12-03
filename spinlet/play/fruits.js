@@ -78,15 +78,19 @@
       for (let i = 0; i < 5; i++) leaf(g, 50, 30, 20, -Math.PI / 2 + (i - 2) * 0.62, '#6fdc4c');
       stem(g, 50, 26, 53, 10);
     },
-    // 1 lemon
+    // 1 lemon: slightly smaller body so the leaf can stick out of the stem end
     function (g) {
+      g.save();
+      g.translate(4, 12); g.scale(0.84, 0.84);
       const p = new Path2D('M7 53 Q4 47 11 45 C17 27 39 18 58 20 C77 22 89 33 91 45 Q97 48 93 55 C87 74 64 85 44 83 C25 81 13 70 11 59 Q5 58 7 53 Z');
       shadow(g, p);
       body(g, p, '#ffd21f', 34, 34, 66);
       g.fillStyle = 'rgba(190,140,0,.25)';
       for (const [x, y] of [[30, 50], [44, 62], [60, 44], [70, 60], [52, 72], [36, 70]]) { g.beginPath(); g.arc(x, y, 1.6, 0, Math.PI * 2); g.fill(); }
       gloss(g, 36, 36, 18, 9, -0.35);
-      leaf(g, 58, 21, 24, -0.5);
+      g.restore();
+      stem(g, 83, 52, 89, 44);
+      leaf(g, 88, 45, 27, -1.25);
     },
     // 2 green apple
     function (g) {
