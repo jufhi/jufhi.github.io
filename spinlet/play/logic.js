@@ -1,4 +1,7 @@
-/* Spinlet core logic: pure functions, no DOM. Works in the browser and in Node. */
+/* Twisty Orchard core logic: pure functions, no DOM. Works in the browser and in Node.
+   The board is a ROWS x COLS array of tiles (or null) with two extra layers attached:
+   g.hole[r][c] (true = no cell here) and g.ice[r][c] (0, 1 or 2 layers under the tile).
+   A tile is { id, color, special?, lock? }; a crate is { id, color: -1, crate: hp }. */
 (function (root) {
   'use strict';
 
@@ -9,25 +12,50 @@
   function makeTile(color) {
     return { id: nextId++, color: color };
   }
-
   function randColor(nColors, rand) {
     return Math.floor(rand() * nColors);
   }
+  function grid2(v) {
+    const a = [];
+    for (let r = 0; r < ROWS; r++) a.push(new Array(COLS).fill(v));
+    return a;
+  }
 
-  // A board with no ready-made matches.
-  function newBoard(nColors, rand) {
+  // Seeded random numbers, so a level's board is the same for everyone.
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // layout: 8 strings of 7 chars. '.' plain, '#' hole, 'i' ice, 'I' double ice,
+  // 'c' crate, 'C' strong crate, 'l' vine lock. Missing layout = all plain.
+  function newBoard(nColors, rand, layout) {
     rand = rand || Math.random;
-    const g = [];
+    const g = grid2(null);
+    g.hole = grid2(false);
+    g.ice = grid2(0);
     for (let r = 0; r < ROWS; r++) {
-      g.push(new Array(COLS).fill(null));
       for (let c = 0; c < COLS; c++) {
-        let color;
+        const ch = layout ? layout[r][c] : '.';
+        if (ch === '#') { g.hole[r][c] = true; continue; }
+        if (ch === 'i') g.ice[r][c] = 1;
+        if (ch === 'I') g.ice[r][c] = 2;
+        if (ch === 'c' || ch === 'C') {
+          g[r][c] = { id: nextId++, color: -1, crate: ch === 'C' ? 2 : 1 };
+          continue;
+        }
         let guard = 0;
         do {
-          color = randColor(nColors, rand);
-          g[r][c] = makeTile(color);
+          g[r][c] = makeTile(randColor(nColors, rand));
           guard++;
         } while (guard < 50 && wouldMatchAt(g, r, c));
+        if (ch === 'l') g[r][c].lock = true;
       }
     }
     return g;
@@ -36,7 +64,7 @@
   function same(g, r1, c1, r2, c2) {
     const a = g[r1] && g[r1][c1];
     const b = g[r2] && g[r2][c2];
-    return !!(a && b && a.color === b.color);
+    return !!(a && b && a.color >= 0 && a.color === b.color);
   }
 
   // Checks only cells above / to the left (used while filling top-left to bottom-right).
@@ -54,7 +82,7 @@
       let start = 0;
       for (let c = 1; c <= COLS; c++) {
         if (c < COLS && same(g, r, c, r, start)) continue;
-        if (c - start >= 3 && g[r][start]) {
+        if (c - start >= 3 && same(g, r, start, r, start)) {
           const cells = [];
           for (let k = start; k < c; k++) cells.push([r, k]);
           runs.push({ dir: 'h', cells: cells });
@@ -66,7 +94,7 @@
       let start = 0;
       for (let r = 1; r <= ROWS; r++) {
         if (r < ROWS && same(g, r, c, start, c)) continue;
-        if (r - start >= 3 && g[start][c]) {
+        if (r - start >= 3 && same(g, start, c, start, c)) {
           const cells = [];
           for (let k = start; k < r; k++) cells.push([k, c]);
           runs.push({ dir: 'v', cells: cells });
@@ -82,7 +110,7 @@
     const out = [];
     for (let r = 0; r < ROWS - 1; r++) {
       for (let c = 0; c < COLS - 1; c++) {
-        if (g[r][c] && same(g, r, c, r, c + 1) && same(g, r, c, r + 1, c) && same(g, r, c, r + 1, c + 1)) {
+        if (same(g, r, c, r, c + 1) && same(g, r, c, r + 1, c) && same(g, r, c, r + 1, c + 1)) {
           out.push([[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]]);
         }
       }
@@ -105,39 +133,40 @@
     return out;
   }
 
+  function isHole(g, r, c) { return !!(g.hole && g.hole[r][c]); }
+
   // Cells a special tile hits when it goes off.
   function specialTargets(g, r, c, tile) {
     const out = [];
-    if (tile.special === 'row') for (let k = 0; k < COLS; k++) out.push([r, k]);
-    else if (tile.special === 'col') for (let k = 0; k < ROWS; k++) out.push([k, c]);
+    const push = (rr, cc) => { if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && !isHole(g, rr, cc)) out.push([rr, cc]); };
+    if (tile.special === 'row') for (let k = 0; k < COLS; k++) push(r, k);
+    else if (tile.special === 'col') for (let k = 0; k < ROWS; k++) push(k, c);
     else if (tile.special === 'bomb') {
-      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-        const rr = r + dr, cc = c + dc;
-        if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS) out.push([rr, cc]);
-      }
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) push(r + dr, c + dc);
     } else if (tile.special === 'rainbow') {
       for (let rr = 0; rr < ROWS; rr++) for (let cc = 0; cc < COLS; cc++) {
         const t = g[rr][cc];
-        if (t && t.color === tile.color) out.push([rr, cc]);
+        if (t && t.color === tile.color) push(rr, cc);
       }
     }
     return out;
   }
 
-  // One clearing step. Works out which tiles clear, which new special tiles
+  // One clearing step. Works out which cells are hit, which new special tiles
   // appear (4 in a line: rocket, L/T shape: bomb, 5 in a line: rainbow) and
   // which existing specials go off, chaining into each other.
   // prefer: Set of r*COLS+c keys where new specials should appear (the moved tiles).
   // Returns null when nothing matches, else
-  // { clear: [[r, c]], create: [{ r, c, special }], activated: [{ r, c, special, color, targets }] }.
+  // { hit: [[r, c]], matched: [[r, c]], create: [{ r, c, special }], activated: [{ r, c, special, color, targets }] }.
   function resolveStep(g, prefer) {
     const runs = findRuns(g);
     const squares = findSquares(g);
     if (!runs.length && !squares.length) return null;
     const key = (r, c) => r * COLS + c;
-    const clear = new Map();
-    runs.forEach((run) => run.cells.forEach(([r, c]) => clear.set(key(r, c), [r, c])));
-    squares.forEach((sq) => sq.forEach(([r, c]) => clear.set(key(r, c), [r, c])));
+    const hit = new Map();
+    runs.forEach((run) => run.cells.forEach(([r, c]) => hit.set(key(r, c), [r, c])));
+    squares.forEach((sq) => sq.forEach(([r, c]) => hit.set(key(r, c), [r, c])));
+    const matched = [...hit.values()];
 
     const create = new Map();
     const pick = (cells) => {
@@ -170,11 +199,11 @@
       if (p) create.set(key(p[0], p[1]), { r: p[0], c: p[1], special: run.dir === 'h' ? 'row' : 'col' });
     });
 
-    // Chain reactions from specials caught in the clear.
+    // Chain reactions from specials caught in the hit.
     const activated = [];
     const fired = new Set();
     const queue = [];
-    for (const [k, [r, c]] of clear) if (g[r][c] && g[r][c].special) queue.push([r, c]);
+    for (const [, [r, c]] of hit) if (g[r][c] && g[r][c].special && !g[r][c].lock) queue.push([r, c]);
     while (queue.length) {
       const [r, c] = queue.shift();
       const k = key(r, c);
@@ -186,13 +215,78 @@
       for (const [tr, tc] of targets) {
         const tk = key(tr, tc);
         if (create.has(tk)) continue;
-        if (!clear.has(tk)) clear.set(tk, [tr, tc]);
+        if (!hit.has(tk)) hit.set(tk, [tr, tc]);
         const t = g[tr][tc];
-        if (t && t.special && !fired.has(tk)) queue.push([tr, tc]);
+        if (t && t.special && !t.lock && !fired.has(tk)) queue.push([tr, tc]);
       }
     }
-    for (const k of create.keys()) clear.delete(k);
-    return { clear: [...clear.values()], create: [...create.values()], activated: activated };
+    for (const k of create.keys()) hit.delete(k);
+    return { hit: [...hit.values()], matched: matched, create: [...create.values()], activated: activated };
+  }
+
+  // Applies a step to the board. Locked tiles lose their vine instead of clearing,
+  // crates next to a match (or hit by a special) lose one strength, ice under a
+  // matched cell loses one layer. Returns what changed, for animation and goals:
+  // { removed: [{r,c,tile}], created: [{r,c,tile}], unlocked: [{r,c,tile}],
+  //   crates: [{r,c,tile,broken}], ice: [{r,c,left}], colors: number[], iceCleared, cratesBroken }
+  function applyStep(g, step) {
+    const out = { removed: [], created: [], unlocked: [], crates: [], ice: [], colors: new Array(8).fill(0), iceCleared: 0, cratesBroken: 0 };
+    const key = (r, c) => r * COLS + c;
+    const crateHit = new Set();
+    const hitCrate = (r, c) => {
+      const t = g[r] && g[r][c];
+      if (!t || !t.crate || crateHit.has(key(r, c))) return;
+      crateHit.add(key(r, c));
+      t.crate--;
+      const broken = t.crate <= 0;
+      out.crates.push({ r: r, c: c, tile: t, broken: broken });
+      if (broken) { g[r][c] = null; out.cratesBroken++; }
+    };
+    const crackIce = (r, c) => {
+      if (g.ice && g.ice[r][c] > 0) {
+        g.ice[r][c]--;
+        out.ice.push({ r: r, c: c, left: g.ice[r][c] });
+        if (g.ice[r][c] === 0) out.iceCleared++;
+      }
+    };
+    const cleared = [];
+    for (const [r, c] of step.hit) {
+      const t = g[r][c];
+      if (!t) continue;
+      if (t.crate) { hitCrate(r, c); continue; }
+      if (t.lock) { t.lock = false; out.unlocked.push({ r: r, c: c, tile: t }); crackIce(r, c); continue; }
+      cleared.push([r, c]);
+      out.removed.push({ r: r, c: c, tile: t });
+      out.colors[t.color]++;
+      g[r][c] = null;
+      crackIce(r, c);
+    }
+    for (const cr of step.create) {
+      const t = g[cr.r][cr.c];
+      if (!t) continue;
+      if (t.special !== cr.special) out.colors[t.color]++;
+      t.special = cr.special;
+      if (t.lock) { t.lock = false; out.unlocked.push({ r: cr.r, c: cr.c, tile: t }); }
+      out.created.push({ r: cr.r, c: cr.c, tile: t });
+      crackIce(cr.r, cr.c);
+      cleared.push([cr.r, cr.c]);
+    }
+    // crates next to matched cells
+    for (const [r, c] of step.matched) {
+      hitCrate(r - 1, c); hitCrate(r + 1, c); hitCrate(r, c - 1); hitCrate(r, c + 1);
+    }
+    return out;
+  }
+
+  // A pivot can turn only if its four cells exist and none is held by a vine.
+  function canRotate(g, pc, pr) {
+    const cells = [[pr - 1, pc - 1], [pr - 1, pc], [pr, pc], [pr, pc - 1]];
+    for (const [r, c] of cells) {
+      if (isHole(g, r, c)) return false;
+      const t = g[r][c];
+      if (t && t.lock) return false;
+    }
+    return true;
   }
 
   // Pivot (pc, pr) is a grid corner with 1 <= pc <= COLS-1, 1 <= pr <= ROWS-1.
@@ -208,7 +302,7 @@
     g[pr - 1][pc - 1] = bl;
   }
 
-  // Drops tiles into empty cells and fills the top with new ones.
+  // Drops tiles into empty cells (passing over holes) and fills the top with new ones.
   // Returns { falls: [{tile, fromR, toR, c}], spawns: [{tile, fromR, toR, c}] }
   // where fromR for spawned tiles is negative (above the board).
   function collapse(g, nColors, rand) {
@@ -216,58 +310,94 @@
     const falls = [];
     const spawns = [];
     for (let c = 0; c < COLS; c++) {
-      let write = ROWS - 1;
-      for (let r = ROWS - 1; r >= 0; r--) {
+      const cells = [];
+      for (let r = 0; r < ROWS; r++) if (!isHole(g, r, c)) cells.push(r);
+      let write = cells.length - 1;
+      for (let i = cells.length - 1; i >= 0; i--) {
+        const r = cells[i];
         const t = g[r][c];
         if (!t) continue;
-        if (r !== write) {
-          g[write][c] = t;
+        const to = cells[write];
+        if (r !== to) {
+          g[to][c] = t;
           g[r][c] = null;
-          falls.push({ tile: t, fromR: r, toR: write, c: c });
+          falls.push({ tile: t, fromR: r, toR: to, c: c });
         }
         write--;
       }
-      const missing = write + 1;
-      for (let r = write; r >= 0; r--) {
+      const m = write + 1;
+      for (let j = 0; j < m; j++) {
+        const r = cells[j];
         const t = makeTile(randColor(nColors, rand));
         g[r][c] = t;
-        spawns.push({ tile: t, fromR: r - missing, toR: r, c: c });
+        spawns.push({ tile: t, fromR: j - m - 0.2, toR: r, c: c });
       }
     }
     return { falls: falls, spawns: spawns };
   }
 
   function clone(g) {
-    return g.map((row) => row.map((t) => (t ? { id: t.id, color: t.color, special: t.special } : null)));
+    const n = g.map((row) => row.map((t) => (t ? Object.assign({}, t) : null)));
+    n.hole = g.hole ? g.hole.map((row) => row.slice()) : grid2(false);
+    n.ice = g.ice ? g.ice.map((row) => row.slice()) : grid2(0);
+    return n;
+  }
+
+  function countIce(g) {
+    let n = 0;
+    if (g.ice) for (const row of g.ice) for (const v of row) if (v > 0) n++;
+    return n;
+  }
+  function countCrates(g) {
+    let n = 0;
+    for (const row of g) for (const t of row) if (t && t.crate) n++;
+    return n;
   }
 
   // Applies a move and resolves all cascades without animation.
-  // Returns { cleared: number[] per color, total, cascades }.
+  // Returns { colors: number[], iceCleared, cratesBroken, cascades }.
   function simulateMove(g, pc, pr, nColors, rand) {
     rotate(g, pc, pr);
-    const cleared = new Array(8).fill(0);
-    let total = 0;
-    let cascades = 0;
+    const res = { colors: new Array(8).fill(0), iceCleared: 0, cratesBroken: 0, cascades: 0 };
     let prefer = new Set([(pr - 1) * COLS + pc - 1, (pr - 1) * COLS + pc, pr * COLS + pc, pr * COLS + pc - 1]);
-    for (;;) {
+    for (let guard = 0; guard < 60; guard++) {
       const step = resolveStep(g, prefer);
       if (!step) break;
       prefer = null;
-      cascades++;
-      for (const [r, c] of step.clear) {
-        if (!g[r][c]) continue;
-        cleared[g[r][c].color]++;
-        g[r][c] = null;
-        total++;
-      }
-      for (const cr of step.create) {
-        const t = g[cr.r][cr.c];
-        if (t.special !== cr.special) cleared[t.color]++;
-        t.special = cr.special;
-      }
+      res.cascades++;
+      const out = applyStep(g, step);
+      for (let k = 0; k < 8; k++) res.colors[k] += out.colors[k];
+      res.iceCleared += out.iceCleared;
+      res.cratesBroken += out.cratesBroken;
       collapse(g, nColors, rand);
     }
-    return { cleared: cleared, total: total, cascades: cascades };
+    return res;
+  }
+
+  // Quick score of a move for hints and the test bot: how much of what the
+  // level still needs would the first match of this move take.
+  function moveValue(g, pc, pr, need) {
+    const n = clone(g);
+    rotate(n, pc, pr);
+    const step = resolveStep(n, null);
+    if (!step) return 0;
+    let s = 0;
+    for (const [r, c] of step.matched) {
+      const t = n[r][c];
+      s += need[t.color] > 0 ? 3 : 1;
+      if (n.ice[r][c] > 0 && need.ice > 0) s += 4;
+      if (t.lock) s += 2;
+    }
+    if (need.crate > 0) {
+      for (const [r, c] of step.matched) {
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const t = n[r + dr] && n[r + dr][c + dc];
+          if (t && t.crate) s += 4;
+        }
+      }
+    }
+    s += step.create.length * 3 + step.activated.length * 4;
+    return s;
   }
 
   // 1 to 3 stars from the share of moves left when the goals are met.
@@ -277,7 +407,10 @@
     return 1;
   }
 
-  const api = { COLS, ROWS, newBoard, findMatches, findRuns, resolveStep, specialTargets, rotate, collapse, clone, simulateMove, starsFor };
+  const api = {
+    COLS, ROWS, seeded, newBoard, findMatches, findRuns, resolveStep, applyStep, specialTargets,
+    canRotate, rotate, collapse, clone, simulateMove, moveValue, countIce, countCrates, starsFor,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpinletLogic = api;
 })(this);

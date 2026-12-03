@@ -155,6 +155,84 @@
     },
   ];
 
+  // Wooden crate; hp 2 adds iron bands.
+  function drawCrate(g, S, hp) {
+    g.save();
+    g.scale(S / 100, S / 100);
+    g.lineJoin = 'round';
+    g.fillStyle = 'rgba(60,30,0,.3)';
+    g.fillRect(10, 14, 82, 82);
+    g.fillStyle = '#6b3a12';
+    g.fillRect(6, 6, 88, 88);
+    const wd = g.createLinearGradient(0, 8, 0, 92);
+    wd.addColorStop(0, '#e2a35c'); wd.addColorStop(1, '#b06a2a');
+    g.fillStyle = wd;
+    g.fillRect(11, 11, 78, 78);
+    g.strokeStyle = 'rgba(107,58,18,.55)'; g.lineWidth = 3;
+    for (const y of [37, 63]) { g.beginPath(); g.moveTo(11, y); g.lineTo(89, y); g.stroke(); }
+    // frame + brace
+    g.strokeStyle = '#7a4416'; g.lineWidth = 9;
+    g.strokeRect(15, 15, 70, 70);
+    g.beginPath(); g.moveTo(20, 80); g.lineTo(80, 20); g.stroke();
+    g.strokeStyle = '#c98140'; g.lineWidth = 5;
+    g.strokeRect(15, 15, 70, 70);
+    g.beginPath(); g.moveTo(20, 80); g.lineTo(80, 20); g.stroke();
+    if (hp >= 2) {
+      g.fillStyle = '#8e9aa6';
+      g.strokeStyle = '#3c4650'; g.lineWidth = 3;
+      for (const x of [26, 66]) { g.fillRect(x, 6, 9, 88); g.strokeRect(x, 6, 9, 88); }
+      g.fillStyle = '#dfe6ec';
+      for (const x of [30.5, 70.5]) for (const y of [16, 50, 84]) { g.beginPath(); g.arc(x, y, 2.4, 0, Math.PI * 2); g.fill(); }
+    }
+    g.fillStyle = 'rgba(255,255,255,.25)';
+    g.fillRect(11, 11, 78, 6);
+    g.restore();
+  }
+
+  // Ice slab drawn under a tile; layers 1 or 2.
+  function drawIce(g, x, y, S, layers) {
+    g.save();
+    g.translate(x, y);
+    g.scale(S / 100, S / 100);
+    const r = 16;
+    g.beginPath();
+    g.moveTo(4 + r, 4); g.arcTo(96, 4, 96, 96, r); g.arcTo(96, 96, 4, 96, r); g.arcTo(4, 96, 4, 4, r); g.arcTo(4, 4, 96, 4, r); g.closePath();
+    const ig = g.createLinearGradient(0, 0, 100, 100);
+    ig.addColorStop(0, layers >= 2 ? 'rgba(170,225,255,.95)' : 'rgba(200,238,255,.85)');
+    ig.addColorStop(1, layers >= 2 ? 'rgba(90,170,235,.95)' : 'rgba(130,200,245,.8)');
+    g.fillStyle = ig; g.fill();
+    g.strokeStyle = layers >= 2 ? '#2f7fc4' : '#5aa6dd'; g.lineWidth = layers >= 2 ? 6 : 4; g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(14, 30); g.lineTo(30, 14); g.moveTo(14, 46); g.lineTo(46, 14); g.stroke();
+    if (layers >= 2) {
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(60, 88); g.lineTo(70, 74); g.lineTo(66, 64); g.moveTo(70, 74); g.lineTo(84, 70); g.stroke();
+    }
+    g.restore();
+  }
+
+  // Vines wrapped around a locked tile.
+  function drawVines(g, x, y, S) {
+    g.save();
+    g.translate(x, y);
+    g.scale(S / 100, S / 100);
+    g.lineCap = 'round';
+    for (const [w, col] of [[11, '#1d5b1f'], [6, '#4fae2e']]) {
+      g.strokeStyle = col; g.lineWidth = w;
+      g.beginPath(); g.moveTo(6, 22); g.bezierCurveTo(40, 40, 60, 10, 94, 30); g.stroke();
+      g.beginPath(); g.moveTo(6, 78); g.bezierCurveTo(40, 58, 62, 92, 94, 70); g.stroke();
+      g.beginPath(); g.moveTo(24, 6); g.bezierCurveTo(40, 40, 18, 60, 30, 94); g.stroke();
+    }
+    const lf = (lx, ly, rot) => {
+      g.save(); g.translate(lx, ly); g.rotate(rot);
+      g.fillStyle = '#6fdc4c'; g.strokeStyle = '#1d5b1f'; g.lineWidth = 3;
+      g.beginPath(); g.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.restore();
+    };
+    lf(50, 26, -0.4); lf(78, 74, 0.5); lf(22, 50, 1.2); lf(86, 30, -0.8);
+    g.restore();
+  }
+
   function drawFruit(g, color, S) {
     g.save();
     g.scale(S / 100, S / 100);
@@ -162,5 +240,5 @@
     g.restore();
   }
 
-  root.SpinletArt = { drawFruit: drawFruit, COLORS: ['#f2304f', '#ffd21f', '#5ccf2e', '#3b6cf2', '#9b45e6', '#ff8a14'] };
+  root.SpinletArt = { drawFruit: drawFruit, drawCrate: drawCrate, drawIce: drawIce, drawVines: drawVines, COLORS: ['#f2304f', '#ffd21f', '#5ccf2e', '#3b6cf2', '#9b45e6', '#ff8a14'] };
 })(this);

@@ -12,16 +12,35 @@
       subtitle: 'Fruit garden puzzle', level: 'Level', moves: 'moves', map: 'Levels', goal: 'Goal',
       play: 'Play · Level ', win: 'Level complete!', lose: 'Out of moves', next: 'Next', retry: 'Retry',
       score: 'Score', loseText: 'So close! Only a little left to collect.', allDone: 'You beat every level so far!',
-      extra: '+5 moves', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
+      extra: '+5 moves', chapter: 'Chapter', hardLevel: 'Hard level!', bossLevel: 'Super hard!', gotIt: 'Got it', rocket: 'Rocket!', bomb: 'Bomb!', rainbow: 'Rainbow!', combos: ['', '', 'Nice!', 'Great!', 'Super!', 'Amazing!'],
     },
     ru: {
       subtitle: 'Весёлый сад', level: 'Уровень', moves: 'ходов', map: 'Уровни', goal: 'Цель',
       play: 'Играть · Уровень ', win: 'Уровень пройден!', lose: 'Ходы закончились', next: 'Дальше', retry: 'Заново',
       score: 'Очки', loseText: 'Почти получилось! Осталось совсем немного.', allDone: 'Вы прошли все уровни!',
-      extra: '+5 ходов', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
+      extra: '+5 ходов', chapter: 'Глава', hardLevel: 'Сложный уровень!', bossLevel: 'Очень сложно!', gotIt: 'Понятно', rocket: 'Ракета!', bomb: 'Бомба!', rainbow: 'Радуга!', combos: ['', '', 'Здорово!', 'Отлично!', 'Супер!', 'Невероятно!'],
     },
   };
   const t = (k) => TEXT[LANG][k];
+  const TIPS = {
+    en: {
+      ice: ['Ice', 'Some fruit sits on ice. Match that fruit to melt the ice under it.'],
+      holes: ['New board shapes', 'Boards can have gaps. You can only twist four cells that are all on the board.'],
+      crate: ['Crates', 'Crates do not match. Make a match next to a crate, or hit it with a bonus, to break it.'],
+      ice2: ['Thick ice', 'Darker ice has two layers: match on it twice.'],
+      lock: ['Vines', 'Fruit tied with vines cannot be twisted. Match it once to cut the vines.'],
+      crate2: ['Strong crates', 'Crates with iron bands need two hits.'],
+    },
+    ru: {
+      ice: ['Лёд', 'Некоторые фрукты лежат на льду. Соберите такой фрукт в ряд, и лёд под ним растает.'],
+      holes: ['Новые формы поля', 'В поле бывают пустые места. Повернуть можно только четыре клетки, которые все есть на поле.'],
+      crate: ['Ящики', 'Ящики не собираются в ряд. Сделайте совпадение рядом с ящиком или попадите в него бонусом, чтобы разбить.'],
+      ice2: ['Толстый лёд', 'Тёмный лёд в два слоя: собирать на нём нужно дважды.'],
+      lock: ['Лианы', 'Фрукт в лианах нельзя повернуть. Соберите его один раз в ряд, и лианы исчезнут.'],
+      crate2: ['Крепкие ящики', 'Ящик с железными полосами нужно ударить дважды.'],
+    },
+  };
+  const CHAPTERS = window.SpinletChapters || [];
   document.documentElement.lang = LANG;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
 
@@ -36,7 +55,7 @@
 
   // ---------- save ----------
   const SAVE_KEY = 'spinlet.v1';
-  let save = { unlocked: 1, stars: [], best: [], sound: true };
+  let save = { unlocked: 1, stars: [], best: [], sound: true, tips: {} };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) save = Object.assign(save, JSON.parse(raw));
@@ -93,6 +112,10 @@
     rocket() { this.noise(0.35, 3000, 400, 0.18); this.tone(900, 0.3, { type: 'sawtooth', slide: 0.4, vol: 0.05 }); },
     boom() { this.noise(0.45, 900, 80, 0.3); this.tone(140, 0.45, { type: 'sine', slide: 0.35, vol: 0.35 }); },
     shimmer() { [1047, 1319, 1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.25, { type: 'sine', vol: 0.08, delay: i * 0.05 })); },
+    nope() { this.tone(180, 0.15, { type: 'square', vol: 0.06, slide: 0.8 }); },
+    crack() { this.noise(0.15, 4000, 1500, 0.12); this.tone(1800, 0.08, { type: 'triangle', vol: 0.05 }); },
+    thud() { this.noise(0.18, 600, 200, 0.2); this.tone(120, 0.15, { type: 'sine', vol: 0.18, slide: 0.6 }); },
+    snip() { this.noise(0.08, 2500, 3500, 0.1); },
     created() { this.tone(660, 0.2, { type: 'triangle', slide: 2, vol: 0.12 }); },
     click() { this.tone(700, 0.06, { type: 'triangle', vol: 0.12, slide: 1.3 }); },
     star(i) { const f = [784, 988, 1175][i]; this.tone(f, 0.5, { type: 'sine', vol: 0.18 }); this.tone(f * 1.5, 0.4, { type: 'triangle', vol: 0.05 }); },
@@ -104,28 +127,8 @@
   $('sound').addEventListener('click', () => { save.sound = !save.sound; persist(); renderSoundBtn(); Sound.click(); });
   renderSoundBtn();
 
-  // ---------- gem sprites ----------
+  // ---------- tile sprites ----------
   const COLORS = window.SpinletArt.COLORS;
-  function polygon(n, rOuter, rInner, rot, cy) {
-    const pts = [];
-    const steps = rInner ? n * 2 : n;
-    for (let i = 0; i < steps; i++) {
-      const r = rInner && i % 2 ? rInner : rOuter;
-      const a = rot + (i * Math.PI * 2) / steps;
-      pts.push((50 + r * Math.cos(a)).toFixed(1) + ' ' + ((cy || 50) + r * Math.sin(a)).toFixed(1));
-    }
-    return 'M' + pts.join(' L') + ' Z';
-  }
-  const SHAPES = [
-    'M50 10 A40 40 0 1 1 49.99 10 Z',
-    'M50 8 L91 50 L50 92 L9 50 Z',
-    'M15 15 H85 V85 H15 Z',
-    'M50 11 L90 84 H10 Z',
-    polygon(5, 45, 22, -Math.PI / 2, 54),
-    polygon(6, 42, 0, Math.PI / 6),
-  ];
-  const PATHS = SHAPES.map((d) => new Path2D(d));
-
   function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
   function mix(hex, to, k) {
     const a = hexToRgb(hex);
@@ -133,52 +136,6 @@
     return 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',') + ')';
   }
 
-  function drawGem(g, color, S) {
-    const p = PATHS[color], base = COLORS[color];
-    g.save();
-    g.scale(S / 100, S / 100);
-    g.lineJoin = 'round';
-    // drop shadow
-    g.save(); g.translate(0, 5); g.fillStyle = 'rgba(20,0,50,.35)'; g.strokeStyle = 'rgba(20,0,50,.35)'; g.lineWidth = 12; g.fill(p); g.stroke(p); g.restore();
-    // dark rim
-    g.fillStyle = mix(base, 'b', 0.45); g.strokeStyle = mix(base, 'b', 0.45); g.lineWidth = 12; g.fill(p); g.stroke(p);
-    // body
-    const rg = g.createRadialGradient(38, 30, 4, 50, 52, 62);
-    rg.addColorStop(0, mix(base, 'w', 0.55));
-    rg.addColorStop(0.45, base);
-    rg.addColorStop(1, mix(base, 'b', 0.3));
-    g.fillStyle = rg; g.strokeStyle = rg; g.lineWidth = 6; g.fill(p); g.stroke(p);
-    // inner facet
-    g.save();
-    g.translate(50, 52); g.scale(0.6, 0.6); g.translate(-50, -52);
-    const lg = g.createLinearGradient(0, 15, 0, 90);
-    lg.addColorStop(0, mix(base, 'w', 0.45));
-    lg.addColorStop(1, mix(base, 'b', 0.05));
-    g.globalAlpha = 0.7; g.fillStyle = lg; g.strokeStyle = lg; g.lineWidth = 8; g.fill(p); g.stroke(p);
-    g.restore();
-    // gloss
-    g.save();
-    g.clip(p);
-    const gl = g.createRadialGradient(36, 26, 1, 36, 26, 30);
-    gl.addColorStop(0, 'rgba(255,255,255,.9)');
-    gl.addColorStop(0.5, 'rgba(255,255,255,.35)');
-    gl.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gl;
-    g.beginPath(); g.ellipse(38, 28, 30, 18, -0.5, 0, Math.PI * 2); g.fill();
-    // bottom bounce light
-    const bl = g.createLinearGradient(0, 70, 0, 95);
-    bl.addColorStop(0, 'rgba(255,255,255,0)');
-    bl.addColorStop(1, 'rgba(255,255,255,.22)');
-    g.fillStyle = bl; g.fillRect(0, 70, 100, 30);
-    g.restore();
-    // sparkle
-    g.fillStyle = '#fff';
-    g.beginPath();
-    const sx = 30, sy = 24, r1 = 7, r2 = 1.6;
-    g.moveTo(sx, sy - r1); g.quadraticCurveTo(sx + r2, sy - r2, sx + r1, sy); g.quadraticCurveTo(sx + r2, sy + r2, sx, sy + r1);
-    g.quadraticCurveTo(sx - r2, sy + r2, sx - r1, sy); g.quadraticCurveTo(sx - r2, sy - r2, sx, sy - r1); g.fill();
-    g.restore();
-  }
   function makeSprite(color, px) {
     const c = document.createElement('canvas');
     c.width = c.height = px;
@@ -188,8 +145,27 @@
     window.SpinletArt.drawFruit(g, color, px - pad * 2);
     return c;
   }
+  function makeCrate(px, hp) {
+    const c = document.createElement('canvas');
+    c.width = c.height = px;
+    const pad = px * 0.05;
+    const g = c.getContext('2d');
+    g.translate(pad, pad);
+    window.SpinletArt.drawCrate(g, px - pad * 2, hp);
+    return c;
+  }
+  function makeIceIcon(px) {
+    const c = document.createElement('canvas');
+    c.width = c.height = px;
+    window.SpinletArt.drawIce(c.getContext('2d'), px * 0.08, px * 0.08, px * 0.84, 1);
+    return c;
+  }
   let sprites = [];
+  let crateSprites = [];
+  let goalSprites = {};
   const ICON_URLS = COLORS.map((_, i) => makeSprite(i, 96).toDataURL());
+  ICON_URLS.ice = makeIceIcon(96).toDataURL();
+  ICON_URLS.crate = makeCrate(96, 1).toDataURL();
 
   // ---------- menu / map ----------
   function show(id) {
@@ -199,10 +175,11 @@
     stopHint();
     const inner = $('map-inner');
     const n = LEVELS.length, gap = 104, padTop = 90, padBot = 90;
-    const H = padTop + padBot + gap * (n - 1);
+    const chGap = 80; // extra room for the chapter sign between chapters
+    const H = padTop + padBot + gap * (n - 1) + chGap * Math.floor((n - 1) / 20) + 40;
     inner.style.height = H + 'px';
     const w = inner.clientWidth || 360;
-    const pos = LEVELS.map((_, i) => ({ x: w / 2 + Math.sin(i * 1.05) * w * 0.27, y: H - padBot - i * gap }));
+    const pos = LEVELS.map((_, i) => ({ x: w / 2 + Math.sin(i * 1.05) * w * 0.27, y: H - padBot - 40 - i * gap - Math.floor(i / 20) * chGap }));
     let d = 'M' + pos[0].x + ' ' + pos[0].y;
     for (let i = 1; i < n; i++) {
       const a = pos[i - 1], b = pos[i];
@@ -234,16 +211,22 @@
       else deco += flower(Math.max(20, Math.min(w - 20, x + side * 10)), pos[i].y, ['#ff7aa8', '#fff', '#ffb02e'][i % 3]) +
         flower(Math.max(20, Math.min(w - 20, x - side * 22)), pos[i].y + 26, ['#fff', '#ff7aa8', '#b27aff'][i % 3]);
     }
+    const banners = [];
+    for (let i = 0; i < n; i += 20) {
+      const ch = CHAPTERS[Math.floor(i / 20)];
+      if (ch) banners.push({ y: i === 0 ? pos[0].y + 66 : pos[i].y + (gap + chGap) / 2, text: t('chapter') + ' ' + (Math.floor(i / 20) + 1) + ' · ' + ch[LANG] });
+    }
     let html = '<svg viewBox="0 0 ' + w + ' ' + H + '" preserveAspectRatio="none">' + deco +
       '<path d="' + d + '" fill="none" stroke="#9c6a2e" stroke-width="30" stroke-linecap="round"/>' +
       '<path d="' + d + '" fill="none" stroke="#f3d9a0" stroke-width="24" stroke-linecap="round"/>' +
       (cur > 0 ? '<path d="' + dDone + '" fill="none" stroke="#ffcf3a" stroke-width="12" stroke-linecap="round"/>' : '') +
       '<path d="' + d + '" fill="none" stroke="rgba(156,106,46,.55)" stroke-width="4" stroke-dasharray="3 16" stroke-linecap="round"/>' +
       '</svg>';
+    for (const b of banners) html += '<div class="chapter-sign" style="top:' + b.y + 'px">' + b.text + '</div>';
     LEVELS.forEach((lv, i) => {
       const s = save.stars[i] || 0;
       const locked = i + 1 > save.unlocked;
-      const cls = locked ? 'locked' : i === cur ? 'current' : s ? 'done' : '';
+      const cls = (locked ? 'locked' : i === cur ? 'current' : s ? 'done' : '') + (lv.tier === 'hard' || lv.tier === 'boss' ? ' hard' : '');
       const stars = !locked && s ? '<span class="nstars">' + [0, 1, 2].map((k) => ICON.star(k < s ? '#ffcf3a' : 'rgba(255,255,255,.3)')).join('') + '</span>' : '';
       html += '<button class="node ' + cls + '" data-i="' + i + '" style="left:' + pos[i].x + 'px;top:' + pos[i].y + 'px"' + (locked ? ' disabled' : '') + '>' +
         (locked ? ICON.lock : i + 1) + stars + '</button>';
@@ -268,9 +251,10 @@
 
   function startLevel(idx) {
     const lv = LEVELS[idx];
-    const grid = L.newBoard(lv.colors);
+    const grid = L.newBoard(lv.colors, L.seeded(lv.seed || idx + 1), lv.layout);
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const tl = grid[r][c];
+      if (!tl) continue;
       tl.x = c; tl.y = r - ROWS - 1; tl.scale = 1; tl.anim = null;
     }
     state = {
@@ -286,11 +270,15 @@
     show('game');
     resize();
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      moveTo(grid[r][c], c, r, 420 + (ROWS - r) * 35 + c * 18, easeOutBack);
+      if (grid[r][c]) moveTo(grid[r][c], c, r, 420 + (ROWS - r) * 35 + c * 18, easeOutBack);
     }
-    toast(t('level') + ' ' + (idx + 1));
+    toast(lv.tier === 'boss' ? t('bossLevel') : lv.tier === 'hard' ? t('hardLevel') : t('level') + ' ' + (idx + 1));
     const st = state;
-    wait(420 + ROWS * 35 + COLS * 18).then(() => { if (state === st) { st.busy = false; st.lastAct = performance.now(); } });
+    wait(420 + ROWS * 35 + COLS * 18).then(() => {
+      if (state !== st) return;
+      if (lv.tip && !save.tips[lv.tip]) showTip(lv.tip, () => { st.busy = false; st.lastAct = performance.now(); });
+      else { st.busy = false; st.lastAct = performance.now(); }
+    });
   }
 
   function renderGoals() {
@@ -352,6 +340,8 @@
       tile.x = a.px + a.rad * Math.cos(ang) - 0.5;
       tile.y = a.py + a.rad * Math.sin(ang) - 0.5;
       tile.scale = 1 + 0.12 * Math.sin(Math.PI * p);
+    } else if (a.type === 'wiggle') {
+      tile.x = Math.round(tile.x) + Math.sin(p * Math.PI * 6) * 0.06 * (1 - p);
     } else if (a.type === 'grow') {
       tile.scale = 1.5 - 0.5 * easeOutBack(p);
       tile.flash = 1 - p;
@@ -363,6 +353,7 @@
       if (a.type === 'move') { tile.x = a.tx; tile.y = a.ty; }
       if (a.type === 'rot') { tile.x = Math.round(tile.x); tile.y = Math.round(tile.y); tile.scale = 1; }
       if (a.type === 'grow') { tile.scale = 1; tile.flash = 0; }
+      if (a.type === 'wiggle') tile.x = Math.round(tile.x);
       tile.anim = null;
     }
   }
@@ -377,6 +368,8 @@
     canvas.width = Math.round(cell * COLS * dpr);
     canvas.height = Math.round(cell * ROWS * dpr);
     sprites = COLORS.map((_, i) => makeSprite(i, Math.round(cell * dpr)));
+    crateSprites = [null, makeCrate(Math.round(cell * dpr), 1), makeCrate(Math.round(cell * dpr), 2)];
+    goalSprites = { ice: makeIceIcon(Math.round(cell * dpr)), crate: crateSprites[1] };
     FX.resize();
   }
   window.addEventListener('resize', () => { if (state && $('game').classList.contains('active')) resize(); });
@@ -397,12 +390,14 @@
     const size = cell * s;
     const x = tile.x * cell + cell / 2 - size / 2;
     const y = tile.y * cell + cell / 2 - size / 2;
-    ctx.drawImage(sprites[tile.color], x, y, size, size);
+    const img = tile.crate != null ? crateSprites[Math.max(1, Math.min(2, tile.crate))] : sprites[tile.color];
+    ctx.drawImage(img, x, y, size, size);
     if (tile.special) drawSpecial(tile.special, x, y, size);
+    if (tile.lock) window.SpinletArt.drawVines(ctx, x, y, size);
     if (tile.flash) {
       ctx.globalAlpha = 0.6 * tile.flash;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(sprites[tile.color], x, y, size, size);
+      ctx.drawImage(img, x, y, size, size);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     }
@@ -472,10 +467,10 @@
     ctx.restore();
   }
 
-  function drawHighlight(pc, pr, alpha) {
+  function drawHighlight(pc, pr, alpha, blocked) {
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = blocked ? '#ff5a4a' : '#fff';
     ctx.lineWidth = Math.max(3, cell * 0.07);
     ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = cell * 0.4;
     roundRect(ctx, (pc - 1) * cell + 3, (pr - 1) * cell + 3, cell * 2 - 6, cell * 2 - 6, cell * 0.32);
@@ -507,12 +502,18 @@
     ctx.clearRect(0, 0, cell * COLS, cell * ROWS);
 
     // slots
-    ctx.fillStyle = '#f6e7c1';
-    ctx.fillRect(0, 0, cell * COLS, cell * ROWS);
+    const G = state.grid;
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (G.hole[r][c]) continue;
+      ctx.fillStyle = '#f6e7c1';
+      ctx.fillRect(c * cell - 0.5, r * cell - 0.5, cell + 1, cell + 1);
+    }
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (G.hole[r][c]) continue;
       ctx.fillStyle = (r + c) % 2 ? 'rgba(170,120,40,.16)' : 'rgba(255,255,255,.35)';
       roundRect(ctx, c * cell + 2, r * cell + 2, cell - 4, cell - 4, cell * 0.22);
       ctx.fill();
+      if (G.ice[r][c] > 0) window.SpinletArt.drawIce(ctx, c * cell + 1, r * cell + 1, cell - 2, G.ice[r][c]);
     }
 
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -524,7 +525,7 @@
     dying = dying.filter((tl) => { stepAnim(tl, tnow); drawTile(tl); return !!tl.anim; });
 
     const idle = !state.busy && !state.over;
-    if (hover && idle) drawHighlight(hover.pc, hover.pr, 1);
+    if (hover && idle) drawHighlight(hover.pc, hover.pr, 1, !L.canRotate(G, hover.pc, hover.pr));
     else if (idle && !hover) {
       if (!state.hint && tnow - state.lastAct > 6000) state.hint = findHint();
       if (state.hint) drawHighlight(state.hint.pc, state.hint.pr, 0.45 + 0.4 * Math.sin(tnow / 220));
@@ -532,15 +533,13 @@
   }
 
   function findHint() {
-    let best = null, bestScore = -1;
+    let best = null, bestScore = 0;
     for (let pr = 1; pr < ROWS; pr++) for (let pc = 1; pc < COLS; pc++) {
-      const g = L.clone(state.grid);
-      L.rotate(g, pc, pr);
-      let s = 0;
-      for (const [r, c] of L.findMatches(g)) s += state.need[g[r][c].color] > 0 ? 3 : 1;
-      if (s > bestScore) { bestScore = s; best = { pc, pr }; }
+      if (!L.canRotate(state.grid, pc, pr)) continue;
+      const v = L.moveValue(state.grid, pc, pr, state.need);
+      if (v > bestScore) { bestScore = v; best = { pc, pr }; }
     }
-    return bestScore > 0 ? best : null;
+    return best;
   }
   function stopHint() { if (state) { state.hint = null; state.lastAct = now(); } }
 
@@ -734,9 +733,17 @@
   async function doMove(pc, pr) {
     if (!state || state.busy || state.over) return;
     const st = state;
+    const g = st.grid;
+    if (!L.canRotate(g, pc, pr)) {
+      Sound.nope();
+      for (const [r, c] of [[pr - 1, pc - 1], [pr - 1, pc], [pr, pc], [pr, pc - 1]]) {
+        const tl = g[r] && g[r][c];
+        if (tl && !tl.anim) tl.anim = { type: 'wiggle', t0: now(), dur: 300 };
+      }
+      return;
+    }
     st.busy = true;
     stopHint();
-    const g = st.grid;
     const four = [g[pr - 1][pc - 1], g[pr - 1][pc], g[pr][pc], g[pr][pc - 1]];
     four.forEach((tl) => rotateAround(tl, pc, pr, 240));
     L.rotate(g, pc, pr);
@@ -756,7 +763,7 @@
   async function resolve(st, prefer) {
     const g = st.grid;
     let combo = 0;
-    for (;;) {
+    for (let guard = 0; guard < 60; guard++) {
       const step = L.resolveStep(g, prefer);
       prefer = null;
       if (!step) break;
@@ -791,10 +798,9 @@
       if (step.activated.length) await wait(160);
       if (state !== st) return;
 
+      const out = L.applyStep(g, step);
       let sx = 0, sy = 0, tc = -1, n = 0;
-      for (const [r, c] of step.clear) {
-        const tl = g[r][c];
-        if (!tl) continue;
+      for (const { r, c, tile: tl } of out.removed) {
         n++;
         if (tc < 0) tc = tl.color;
         const p = cellPoint(r, c);
@@ -803,25 +809,49 @@
         dying.push(tl);
         FX.burst(p.x, p.y, COLORS[tl.color], 6);
         collectGoal(st, tl.color, p);
-        g[r][c] = null;
       }
-      for (const cr of step.create) {
-        const tl = g[cr.r][cr.c];
-        if (tl.special !== cr.special) collectGoal(st, tl.color, cellPoint(cr.r, cr.c));
-        tl.special = cr.special;
+      for (const { r, c, tile: tl } of out.created) {
+        if (tl.special && tc < 0) tc = tl.color;
         tl.anim = { type: 'grow', t0: now(), dur: 380 };
-        if (tc < 0) tc = tl.color;
       }
-      if (step.create.length) {
+      // tiles turned into specials count toward their fruit goal too
+      for (let k = 0; k < COLORS.length; k++) {
+        const fromCreated = out.colors[k] - out.removed.filter((x) => x.tile.color === k).length;
+        for (let i = 0; i < fromCreated; i++) {
+          const cr = out.created.find((x) => x.tile.color === k);
+          if (cr) collectGoal(st, k, cellPoint(cr.r, cr.c));
+        }
+      }
+      for (const { r, c, tile: tl } of out.unlocked) {
+        const p = cellPoint(r, c);
+        FX.burst(p.x, p.y, '#4fae2e', 8);
+        tl.anim = { type: 'grow', t0: now(), dur: 300 };
+        Sound.snip();
+      }
+      for (const { r, c, tile: tl, broken } of out.crates) {
+        const p = cellPoint(r, c);
+        FX.burst(p.x, p.y, '#b8702f', broken ? 12 : 6);
+        if (broken) { pop(tl, 230); dying.push(tl); collectGoal(st, 'crate', p); }
+        else tl.anim = { type: 'wiggle', t0: now(), dur: 300 };
+        Sound.thud();
+      }
+      for (const { r, c, left } of out.ice) {
+        const p = cellPoint(r, c);
+        FX.burst(p.x, p.y, '#bfe9ff', 10);
+        if (left === 0) collectGoal(st, 'ice', p);
+        Sound.crack();
+      }
+      if (out.created.length) {
         Sound.created();
-        toast(t(step.create[step.create.length - 1].special === 'rainbow' ? 'rainbow' : step.create[step.create.length - 1].special === 'bomb' ? 'bomb' : 'rocket'));
+        const last = out.created[out.created.length - 1].tile.special;
+        toast(t(last === 'rainbow' ? 'rainbow' : last === 'bomb' ? 'bomb' : 'rocket'));
       } else if (combo >= 2 || n >= 6) {
         toast(t('combos')[Math.min(Math.max(combo, n >= 6 ? 3 : 2), 5)]);
       }
-      const gained = (n + step.create.length) * 10 * combo + step.activated.length * 50;
+      const gained = (n + out.created.length + out.cratesBroken * 2 + out.iceCleared * 2) * 10 * combo + step.activated.length * 50;
       st.score += gained;
       $('score').textContent = st.score;
-      if (n) FX.text(sx / n, sy / n, '+' + gained, mix(COLORS[tc], 'b', 0.35), 26 + Math.min(combo, 4) * 4);
+      if (n) FX.text(sx / n, sy / n, '+' + gained, mix(COLORS[Math.max(0, tc)], 'b', 0.35), 26 + Math.min(combo, 4) * 4);
       if (boomed || combo >= 3 || n >= 10) shake();
       await wait(210);
       if (state !== st) return;
@@ -850,7 +880,7 @@
     const el = goalEl(k);
     if (!el) return;
     const to = FX.appPoint(el.querySelector('img'), 0.5, 0.5);
-    FX.fly(sprites[k], p, to, cell * 0.9, 120 + Math.random() * 120, () => {
+    FX.fly(goalSprites[k] || sprites[k], p, to, cell * 0.9, 120 + Math.random() * 120, () => {
       if (state !== st) return;
       st.shown[k] = Math.max(0, st.shown[k] - 1);
       const b = el.querySelector('b');
@@ -919,6 +949,35 @@
     $('modal').classList.remove('hidden');
   }
   function hideModal() { $('modal').classList.add('hidden'); }
+
+  // Explains a new mechanic the first time a level uses it.
+  function showTip(id, done) {
+    const [title, text] = TIPS[LANG][id];
+    $('tip-title').textContent = title;
+    $('tip-text').textContent = text;
+    const pic = document.createElement('canvas');
+    const S = 84, R = Math.min(2, window.devicePixelRatio || 1);
+    pic.width = S * 2 * R; pic.height = S * R;
+    pic.style.width = S * 2 + 'px'; pic.style.height = S + 'px';
+    const g = pic.getContext('2d');
+    g.scale(R, R);
+    const A = window.SpinletArt;
+    const fruit = (x, k) => { g.save(); g.translate(x + 6, 6); A.drawFruit(g, k, S - 12); g.restore(); };
+    if (id === 'ice' || id === 'ice2') { A.drawIce(g, 2, 2, S - 4, id === 'ice2' ? 2 : 1); fruit(0, 3); A.drawIce(g, S + 2, 2, S - 4, id === 'ice2' ? 2 : 1); }
+    else if (id === 'crate' || id === 'crate2') { g.save(); g.translate(4, 4); A.drawCrate(g, S - 8, 1); g.restore(); if (id === 'crate2') { g.save(); g.translate(S + 4, 4); A.drawCrate(g, S - 8, 2); g.restore(); } else fruit(S, 0); }
+    else if (id === 'lock') { fruit(0, 4); A.drawVines(g, 0, 0, S); fruit(S, 4); }
+    else { g.fillStyle = '#f6e7c1'; g.fillRect(0, 0, S * 2, S); g.fillStyle = '#b8702f'; g.fillRect(0, 0, S / 2, S / 2); g.fillRect(S * 1.5, 0, S / 2, S / 2); fruit(S / 2, 1); }
+    $('tip-pic').innerHTML = '';
+    $('tip-pic').appendChild(pic);
+    $('tip').classList.remove('hidden');
+    $('tip-ok').onclick = () => {
+      Sound.click();
+      save.tips[id] = true;
+      persist();
+      $('tip').classList.add('hidden');
+      done();
+    };
+  }
   $('modal-map').addEventListener('click', () => { Sound.click(); hideModal(); renderMenu(); });
   $('back').addEventListener('click', () => { Sound.click(); if (state) state.over = true; state = null; renderMenu(); });
 
