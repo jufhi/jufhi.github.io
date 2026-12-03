@@ -51,6 +51,12 @@
       g.fillStyle = shade(col, rnd() < 0.5 ? -0.18 : 0.1);
       blob(g, rnd() * T, rnd() * T, 3 + rnd() * 6, rnd, 7); g.fill();
     }
+    for (let i = 0; i < 4; i++) { // embedded stones with a lit upper edge
+      const x = rnd() * T, y = rnd() * T, r = 2 + rnd() * 3;
+      g.fillStyle = shade(col, -0.3); blob(g, x + 0.6, y + 0.9, r, rnd, 7); g.fill();
+      g.fillStyle = shade(col, 0.08); blob(g, x, y, r, rnd, 7); g.fill();
+      g.fillStyle = shade(col, 0.3); g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.45, r * 0.55, r * 0.22, 0, 0, 7); g.fill();
+    }
     for (let i = 0; i < 10; i++) {
       g.fillStyle = shade(col, rnd() < 0.5 ? -0.3 : 0.22);
       g.fillRect(rnd() * T, rnd() * T, 1.5, 1.5);
@@ -61,9 +67,30 @@
     const rnd = rng(type * 977 + v * 131 + 7);
     if (type === 0 || type === 7) {
       g.fillStyle = P.floor; g.fillRect(0, 0, T, T);
-      for (let i = 0; i < 6; i++) {
-        g.fillStyle = shade(P.floor, rnd() < 0.5 ? -0.25 : 0.12);
-        blob(g, rnd() * T, rnd() * T, 1 + rnd() * 2.5, rnd, 6); g.fill();
+      // soft mottling
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = shade(P.floor, rnd() < 0.5 ? -0.05 : 0.03);
+        blob(g, 9 + rnd() * 14, 9 + rnd() * 14, 4 + rnd() * 4, rnd, 8); g.fill();
+      }
+      // pebbles with a lit top
+      for (let i = 0; i < 5; i++) {
+        const x = rnd() * T, y = rnd() * T, r = 0.8 + rnd() * 1.8;
+        g.fillStyle = shade(P.floor, -0.35); g.beginPath(); g.ellipse(x + 0.4, y + 0.6, r, r * 0.75, 0, 0, 7); g.fill();
+        g.fillStyle = shade(P.floor, 0.22); g.beginPath(); g.ellipse(x, y, r, r * 0.7, 0, 0, 7); g.fill();
+      }
+      if (type === 0 && (v === 1 || v === 5)) { // glowing cave mushrooms
+        for (const [x, y, r] of [[9, 22, 3], [13, 24, 2.2], [6, 25, 1.8]]) {
+          g.fillStyle = '#e9dcc3'; g.fillRect(x - 0.6, y, 1.2, 3);
+          g.fillStyle = P.accent; g.beginPath(); g.arc(x, y, r, Math.PI, 0); g.fill();
+          g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(x - r * 0.4, y - r * 0.6, 1, 1);
+        }
+      } else if (type === 0 && v === 2) { // old bones
+        g.strokeStyle = '#d8ccb4'; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(18, 9); g.lineTo(26, 14); g.stroke();
+        g.fillStyle = '#d8ccb4'; for (const [x, y] of [[17.4, 8], [18.6, 10], [26.4, 13], [25.4, 15]]) { g.beginPath(); g.arc(x, y, 1.2, 0, 7); g.fill(); }
+      } else if (type === 0 && v === 3) { // cracks in the floor
+        g.strokeStyle = shade(P.floor, -0.45); g.lineWidth = 0.9;
+        g.beginPath(); g.moveTo(4, 6); g.lineTo(10, 10); g.lineTo(9, 15); g.moveTo(10, 10); g.lineTo(16, 9); g.stroke();
       }
       if (type === 7) { // old chest sitting in a pocket
         g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(16, 26, 12, 4, 0, 0, 7); g.fill();
@@ -116,7 +143,7 @@
     const out = {};
     for (let type = 0; type <= 7; type++) {
       out[type] = [];
-      for (let v = 0; v < 4; v++) out[type].push(sprite(T, T, scale, 0, 0, (g) => drawTile(g, type, P, v, T)));
+      for (let v = 0; v < 8; v++) out[type].push(sprite(T, T, scale, 0, 0, (g) => drawTile(g, type, P, v, T)));
     }
     return out;
   }
@@ -125,51 +152,116 @@
   function drawDwarf(g, d, frame) {
     const step = frame % 2 === 0 ? 1 : -1;
     const bob = frame % 2 === 0 ? 0 : -1;
+    const rad = (x0, y0, r, c1, c2) => { const gr = g.createRadialGradient(x0 - r * 0.35, y0 - r * 0.4, r * 0.1, x0, y0, r); gr.addColorStop(0, c1); gr.addColorStop(1, c2); return gr; };
     // pick on the back
-    g.strokeStyle = '#6b4424'; g.lineWidth = 2.6;
-    g.beginPath(); g.moveTo(-9, 6 + bob); g.lineTo(-2, -14 + bob); g.stroke();
-    g.strokeStyle = '#a9b0b8'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(-8, -15 + bob); g.quadraticCurveTo(-2, -18 + bob, 4, -14 + bob); g.stroke();
+    g.strokeStyle = '#5a3820'; g.lineWidth = 2.8;
+    g.beginPath(); g.moveTo(-10, 7 + bob); g.lineTo(-3, -15 + bob); g.stroke();
+    g.strokeStyle = '#8a5a32'; g.lineWidth = 1; g.beginPath(); g.moveTo(-9.5, 5 + bob); g.lineTo(-3.5, -13 + bob); g.stroke();
+    g.fillStyle = '#9aa3ab';
+    g.beginPath(); g.moveTo(-10, -15 + bob); g.quadraticCurveTo(-3, -20 + bob, 6, -14 + bob); g.lineTo(5, -12.5 + bob); g.quadraticCurveTo(-3, -16.5 + bob, -9, -13 + bob); g.closePath(); g.fill();
+    g.fillStyle = '#dfe5ea'; g.fillRect(-5, -17.4 + bob, 6, 1.2);
     // boots
-    g.fillStyle = '#2b1d14';
-    g.beginPath(); g.ellipse(-4 + step * 2, 13, 4.6, 3.2, 0, 0, 7); g.fill();
-    g.beginPath(); g.ellipse(5 - step * 2, 13, 4.6, 3.2, 0, 0, 7); g.fill();
+    for (const [bx, s2] of [[-4.5 + step * 2, 0], [5 - step * 2, 1]]) {
+      g.fillStyle = '#24170f'; g.beginPath(); g.ellipse(bx + 0.8, 13.6, 5.2, 3.4, 0, 0, 7); g.fill();
+      g.fillStyle = s2 ? '#4a3020' : '#3e281a'; g.beginPath(); g.ellipse(bx, 12.6, 4.8, 3.1, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,220,180,.25)'; g.beginPath(); g.ellipse(bx + 1, 11.6, 2.2, 1, 0, 0, 7); g.fill();
+    }
+    // far shoulder pad
+    g.fillStyle = '#6d757c'; g.beginPath(); g.ellipse(7, -0.5 + bob, 5, 4, -0.3, 0, 7); g.fill();
     // body
-    g.fillStyle = shade(d.tunic, -0.25);
-    g.beginPath(); g.ellipse(0, 4 + bob, 11, 10, 0, 0, 7); g.fill();
-    g.fillStyle = d.tunic;
-    g.beginPath(); g.ellipse(-1, 3 + bob, 10, 9, 0, 0, 7); g.fill();
-    g.fillStyle = '#3a2416'; g.fillRect(-10, 6 + bob, 20, 3.4);
-    g.fillStyle = d.trim; g.fillRect(-2, 5.6 + bob, 4.6, 4.2);
-    // arm
-    g.fillStyle = shade(d.tunic, -0.12);
-    g.beginPath(); g.ellipse(-8, 4 + bob, 3.6, 5, 0.3, 0, 7); g.fill();
-    g.fillStyle = '#e9b48c'; g.beginPath(); g.arc(-9, 8.5 + bob, 2.6, 0, 7); g.fill();
+    g.fillStyle = shade(d.tunic, -0.35);
+    g.beginPath(); g.ellipse(0, 4.5 + bob, 11.5, 10, 0, 0, 7); g.fill();
+    g.fillStyle = rad(-1, 2 + bob, 11, shade(d.tunic, 0.25), d.tunic);
+    g.beginPath(); g.ellipse(-1, 3.4 + bob, 10.3, 9, 0, 0, 7); g.fill();
+    // belt and buckle
+    g.fillStyle = '#2e1c10'; g.fillRect(-10.5, 6 + bob, 21, 3.8);
+    g.fillStyle = '#4a2e1a'; g.fillRect(-10.5, 6 + bob, 21, 1.2);
+    g.fillStyle = shade(d.trim, -0.3); g.fillRect(-2.6, 5.2 + bob, 6, 5.4);
+    g.fillStyle = d.trim; g.fillRect(-2, 5.8 + bob, 4.8, 4.2);
+    g.fillStyle = '#2e1c10'; g.fillRect(-0.6, 7.1 + bob, 2, 1.6);
+    // near shoulder pad and arm
+    g.fillStyle = rad(-7, -1 + bob, 6, '#c3ccd3', '#6d757c');
+    g.beginPath(); g.ellipse(-7, -0.5 + bob, 5.4, 4.4, 0.3, 0, 7); g.fill();
+    g.fillStyle = '#4c545b'; g.beginPath(); g.arc(-8.5, -1 + bob, 0.9, 0, 7); g.arc(-5.6, -2.4 + bob, 0.9, 0, 7); g.fill();
+    g.fillStyle = shade(d.tunic, -0.1);
+    g.beginPath(); g.ellipse(-8.5, 4.5 + bob, 3.6, 5, 0.25, 0, 7); g.fill();
+    g.fillStyle = '#3a2416'; g.fillRect(-11.5, 7 + bob, 6, 2.4);
+    g.fillStyle = '#eab48c'; g.beginPath(); g.arc(-9.3, 10.4 + bob, 2.9, 0, 7); g.fill();
     // braids
     if (d.braids) {
-      g.fillStyle = shade(d.beard, -0.1);
-      for (const bx of [-6, 9]) { for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(bx, -4 + k * 4 + bob, 2.6 - k * 0.3, 0, 7); g.fill(); } }
+      for (const bx of [-6.5, 10]) for (let k = 0; k < 4; k++) {
+        g.fillStyle = shade(d.beard, k % 2 ? -0.15 : 0.05);
+        g.beginPath(); g.arc(bx, -4 + k * 3.6 + bob, 2.7 - k * 0.25, 0, 7); g.fill();
+      }
+      g.fillStyle = '#d9b25a'; g.fillRect(-8.3, 9 + bob, 3.6, 1.6); g.fillRect(8.2, 9 + bob, 3.6, 1.6);
     }
     // head
-    g.fillStyle = '#e9b48c'; g.beginPath(); g.arc(2, -8 + bob, 7.5, 0, 7); g.fill();
+    g.fillStyle = rad(2, -8 + bob, 8, '#f6cba6', '#d99a70');
+    g.beginPath(); g.arc(2, -8 + bob, 7.6, 0, 7); g.fill();
     // beard
-    g.fillStyle = shade(d.beard, -0.2);
-    g.beginPath(); g.moveTo(-4, -7 + bob); g.quadraticCurveTo(-5, 6 + bob, 4, 9 + bob); g.quadraticCurveTo(13, 4 + bob, 10.5, -7 + bob); g.closePath(); g.fill();
+    g.fillStyle = shade(d.beard, -0.35);
+    g.beginPath(); g.moveTo(-4.5, -7 + bob); g.quadraticCurveTo(-6, 7 + bob, 3.5, 11 + bob); g.quadraticCurveTo(14, 5 + bob, 11, -7 + bob); g.closePath(); g.fill();
     g.fillStyle = d.beard;
-    g.beginPath(); g.moveTo(-2.5, -7 + bob); g.quadraticCurveTo(-3, 4 + bob, 4.5, 7 + bob); g.quadraticCurveTo(11, 2 + bob, 10, -7 + bob); g.closePath(); g.fill();
-    g.strokeStyle = shade(d.beard, -0.35); g.lineWidth = 0.9;
-    g.beginPath(); g.moveTo(2, -2 + bob); g.lineTo(3, 4 + bob); g.moveTo(6, -2 + bob); g.lineTo(6.5, 4 + bob); g.stroke();
-    // nose and eye
-    g.fillStyle = '#d98a6c'; g.beginPath(); g.arc(8.2, -7 + bob, 2.8, 0, 7); g.fill();
-    g.fillStyle = '#1b120c'; g.beginPath(); g.arc(5.4, -10.4 + bob, 1.2, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(-3, -7 + bob); g.quadraticCurveTo(-4, 5 + bob, 4, 9 + bob); g.quadraticCurveTo(12, 3.5 + bob, 10.2, -7 + bob); g.closePath(); g.fill();
+    g.strokeStyle = shade(d.beard, 0.3); g.lineWidth = 0.9;
+    g.beginPath(); g.moveTo(0.5, -3 + bob); g.quadraticCurveTo(0, 2 + bob, 2, 6 + bob); g.moveTo(4.5, -2 + bob); g.quadraticCurveTo(4.5, 3 + bob, 5, 7 + bob); g.moveTo(8, -3 + bob); g.quadraticCurveTo(8.5, 1 + bob, 7.4, 4.5 + bob); g.stroke();
+    g.strokeStyle = shade(d.beard, -0.45); g.lineWidth = 0.8;
+    g.beginPath(); g.moveTo(2.4, -2 + bob); g.quadraticCurveTo(2.4, 3 + bob, 3.6, 7 + bob); g.moveTo(6.5, -2 + bob); g.lineTo(6.4, 5 + bob); g.stroke();
+    // beard ring
+    g.fillStyle = '#e8c15a'; g.fillRect(2.4, 7.4 + bob, 3.8, 2);
+    g.fillStyle = '#fff1a8'; g.fillRect(2.8, 7.6 + bob, 1.2, 0.8);
+    // moustache
+    g.fillStyle = shade(d.beard, 0.12);
+    g.beginPath(); g.ellipse(4.5, -4 + bob, 3.6, 1.8, -0.2, 0, 7); g.ellipse(9, -4.2 + bob, 3, 1.7, 0.3, 0, 7); g.fill();
+    // nose, cheek, eye, brow
+    g.fillStyle = 'rgba(230,110,90,.35)'; g.beginPath(); g.arc(3.5, -6.6 + bob, 2, 0, 7); g.fill();
+    g.fillStyle = rad(8.4, -7.4 + bob, 3.2, '#f2a688', '#c97858'); g.beginPath(); g.arc(8.4, -7.2 + bob, 3, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(7.6, -8.2 + bob, 0.9, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(5.4, -10.2 + bob, 1.7, 1.9, 0, 0, 7); g.fill();
+    g.fillStyle = '#1b120c'; g.beginPath(); g.arc(6, -10 + bob, 1.2, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.fillRect(6.1, -10.8 + bob, 0.7, 0.7);
+    g.strokeStyle = shade(d.beard, -0.2); g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(3.4, -12.4 + bob); g.lineTo(7.6, -12.8 + bob); g.stroke();
     // helmet
-    g.fillStyle = '#7d858c';
-    g.beginPath(); g.arc(2, -11 + bob, 8.6, Math.PI, 0); g.closePath(); g.fill();
-    g.fillStyle = '#a7b0b8'; g.beginPath(); g.arc(0.5, -13 + bob, 5, Math.PI * 1.1, Math.PI * 1.6); g.lineTo(0.5, -13 + bob); g.fill();
-    g.fillStyle = '#5c636a'; g.fillRect(-7.5, -12 + bob, 19.5, 2.6);
+    g.fillStyle = rad(1, -14 + bob, 10, '#c7d0d7', '#5f676e');
+    g.beginPath(); g.arc(2, -11.5 + bob, 9, Math.PI, 0); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(-1.5, -16 + bob, 3, 1.6, -0.5, 0, 7); g.fill();
+    g.fillStyle = '#4c545b'; g.fillRect(-8, -12.4 + bob, 20.5, 3);
+    g.fillStyle = '#8c959c'; g.fillRect(-8, -12.4 + bob, 20.5, 1);
+    g.fillStyle = '#d9b25a'; for (const rx of [-5, 0, 5]) { g.beginPath(); g.arc(rx, -11 + bob, 0.8, 0, 7); g.fill(); }
     // lamp
-    g.fillStyle = '#3a3d40'; g.fillRect(7.5, -17.5 + bob, 4.5, 5);
-    g.fillStyle = '#ffe58a'; g.beginPath(); g.arc(11, -15 + bob, 2.4, 0, 7); g.fill();
+    g.fillStyle = '#2e3134'; g.beginPath(); g.roundRect ? g.roundRect(7.4, -18.4 + bob, 5.6, 6, 1.5) : g.rect(7.4, -18.4 + bob, 5.6, 6); g.fill();
+    g.fillStyle = 'rgba(255,230,140,.35)'; g.beginPath(); g.arc(12, -15.4 + bob, 4.4, 0, 7); g.fill();
+    g.fillStyle = '#fff1b0'; g.beginPath(); g.arc(11.6, -15.4 + bob, 2.5, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(11, -16.2 + bob, 0.9, 0, 7); g.fill();
+  }
+
+  // Wraps a sprite with a dark outline, a soft top-light shading pass, and a white copy for hit flashes.
+  function finish(src, scale, color, width) {
+    const pad = Math.ceil(width * scale) + 1;
+    const out = document.createElement('canvas');
+    out.width = src.width + pad * 2; out.height = src.height + pad * 2;
+    const g = out.getContext('2d');
+    // shading on the source first
+    const sh = document.createElement('canvas'); sh.width = src.width; sh.height = src.height;
+    const sg = sh.getContext('2d');
+    sg.drawImage(src, 0, 0);
+    sg.globalCompositeOperation = 'source-atop';
+    const gr = sg.createLinearGradient(0, 0, 0, src.height);
+    gr.addColorStop(0, 'rgba(255,245,220,.16)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.3)');
+    sg.fillStyle = gr; sg.fillRect(0, 0, src.width, src.height);
+    // silhouette for the outline
+    const sil = document.createElement('canvas'); sil.width = src.width; sil.height = src.height;
+    const lg = sil.getContext('2d');
+    lg.drawImage(src, 0, 0); lg.globalCompositeOperation = 'source-in'; lg.fillStyle = color; lg.fillRect(0, 0, sil.width, sil.height);
+    const w = width * scale;
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; g.drawImage(sil, pad + Math.cos(a) * w, pad + Math.sin(a) * w); }
+    g.drawImage(sh, pad, pad);
+    out.ox = src.ox + pad / scale; out.oy = src.oy + pad / scale; out.w = src.w; out.h = src.h;
+    const white = document.createElement('canvas'); white.width = out.width; white.height = out.height;
+    const wg = white.getContext('2d'); wg.drawImage(out, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, white.width, white.height);
+    out.white = white; white.ox = out.ox; white.oy = out.oy;
+    return out;
   }
 
   // ---------- enemies ----------
@@ -265,11 +357,11 @@
   function makeActors(dwarves, scale) {
     const out = { dwarf: {}, enemy: {} };
     for (const d of dwarves) {
-      out.dwarf[d.id] = [0, 1].map((f) => sprite(36, 40, scale, 18, 22, (g) => drawDwarf(g, d, f)));
+      out.dwarf[d.id] = [0, 1].map((f) => finish(sprite(38, 44, scale, 19, 23, (g) => drawDwarf(g, d, f)), scale, '#140a05', 1.3));
     }
     for (const k in ENEMY_ART) {
       const a = ENEMY_ART[k];
-      out.enemy[k] = [0, 1].map((f) => sprite(a.w, a.h, scale, a.ox, a.oy, (g) => a.draw(g, f)));
+      out.enemy[k] = [0, 1].map((f) => finish(sprite(a.w, a.h, scale, a.ox, a.oy, (g) => a.draw(g, f)), scale, '#0c0608', 1.2));
     }
     return out;
   }
@@ -357,5 +449,5 @@
     return c.toDataURL();
   }
 
-  root.GD_ART = { rng, shade, sprite, makeTiles, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawDwarf };
+  root.GD_ART = { rng, shade, sprite, finish, makeTiles, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawDwarf };
 })(this);

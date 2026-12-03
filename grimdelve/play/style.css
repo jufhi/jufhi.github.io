@@ -159,3 +159,69 @@ body.has-banner::after { content: 'TEST BANNER'; position: fixed; left: 0; right
 .ad-stub-tag { display: inline-block; padding: 3px 10px; border-radius: 8px; background: #ffcf3a; color: #5a2a00; font-size: .75rem; letter-spacing: .1em; }
 .ad-stub-title { font-size: 1.2rem; margin: 14px 0; }
 .ad-stub-count { font-size: 3rem; margin-bottom: 16px; }
+
+/* ===================== design polish ===================== */
+.btn { position: relative; overflow: hidden; }
+.btn::after { content: ''; position: absolute; left: 6%; right: 6%; top: 3px; height: 42%; border-radius: 12px 12px 30px 30px;
+  background: linear-gradient(rgba(255,255,255,.45), rgba(255,255,255,0)); pointer-events: none; }
+.btn.dark::after { background: linear-gradient(rgba(255,255,255,.1), rgba(255,255,255,0)); }
+.btn.gold { text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+.btn.green { text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+#playbtn { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+#playbtn:active { animation: none; }
+.btn.dark { background: linear-gradient(#4a3426, #33231a); border-color: #6b4b36; }
+.round-btn { background: linear-gradient(#3e2c20, #1e140e); border-color: #6b4b36; box-shadow: 0 3px 0 #120b07, inset 0 1px 0 rgba(255,255,255,.12); }
+.pill { background: linear-gradient(#3a281d, #1c130d); border-color: #6b4b36; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+
+/* menu */
+.emblem { width: 86px; height: 86px; margin: 0 auto 10px; border-radius: 26px; padding: 4px;
+  background: linear-gradient(135deg, #fff2b0, #c88a1e 50%, #6a4108); box-shadow: 0 8px 24px rgba(0,0,0,.6), 0 0 40px rgba(245,190,80,.35);
+  animation: floaty 3.2s ease-in-out infinite; }
+.emblem img { width: 100%; height: 100%; border-radius: 22px; display: block; }
+@keyframes floaty { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+.logo-title { position: relative; }
+.logo-tag { letter-spacing: .04em; }
+.depthinfo, .arrow { background: linear-gradient(rgba(58,40,29,.92), rgba(28,19,13,.92)); border-color: #6b4b36; box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08); }
+.depthname { color: #ffe9c4; }
+
+/* HUD */
+.lvl { background: radial-gradient(circle at 35% 30%, #9fdcff, #2a8ee0 70%); box-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.hpbar, .xpbar { box-shadow: 0 2px 6px rgba(0,0,0,.5), inset 0 2px 3px rgba(0,0,0,.6); }
+.hpbar i { background: linear-gradient(#ff9a86, #e0453a 55%, #a8251c); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.xpbar i { background: linear-gradient(#b8e6ff, #39a7ff 55%, #1c6fc0); box-shadow: 0 0 10px rgba(80,180,255,.7); }
+.timer { font-variant-numeric: tabular-nums; }
+.bossbar i { box-shadow: 0 0 10px rgba(200,100,255,.7); }
+.loadbar { position: fixed; left: 0; right: 0; bottom: calc(10px + var(--safe-bottom)); display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+.loadbar .slot { position: relative; width: 38px; height: 38px; border-radius: 11px; padding: 3px; background: linear-gradient(rgba(58,40,29,.88), rgba(20,13,9,.88)); border: 2px solid #6b4b36; }
+.loadbar .slot.w { border-color: #c98a2e; }
+.loadbar .slot.p { border-color: #3f7ab0; }
+.loadbar img { width: 100%; height: 100%; display: block; }
+.loadbar b { position: absolute; right: -4px; bottom: -4px; min-width: 15px; height: 15px; line-height: 15px; text-align: center; font-size: .62rem; border-radius: 5px; background: var(--gold); color: #4a2a06; }
+.loadbar .slot.p b { background: #7fc4ff; color: #0d2a44; }
+
+/* cards */
+.card { position: relative; background: linear-gradient(#45301f, #2a1d16 60%, #21160f); border: 3px solid transparent;
+  background-clip: padding-box; box-shadow: 0 0 0 3px #a8742a, 0 0 0 5px #3a2208, 0 24px 60px rgba(0,0,0,.7); overflow: hidden; }
+.card h3 { position: relative; font-size: 1.75rem; background: linear-gradient(#fff6c8, #f5c531 60%, #c27e1a); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 0 #3a2208); }
+.card .sub, .card .btns, .card .stats, .card .loadout, .card .goldline, .card .choice { position: relative; }
+.burst { position: absolute; left: 50%; top: -120px; width: 360px; height: 360px; margin-left: -180px; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255,220,120,.16) 0 10deg, rgba(255,220,120,0) 10deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); mask: radial-gradient(circle, #000 20%, transparent 65%); animation: spin 14s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.choice { background: linear-gradient(#3e2b1f, #2a1d15); border-width: 2px; opacity: 0; animation: slideIn .28s ease-out forwards; box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+@keyframes slideIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+.choice .ic { width: 58px; height: 58px; flex: none; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 40% 35%, #5a4030, #24180f); }
+.choice .ic img { width: 46px; height: 46px; }
+.choice.new { border-color: #e08a2e; box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 16px rgba(240,140,40,.25); }
+.choice.new .ic { background: radial-gradient(circle at 40% 35%, #8a5524, #2e1a0c); }
+.choice.up { border-color: #c9a040; }
+.choice.perk { border-color: #3f7ab0; }
+.choice.perk .ic { background: radial-gradient(circle at 40% 35%, #2f5a80, #12202e); }
+.choice.perk .tagline { background: #7fc4ff; color: #0d2a44; }
+.stats div { background: linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.2)); border: 1px solid rgba(255,255,255,.06); }
+.goldline b { text-shadow: 0 2px 0 #5a3a08, 0 0 18px rgba(255,200,60,.5); }
+.row { background: linear-gradient(#3a281d, #271a13); border-color: #5e4230; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+.row img.ic { background: radial-gradient(circle at 40% 35%, #5a4030, #24180f); border-radius: 14px; padding: 5px; }
+.row.sel { box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(245,197,49,.25); }
+.panel-screen { background: radial-gradient(ellipse at 50% 0%, #3a2618, #140e0b 60%); }

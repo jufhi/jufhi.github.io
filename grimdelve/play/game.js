@@ -58,8 +58,23 @@
       shadowTop: sh((g) => { const gr = g.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, T, 12); }),
       shadowL: sh((g) => { const gr = g.createLinearGradient(0, 0, 8, 0); gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, T); }),
       shadowR: sh((g) => { const gr = g.createLinearGradient(T, 0, T - 8, 0); gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(T - 8, 0, 8, T); }),
-      lip: sh((g) => { const gr = g.createLinearGradient(0, T - 8, 0, T); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = gr; g.fillRect(0, T - 8, T, 8); }),
-      rim: sh((g) => { g.fillStyle = 'rgba(255,240,220,.16)'; g.fillRect(0, 0, T, 2.5); }),
+      lip: sh((g) => { // the visible face of a wall that has open floor below it
+        const top = T - 11;
+        g.fillStyle = A.shade(P.stone, -0.25); g.fillRect(0, top, T, 11);
+        const gr = g.createLinearGradient(0, top, 0, T); gr.addColorStop(0, 'rgba(255,230,200,.18)'); gr.addColorStop(0.25, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)');
+        g.fillStyle = gr; g.fillRect(0, top, T, 11);
+        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(0, top + 4); g.lineTo(11, top + 4.6); g.lineTo(20, top + 3.8); g.lineTo(T, top + 4.4);
+        g.moveTo(5, top + 7.5); g.lineTo(16, top + 8); g.lineTo(T, top + 7.2); g.stroke();
+        g.fillStyle = 'rgba(255,240,220,.22)'; g.fillRect(0, top, T, 1.2);
+        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, T - 1.5, T, 1.5);
+      }),
+      rim: sh((g) => { g.fillStyle = 'rgba(255,240,220,.22)'; g.fillRect(0, 0, T, 3); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 3, T, 1); }),
+      edgeL: sh((g) => { g.fillStyle = 'rgba(255,240,220,.12)'; g.fillRect(0, 0, 2, T); }),
+      edgeR: sh((g) => { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(T - 2.5, 0, 2.5, T); }),
+      vignette: (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+        const gr = g.createRadialGradient(128, 128, 60, 128, 128, 182); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)');
+        g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return c; })(),
       cracks: [1, 2, 3].map((n) => sh((g) => {
         const r = A.rng(n * 31);
         g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.6;
@@ -169,7 +184,7 @@
       depth, di: depth - 1, mult: 1 + 0.5 * (depth - 1), t: 0,
       tiles: m.tiles, hp: m.hp, flow: new Float32Array(MW * MH), flowT: 0, flowDirty: true, flowTile: -1,
       player: { x: (MW / 2) * T, y: (MH / 2) * T, r: 11, hp: 100, inv: 0, fx: 1, fy: 0, moving: false, mineT: 0, walkT: 0 },
-      dwarf: dw.id, weapons: [], perks: {}, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [],
+      dwarf: dw.id, weapons: [], perks: {}, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
       level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [60, 120, 180],
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
     };
@@ -291,6 +306,7 @@
     if (run.texts.length > 24) return;
     run.texts.push({ x, y, s, color: color || '#fff', size: size || 13, life: 0.7 });
   }
+  function ring(x, y, r, color, life) { if (run.rings.length < 40) run.rings.push({ x, y, r, color, life: life || 0.35, max: life || 0.35 }); }
   function flash(x, y, r, life) { run.lights.push({ x, y, r, life, max: life }); }
   function drop(x, y, kind, v) {
     const a = Math.random() * 6.28, s = 40 + Math.random() * 60;
@@ -408,6 +424,7 @@
   }
   function killEnemy(e) {
     run.kills++;
+    ring(e.x, e.y, e.r * 2.6, 'rgba(255,240,210,.9)', 0.3);
     S.play('kill', 40);
     const col = { mite: '#7a4a96', bat: '#5a4248', spit: '#6fae3a', puff: '#d95a48', golem: '#77706a', boss: '#7a4a96' }[e.type];
     for (let k = 0; k < 8; k++) part(e.x, e.y, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160, 0.45, col, 3, 0);
@@ -702,7 +719,11 @@
     if (kx || ky) { const l = Math.hypot(kx, ky); ix = kx / l; iy = ky / l; }
     const len = Math.hypot(ix, iy);
     p.moving = len > 0.15;
-    if (p.moving) { p.fx = ix / len; p.fy = iy / len; p.walkT += dt * 9; }
+    if (p.moving) {
+      p.fx = ix / len; p.fy = iy / len; p.walkT += dt * 9;
+      run.dustT -= dt;
+      if (run.dustT <= 0) { run.dustT = 0.14; part(p.x - p.fx * 6 + (Math.random() - 0.5) * 6, p.y + 12, -p.fx * 20, -10, 0.45, 'rgba(200,180,150,.45)', 4, -10); }
+    }
     const ox = p.x, oy = p.y;
     p.x += ix * st.speed * dt; p.y += iy * st.speed * dt;
     collide(p);
@@ -751,7 +772,12 @@
 
   function gainXp(v) {
     run.xp += v;
-    while (run.xp >= xpNeed(run.level)) { run.xp -= xpNeed(run.level); run.level++; run.pendingLevels++; }
+    while (run.xp >= xpNeed(run.level)) {
+      run.xp -= xpNeed(run.level); run.level++; run.pendingLevels++;
+      const p = run.player;
+      ring(p.x, p.y, 120, '#7fd0ff', 0.6); flash(p.x, p.y, 220, 0.6);
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.283; part(p.x, p.y, Math.cos(a) * 160, Math.sin(a) * 160, 0.6, k % 2 ? '#7fd0ff' : '#fff6c8', 3, 0, true); }
+    }
   }
 
   function updateFx(dt) {
@@ -763,6 +789,7 @@
     }
     for (let n = run.texts.length - 1; n >= 0; n--) { const q = run.texts[n]; q.life -= dt; q.y -= 30 * dt; if (q.life <= 0) run.texts.splice(n, 1); }
     for (let n = run.lights.length - 1; n >= 0; n--) { const q = run.lights[n]; q.life -= dt; if (q.life <= 0) run.lights.splice(n, 1); }
+    for (let n = run.rings.length - 1; n >= 0; n--) { const q = run.rings[n]; q.life -= dt; if (q.life <= 0) run.rings.splice(n, 1); }
     run.shake = Math.max(0, run.shake - dt * 25);
   }
 
@@ -804,7 +831,7 @@
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const i = ty * MW + tx, t = tiles[i];
       const sx = Math.floor(X(tx * T)), sy = Math.floor(Y(ty * T));
-      c.drawImage(sprites.tiles[t][(tx * 7 + ty * 13) & 3], sx, sy, ts, ts);
+      c.drawImage(sprites.tiles[t][((tx * 7 + ty * 13) ^ (tx * ty)) & 7], sx, sy, ts, ts);
       if (t === EMPTY || t === CHEST) {
         if (t === EMPTY) {
           if (ty > 0 && tiles[i - MW] !== EMPTY) c.drawImage(sprites.shadowTop, sx, sy, ts, ts);
@@ -814,6 +841,10 @@
         if (t === CHEST) glow.push([tx * T + 16, ty * T + 16, 26]);
       } else {
         if (ty > 0 && tiles[i - MW] === EMPTY) c.drawImage(sprites.rim, sx, sy, ts, ts);
+        if (t !== BEDROCK) {
+          if (tx > 0 && tiles[i - 1] === EMPTY) c.drawImage(sprites.edgeL, sx, sy, ts, ts);
+          if (tx < MW - 1 && tiles[i + 1] === EMPTY) c.drawImage(sprites.edgeR, sx, sy, ts, ts);
+        }
         if (ty < MH - 1 && tiles[i + MW] === EMPTY) c.drawImage(sprites.lip, sx, sy, ts, ts);
         if (t !== BEDROCK && hp[i] < TILE_HP[t]) {
           const f = hp[i] / TILE_HP[t];
@@ -823,13 +854,18 @@
         else if (t === GOLD) glow.push([tx * T + 16, ty * T + 16, 18]);
       }
     }
-    const draw = (spr, x, y, flip, sc) => {
+    const draw = (spr, x, y, flip, sc, white) => {
       sc = sc || 1;
       const w = spr.width * sc, h = spr.height * sc;
       if (flip) {
         c.save(); c.translate(X(x), Y(y)); c.scale(-1, 1);
-        c.drawImage(spr, -spr.ox * ps * sc, -spr.oy * ps * sc, w, h); c.restore();
-      } else c.drawImage(spr, X(x) - spr.ox * ps * sc, Y(y) - spr.oy * ps * sc, w, h);
+        c.drawImage(spr, -spr.ox * ps * sc, -spr.oy * ps * sc, w, h);
+        if (white && spr.white) { c.globalAlpha = white; c.drawImage(spr.white, -spr.ox * ps * sc, -spr.oy * ps * sc, w, h); c.globalAlpha = 1; }
+        c.restore();
+      } else {
+        c.drawImage(spr, X(x) - spr.ox * ps * sc, Y(y) - spr.oy * ps * sc, w, h);
+        if (white && spr.white) { c.globalAlpha = white; c.drawImage(spr.white, X(x) - spr.ox * ps * sc, Y(y) - spr.oy * ps * sc, w, h); c.globalAlpha = 1; }
+      }
     };
     const B = sprites.bits;
     // pickups
@@ -847,11 +883,11 @@
       const f = ((time * 7 + e.seed) | 0) % 2;
       let sc = 1 + e.pop * 1.4;
       if (e.fuse >= 0) sc *= 1 + Math.sin(time * 40) * 0.12 + 0.15;
-      draw(sprites.actors.enemy[e.type][f], e.x, e.y, e.vx < 0, sc);
+      draw(sprites.actors.enemy[e.type][f], e.x, e.y, e.vx < 0, sc, Math.min(0.85, e.pop * 8));
     }
     // player
     const blink = p.inv > 0 && ((time * 20) | 0) % 2 === 0;
-    if (!blink) draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y, p.fx < 0);
+    if (!blink) draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y - (p.moving ? Math.abs(Math.sin(p.walkT * 1.57)) * 1.5 : Math.sin(time * 2.5) * 0.6), p.fx < 0, 1.12, p.inv > 0.5 && p.inv < 0.7 ? 0.7 : 0);
     // shots
     if (R.shots) for (const s of R.shots) {
       if (s.kind === 'pick') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.spin); c.drawImage(B.pick, -B.pick.ox * ps, -B.pick.oy * ps); c.restore(); }
@@ -864,6 +900,13 @@
     }
     if (R.foes) for (const f of R.foes) draw(B.acid, f.x, f.y);
     if (R.weapons) for (const w of R.weapons) if (w.id === 'wisp' && w.pos) for (const [x, y] of w.pos) draw(B.moth, x, y + Math.sin(time * 9 + x) * 2);
+    // rings (kills, level ups, chests)
+    if (R.rings) for (const q of R.rings) {
+      const k = 1 - q.life / q.max;
+      c.globalAlpha = (1 - k) * 0.9; c.strokeStyle = q.color; c.lineWidth = Math.max(1, (1 - k) * 4 * ps);
+      c.beginPath(); c.ellipse(X(q.x), Y(q.y), q.r * k * ps, q.r * k * 0.8 * ps, 0, 0, 7); c.stroke();
+    }
+    c.globalAlpha = 1;
     // particles
     if (R.parts) {
       for (const q of R.parts) {
@@ -901,6 +944,28 @@
     c.drawImage(light, 0, 0, cv.width, cv.height);
     // ---- glowing things on top of the dark ----
     c.globalCompositeOperation = 'lighter';
+    {
+      const lx = X(p.x + p.fx * 20), ly = Y(p.y + p.fy * 20 - 6), lr = lampR * ps;
+      const g = c.createRadialGradient(lx, ly, 0, lx, ly, lr);
+      g.addColorStop(0, 'rgba(255,170,80,.16)'); g.addColorStop(0.6, 'rgba(255,140,60,.05)'); g.addColorStop(1, 'rgba(255,140,60,0)');
+      c.fillStyle = g; c.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
+      // dust motes drifting in the lamp light
+      c.fillStyle = 'rgba(255,230,180,.55)';
+      for (let k = 0; k < 26; k++) {
+        const a = k * 2.399 + time * 0.07 * (1 + (k % 3)), rr = (0.15 + ((k * 0.618) % 1) * 0.8) * lampR;
+        const mx = p.x + Math.cos(a) * rr + Math.sin(time * 0.6 + k) * 8, my = p.y + Math.sin(a) * rr * 0.8 + Math.cos(time * 0.4 + k * 2) * 8;
+        c.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(time * 1.3 + k));
+        c.beginPath(); c.arc(X(mx), Y(my), (0.6 + (k % 3) * 0.35) * ps, 0, 7); c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+    if (R.pickups) for (const k of R.pickups) {
+      if (k.kind === 'meat') continue;
+      const gx = X(k.x), gy = Y(k.y);
+      if (gx < -20 || gy < -20 || gx > cv.width + 20 || gy > cv.height + 20) continue;
+      c.fillStyle = k.kind === 'gold' ? 'rgba(255,200,60,.22)' : k.kind === 'big' ? 'rgba(230,160,255,.28)' : 'rgba(80,170,255,.22)';
+      c.beginPath(); c.arc(gx, gy, (k.kind === 'big' ? 11 : 7) * ps, 0, 7); c.fill();
+    }
     if (R.parts) for (const q of R.parts) {
       if (!q.add) continue;
       c.globalAlpha = Math.min(1, q.life / q.max * 1.4); c.fillStyle = q.color;
@@ -922,12 +987,13 @@
     }
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
+    c.drawImage(sprites.vignette, 0, 0, cv.width, cv.height);
     // floating numbers
     if (R.texts) {
       c.textAlign = 'center'; c.lineJoin = 'round';
       for (const q of R.texts) {
         c.globalAlpha = Math.min(1, q.life * 3);
-        c.font = '900 ' + Math.round(q.size * ps) + 'px Nunito, sans-serif';
+        c.font = '900 ' + Math.round(q.size * ps * (1 + Math.max(0, q.life - 0.55) * 3)) + 'px Nunito, sans-serif';
         c.lineWidth = 3 * ps; c.strokeStyle = 'rgba(0,0,0,.8)';
         c.strokeText(q.s, X(q.x), Y(q.y)); c.fillStyle = q.color; c.fillText(q.s, X(q.x), Y(q.y));
       }
@@ -957,6 +1023,14 @@
     setText('timer', run.bossSpawned ? '☠' : fmtTime(D.RUN_TIME - run.t));
     setText('goldnow', String(Math.floor(run.gold)));
     if (run.boss) setWidth('bossfill', run.boss.hp / run.boss.max);
+    const lk = run.weapons.map((w) => w.id + w.lvl).join() + '|' + Object.keys(run.perks).map((k) => k + run.perks[k]).join();
+    if (hudCache.load !== lk) {
+      hudCache.load = lk;
+      let h = '';
+      for (const w of run.weapons) h += '<span class="slot w"><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + w.lvl + '</b></span>';
+      for (const id in run.perks) h += '<span class="slot p"><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perks[id] + '</b></span>';
+      $('loadbar').innerHTML = h;
+    }
   }
   let bigTimer = 0;
   function showBig(s, ms) {
@@ -997,7 +1071,8 @@
       const Pk = D.PERKS[o.id]; ic = Pk.icon; name = L(Pk.name); desc = L(Pk.desc);
       tag = o.lvl === 1 ? '<span class="tagline">' + tr('newItem') + '</span>' : '<span class="tagline lv">' + tr('level') + ' ' + o.lvl + '</span>';
     } else { ic = 'heal'; name = tr('heal'); desc = tr('healDesc'); tag = ''; }
-    return '<button class="choice" data-k="' + k + '"><img src="' + A.icon(ic) + '" alt=""><div><div class="name">' + esc(name) + tag + '</div><div class="desc">' + esc(desc) + '</div></div></button>';
+    const cls = o.kind === 'w' ? (o.lvl === 1 ? 'new' : 'up') : o.kind === 'p' ? 'perk' : 'heal';
+    return '<button class="choice ' + cls + '" style="animation-delay:' + (0.06 + k * 0.07) + 's" data-k="' + k + '"><span class="ic"><img src="' + A.icon(ic) + '" alt=""></span><div><div class="name">' + esc(name) + tag + '</div><div class="desc">' + esc(desc) + '</div></div></button>';
   }
   function loadoutHtml() {
     let h = '<div class="loadout">';
@@ -1009,7 +1084,7 @@
     paused = true;
     if (kind === 'level') S.play('level'); else S.play('chest');
     const choices = buildChoices(3);
-    let h = '<h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div>';
+    let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div>';
     choices.forEach((o, k) => { h += choiceHtml(o, k); });
     if (run.rerolls > 0 && choices[0].kind !== 'heal') h += '<button class="btn dark" id="rerollbtn"><img src="' + A.icon('reroll') + '" alt="">' + tr('reroll') + ' (' + run.rerolls + ')</button>';
     h += loadoutHtml();
@@ -1028,7 +1103,8 @@
   function openChest(x, y) {
     run.gold += (8 + 4 * run.di) * run.stats.greed;
     for (let k = 0; k < 4; k++) drop(x, y, 'gold', 1 + Math.floor(run.di / 2));
-    flash(x, y, 120, 0.6);
+    flash(x, y, 120, 0.6); ring(x, y, 90, '#ffd35a', 0.5);
+    for (let k = 0; k < 18; k++) { const a = Math.random() * 6.283, sp = 60 + Math.random() * 140; part(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.7, k % 2 ? '#ffd35a' : '#fff6c8', 3, 120, true); }
     run.pendingChests = (run.pendingChests || 0) + 1;
   }
 
