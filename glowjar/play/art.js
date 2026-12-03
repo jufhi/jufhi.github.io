@@ -55,109 +55,155 @@
   }
 
   // Draws one firefly centered at (x, y). r = radius of its glowing body.
-  // opts: { t: time in s, phase, sleeping, lifted, scale, flap }
+  // opts: { t: time in s, phase, sleeping, lifted, scale, flap, tilt, happy }
   function firefly(ctx, color, x, y, r, opts) {
     opts = opts || {};
     const t = opts.t || 0;
     const ph = opts.phase || 0;
     const sleeping = !!opts.sleeping;
-    const C = sleeping ? { glow: '#56607a', body: '#7c86a0', deep: '#3a4258' } : COLORS[color];
-    const pulse = sleeping ? 0 : 0.75 + 0.25 * Math.sin(t * 2.4 + ph);
+    const C = sleeping ? { glow: '#6b7596', body: '#8d97b6', deep: '#465072' } : COLORS[color];
+    const pulse = sleeping ? 0 : 0.78 + 0.22 * Math.sin(t * 2.4 + ph);
     ctx.save();
     ctx.translate(x, y);
     if (opts.scale) ctx.scale(opts.scale, opts.scale);
     if (opts.tilt) ctx.rotate(opts.tilt);
 
-    // halo
+    // soft halo (additive light)
     if (!sleeping) {
-      const hr = r * (opts.lifted ? 2.5 : 2.0) * (0.9 + 0.12 * pulse);
-      const g = ctx.createRadialGradient(0, r * 0.15, r * 0.2, 0, r * 0.15, hr);
-      g.addColorStop(0, hexA(C.glow, 0.55 * pulse + (opts.lifted ? 0.25 : 0)));
-      g.addColorStop(0.45, hexA(C.glow, 0.18 * pulse));
+      const hr = r * (opts.lifted ? 2.6 : 2.05) * (0.92 + 0.1 * pulse);
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(0, r * 0.2, r * 0.3, 0, r * 0.2, hr);
+      g.addColorStop(0, hexA(C.glow, 0.42 * pulse + (opts.lifted ? 0.2 : 0)));
+      g.addColorStop(0.5, hexA(C.glow, 0.12 * pulse));
       g.addColorStop(1, hexA(C.glow, 0));
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(0, r * 0.15, hr, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, r * 0.2, hr, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
     }
 
-    // wings (behind body)
-    const flap = opts.flap ? Math.sin(t * 40 + ph) * 0.5 : Math.sin(t * 3 + ph) * 0.08;
-    ctx.fillStyle = sleeping ? 'rgba(170,180,210,0.35)' : 'rgba(225,240,255,0.55)';
-    ctx.strokeStyle = sleeping ? 'rgba(200,210,235,0.35)' : 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = Math.max(1, r * 0.06);
+    // wings: tinted, shimmering
+    const flap = opts.flap ? Math.sin(t * 38 + ph) * 0.45 : Math.sin(t * 2.6 + ph) * 0.07;
     for (const side of [-1, 1]) {
       ctx.save();
-      ctx.translate(side * r * 0.25, -r * 0.45);
-      ctx.rotate(side * (0.55 + flap));
+      ctx.translate(side * r * 0.32, -r * 0.42);
+      ctx.rotate(side * (0.62 + flap));
+      const wg = ctx.createLinearGradient(0, -r * 0.3, side * r * 0.95, r * 0.2);
+      wg.addColorStop(0, sleeping ? 'rgba(190,200,230,0.45)' : 'rgba(255,255,255,0.75)');
+      wg.addColorStop(1, sleeping ? 'rgba(150,160,200,0.15)' : hexA(C.glow, 0.28));
+      ctx.fillStyle = wg;
       ctx.beginPath();
-      ctx.ellipse(side * r * 0.42, -r * 0.1, r * 0.52, r * 0.27, side * 0.35, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.ellipse(side * r * 0.46, -r * 0.08, r * 0.56, r * 0.3, side * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = sleeping ? 'rgba(210,218,240,0.45)' : 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.stroke();
+      // wing vein
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.05, -r * 0.05);
+      ctx.quadraticCurveTo(side * r * 0.45, -r * 0.2, side * r * 0.88, -r * 0.12);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.stroke();
       ctx.restore();
     }
 
-    // glowing abdomen
-    const bg = ctx.createRadialGradient(-r * 0.25, -r * 0.05, r * 0.1, 0, r * 0.15, r * 0.9);
-    bg.addColorStop(0, sleeping ? '#9aa3bb' : '#ffffff');
-    bg.addColorStop(0.35, C.body);
-    bg.addColorStop(1, sleeping ? C.deep : C.glow);
+    // glowing body
+    const by = r * 0.22;
+    const bg = ctx.createRadialGradient(-r * 0.22, by - r * 0.25, r * 0.05, 0, by, r * 0.85);
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(0.3, C.body);
+    bg.addColorStop(0.78, C.glow);
+    bg.addColorStop(1, C.deep);
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.ellipse(0, r * 0.2, r * 0.72, r * 0.78, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, by, r * 0.74, r * 0.76, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = hexA(C.deep, 0.8);
-    ctx.lineWidth = Math.max(1, r * 0.07);
+    ctx.strokeStyle = hexA(C.deep, 0.9);
+    ctx.lineWidth = Math.max(1, r * 0.06);
     ctx.stroke();
-
-    // mark on the abdomen
-    if (!sleeping) {
-      ctx.fillStyle = hexA(C.deep, 0.85);
-      ctx.strokeStyle = hexA(C.deep, 0.85);
-      symbol(ctx, color, 0, r * 0.28, r * 0.62);
-    }
-
-    // head
-    ctx.fillStyle = sleeping ? '#2f3548' : '#2b2440';
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.62, r * 0.42, 0, Math.PI * 2);
-    ctx.fill();
-    // antennae
-    ctx.strokeStyle = '#2b2440';
-    ctx.lineWidth = Math.max(1, r * 0.08);
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1]) {
+    // belly stripes
+    ctx.strokeStyle = hexA(C.deep, 0.22);
+    ctx.lineWidth = Math.max(1, r * 0.07);
+    for (const k of [0.42, 0.72]) {
       ctx.beginPath();
-      ctx.moveTo(side * r * 0.15, -r * 0.95);
-      ctx.quadraticCurveTo(side * r * 0.3, -r * 1.35, side * r * 0.55, -r * 1.3);
+      ctx.ellipse(0, by + r * (k - 0.5), r * 0.6 * Math.sqrt(1 - (k - 0.5) * (k - 0.5) * 2.5), r * 0.12, 0, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
     }
-    // eyes
+    // mark
+    if (!sleeping) {
+      ctx.fillStyle = hexA(C.deep, 0.9);
+      ctx.strokeStyle = hexA(C.deep, 0.9);
+      symbol(ctx, color, 0, by + r * 0.14, r * 0.55);
+    }
+    // gloss
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.32, by - r * 0.3, r * 0.17, r * 0.1, -0.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // head
+    const hy = -r * 0.58, hr = r * 0.46;
+    const hg = ctx.createRadialGradient(-hr * 0.35, hy - hr * 0.4, hr * 0.1, 0, hy, hr);
+    hg.addColorStop(0, sleeping ? '#5a6280' : '#5b4a8a');
+    hg.addColorStop(1, sleeping ? '#2b3047' : '#241a40');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(0, hy, hr, 0, Math.PI * 2); ctx.fill();
+    // antennae with glowing tips
+    ctx.strokeStyle = sleeping ? '#2b3047' : '#241a40';
+    ctx.lineWidth = Math.max(1, r * 0.07);
+    ctx.lineCap = 'round';
+    const wob = Math.sin(t * 3 + ph) * r * 0.05;
+    for (const side of [-1, 1]) {
+      const tx = side * r * 0.5 + wob, ty = -r * 1.32;
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.14, hy - hr * 0.85);
+      ctx.quadraticCurveTo(side * r * 0.2, -r * 1.3, tx, ty);
+      ctx.stroke();
+      ctx.fillStyle = sleeping ? '#6b7596' : C.glow;
+      ctx.beginPath(); ctx.arc(tx, ty, r * 0.1, 0, Math.PI * 2); ctx.fill();
+    }
+    // face
+    const ey = hy - hr * 0.05, ex = hr * 0.4;
     if (sleeping) {
-      ctx.strokeStyle = '#c9d0e6';
-      ctx.lineWidth = Math.max(1, r * 0.07);
+      ctx.strokeStyle = '#d6dcf0';
+      ctx.lineWidth = Math.max(1, r * 0.065);
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.arc(side * r * 0.17, -r * 0.62, r * 0.1, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(side * ex, ey - hr * 0.05, hr * 0.2, 0.15 * Math.PI, 0.85 * Math.PI);
         ctx.stroke();
       }
     } else {
-      ctx.fillStyle = '#fff';
+      const blink = (Math.sin(t * 0.9 + ph * 3) > 0.985) ? 0.15 : 1;
       for (const side of [-1, 1]) {
-        ctx.beginPath(); ctx.arc(side * r * 0.17, -r * 0.66, r * 0.12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.ellipse(side * ex, ey, hr * 0.3, hr * 0.36 * blink, 0, 0, Math.PI * 2); ctx.fill();
+        if (blink > 0.5) {
+          ctx.fillStyle = '#1a1230';
+          ctx.beginPath(); ctx.arc(side * ex + hr * 0.04, ey + hr * 0.07, hr * 0.19, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(side * ex - hr * 0.03, ey - hr * 0.03, hr * 0.07, 0, Math.PI * 2); ctx.fill();
+        }
       }
-      ctx.fillStyle = '#1a1426';
-      for (const side of [-1, 1]) {
-        ctx.beginPath(); ctx.arc(side * r * 0.17, -r * 0.63, r * 0.06, 0, Math.PI * 2); ctx.fill();
-      }
+      // cheeks
+      ctx.fillStyle = 'rgba(255,120,170,0.55)';
+      for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * hr * 0.66, ey + hr * 0.38, hr * 0.15, hr * 0.09, 0, 0, Math.PI * 2); ctx.fill(); }
+      // smile
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.beginPath();
+      if (opts.happy) ctx.arc(0, ey + hr * 0.3, hr * 0.2, 0.05 * Math.PI, 0.95 * Math.PI);
+      else ctx.arc(0, ey + hr * 0.33, hr * 0.12, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
     }
     ctx.restore();
 
     // little "z" for sleeping fireflies
     if (sleeping && opts.z !== false) {
       ctx.save();
-      const zt = (t * 0.6 + ph) % 1;
-      ctx.globalAlpha = 0.85 * (1 - zt);
-      ctx.fillStyle = '#c9d0e6';
-      ctx.font = '800 ' + Math.round(r * 0.6) + 'px Nunito, system-ui, sans-serif';
-      ctx.fillText('z', x + r * 0.55 + zt * r * 0.3, y - r * 0.6 - zt * r * 0.6);
+      const zt = (t * 0.5 + ph * 0.37) % 1;
+      ctx.globalAlpha = 0.9 * Math.sin(zt * Math.PI);
+      ctx.fillStyle = '#dfe4f6';
+      ctx.font = '900 ' + Math.round(r * (0.45 + zt * 0.25)) + 'px Nunito, system-ui, sans-serif';
+      ctx.fillText('z', x + r * 0.5 + zt * r * 0.35, y - r * 0.7 - zt * r * 0.7);
       ctx.restore();
     }
   }
@@ -238,10 +284,25 @@
     ctx.lineTo(x + w * 0.82, y + w * 0.85);
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
     ctx.stroke();
-    // rim
-    roundRect(ctx, x + w * 0.06, y - w * 0.06, w * 0.88, w * 0.13, w * 0.06);
-    ctx.fillStyle = 'rgba(210,230,255,0.45)';
+    // bottom curve highlight
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.25, y + h - w * 0.1);
+    ctx.quadraticCurveTo(x + w * 0.5, y + h - w * 0.02, x + w * 0.75, y + h - w * 0.1);
+    ctx.lineWidth = Math.max(1.5, w * 0.035);
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.stroke();
+    // glass rim band
+    const rg = ctx.createLinearGradient(x, 0, x + w, 0);
+    rg.addColorStop(0, 'rgba(170,200,240,0.75)');
+    rg.addColorStop(0.3, 'rgba(255,255,255,0.9)');
+    rg.addColorStop(0.6, 'rgba(180,205,240,0.7)');
+    rg.addColorStop(1, 'rgba(120,150,200,0.75)');
+    ctx.fillStyle = rg;
+    roundRect(ctx, x + w * 0.05, y - w * 0.07, w * 0.9, w * 0.16, w * 0.07);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(60,80,130,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.restore();
   }
 

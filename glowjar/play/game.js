@@ -266,6 +266,7 @@
     let got = 0;
     for (let n = first; n < first + PER_CHAPTER; n++) got += save.stars[n] || 0;
     $('ch-stars').textContent = '★ ' + got + ' / ' + PER_CHAPTER * 3;
+    $('ch-bar').style.width = Math.round(100 * got / (PER_CHAPTER * 3)) + '%';
     $('ch-prev').disabled = viewChapter === 0;
     $('ch-next').disabled = viewChapter >= CHAPTERS - 1 || save.unlocked < first + PER_CHAPTER;
     const box = $('levels');
@@ -274,7 +275,7 @@
       const b = document.createElement('button');
       const st = save.stars[n] || 0;
       b.className = 'lv' + (n > save.unlocked ? ' locked' : n === save.unlocked && !st ? ' current' : st ? ' done' : '') + (LEVELS[n - 1].h ? ' hard' : '');
-      b.innerHTML = '<span>' + n + '</span><span class="st">' + (st ? starStr(st) : '') + '</span>';
+      b.innerHTML = '<i class="shine"></i><span>' + n + '</span><span class="st">' + (st ? starStr(st) : '') + '</span>';
       if (n <= save.unlocked) b.onclick = () => { SFX.click(); startLevel(n); };
       box.appendChild(b);
     }
@@ -289,14 +290,14 @@
   const board = $('board'), bx = board.getContext('2d');
   const G = {
     n: 1, lv: null, s: null, hist: [], moves: 0, sel: -1, usedJar: false, over: false,
-    flights: [], seals: {}, leaves: {}, parts: [], shakes: {}, hint: null, busyUntil: 0, coach: 0, lay: null, born: {},
+    flights: [], seals: {}, leaves: {}, parts: [], shakes: {}, hint: null, busyUntil: 0, coach: 0, lay: null, born: {}, party: null, selT: 0,
   };
 
   function startLevel(n) {
     G.n = n; G.lv = LEVELS[n - 1];
     G.s = L.parse(G.lv);
     G.hist = []; G.moves = 0; G.sel = -1; G.usedJar = false; G.over = false;
-    G.flights = []; G.seals = {}; G.leaves = {}; G.parts = []; G.shakes = {}; G.hint = null; G.born = {};
+    G.flights = []; G.seals = {}; G.leaves = {}; G.parts = []; G.shakes = {}; G.hint = null; G.born = {}; G.party = null;
     G.coach = n <= 2 ? n : 0;
     setSkyChapter(Math.floor((n - 1) / PER_CHAPTER));
     $('lvl-num').textContent = n;
@@ -409,13 +410,13 @@
   function tap(i) {
     if (i < 0) { G.sel = -1; return; }
     if (G.sel < 0) {
-      if (selectable(i)) { G.sel = i; SFX.pick(); }
+      if (selectable(i)) { G.sel = i; G.selT = now(); SFX.pick(); }
       else shake(i);
       return;
     }
     if (G.sel === i) { G.sel = -1; return; }
     if (L.moveCount(G.s, G.sel, i)) { doMove(G.sel, i); return; }
-    if (selectable(i)) { G.sel = i; SFX.pick(); return; }
+    if (selectable(i)) { G.sel = i; G.selT = now(); SFX.pick(); return; }
     shake(i); G.sel = -1;
   }
   function shake(i) { G.shakes[i] = now(); SFX.err(); }
@@ -434,7 +435,7 @@
     const lift = liftOffset(a);
     let last = t0;
     for (let k = 0; k < r.n; k++) {
-      const from = liftPos(a, srcLen - 1 - k, lift);
+      const from = liftPos(a, srcLen - 1 - k, lift + G.lay.ir * 0.45);
       const to = slotPos(b, dstLen + k);
       const st = t0 + k * 0.07, dur = 0.34;
       G.flights.push({ c: color, x0: from.x, y0: from.y, x1: to.x, y1: to.y, t0: st, dur, jar: b, slot: dstLen + k, landed: false });
@@ -451,12 +452,26 @@
     updateHud();
     if (L.isWon(G.s)) {
       G.over = true;
-      setTimeout(win, (last - t0) * 1000 + 700);
+      setTimeout(startParty, (last - t0) * 1000 + 450);
     } else {
       const moves = L.legalMoves(G.s).filter((m) => !L.isPointless(G.s, m));
       if (!moves.length) setTimeout(() => { if (!G.over && G.s === r.state) stuck(); }, (last - t0) * 1000 + 450);
       else if (G.n === 1) setTimeout(() => { if (G.s === r.state) showHint(true); }, (last - t0) * 1000 + 200);
     }
+  }
+
+  // Win celebration: every firefly flies out of its jar into the night sky.
+  function startParty() {
+    const t0 = now(), fl = [];
+    G.s.jars.forEach((J, i) => J.c.forEach((c, k) => {
+      const p = slotPos(i, k);
+      fl.push({ c, x0: p.x, y0: p.y, x1: Math.random() * G.lay.W, y1: -60 - Math.random() * 80,
+        cx: p.x + (Math.random() - 0.5) * G.lay.W * 0.9, cy: p.y - G.lay.H * (0.2 + Math.random() * 0.3),
+        t0: t0 + 0.25 + (J.c.length - 1 - k) * 0.08 + i * 0.05, dur: 1.2 + Math.random() * 0.5, ph: Math.random() * 6 });
+    }));
+    G.party = { t0, fl };
+    SFX.seal();
+    setTimeout(win, 1300);
   }
 
   function burst(i, color) {
@@ -713,9 +728,12 @@
     const targets = new Set();
     if (G.sel >= 0) for (let i = 0; i < s.jars.length; i++) if (L.moveCount(s, G.sel, i, sealedN)) targets.add(i);
 
+    drawShelves(time);
+    const party = G.party;
     for (let i = 0; i < s.jars.length; i++) {
       const J = s.jars[i];
       let { x, y, w, h } = lay.jars[i];
+      if (G.sel === i) y -= ir * 0.45 * Math.min(1, (time - G.selT) / 0.12);
       bx.save();
       const sh = G.shakes[i];
       if (sh && time - sh < 0.35) x += Math.sin((time - sh) * 60) * 5 * (1 - (time - sh) / 0.35);
@@ -732,16 +750,21 @@
       const lifted = G.sel === i ? L.topRun(J) : 0;
       const lift = lifted ? liftOffset(i) : 0;
       for (let k = 0; k < J.c.length; k++) {
-        if (pending.has(i + ':' + k)) continue;
+        if (pending.has(i + ':' + k) || party) continue;
         const p = slotPos(i, k);
         let px = x + w / 2, py = p.y + (y - lay.jars[i].y);
         const runIdx = J.c.length - 1 - k;
         const isLift = runIdx < lifted;
         if (isLift) py += -lift + Math.sin(time * 5) * 2.5;
-        A.firefly(bx, J.c[k], px, py, ir, { t: time, phase: i * 1.7 + k * 0.9, sleeping: J.h[k], lifted: isLift, flap: isLift });
+        A.firefly(bx, J.c[k], px, py, ir, { t: time, phase: i * 1.7 + k * 0.9, sleeping: J.h[k], lifted: isLift, flap: isLift, happy: sealed });
       }
       A.jarFront(bx, x, y, w, h, { selected: G.sel === i, target: targets.has(i) });
-      if (sealed) A.lid(bx, x, y, w, lidK);
+      if (sealed && !party) A.lid(bx, x, y, w, lidK);
+      else if (sealed && party) {
+        const k = Math.min(1, (time - party.t0) / 0.5);
+        bx.save(); bx.globalAlpha = 1 - k; bx.translate(0, -k * ir * 3); A.lid(bx, x, y, w, 1); bx.restore();
+      }
+      if (sealT && time > sealT && time < sealT + 1) sealFx(x, y, w, h, J.c[0], (time - sealT));
       const locked = L.isLocked(s, i, sealedN);
       if (locked) A.leaf(bx, x, y, w, h, J.lock - sealedN, time, 0);
       else if (G.leaves[i] && time < G.leaves[i] + 0.9) {
@@ -783,6 +806,20 @@
       A.firefly(bx, f.c, x, y, ir, { t: time, lifted: true, flap: true, tilt: (f.x1 - f.x0) * 0.002 * (1 - 2 * e) });
       return true;
     });
+    if (party) {
+      for (const f of party.fl) {
+        const k = (time - f.t0) / f.dur;
+        if (k > 1) continue;
+        let x = f.x0, y = f.y0;
+        if (k > 0) {
+          const e = k * k * (3 - 2 * k);
+          x = (1 - e) * (1 - e) * f.x0 + 2 * (1 - e) * e * f.cx + e * e * f.x1;
+          y = (1 - e) * (1 - e) * f.y0 + 2 * (1 - e) * e * f.cy + e * e * f.y1;
+          if (Math.random() < 0.3) G.parts.push({ x, y, vx: 0, vy: 20, t0: time, life: 0.6, c: f.c, r: 1.5 + Math.random() * 1.5 });
+        }
+        A.firefly(bx, f.c, x, y, ir * (1 - Math.max(0, k) * 0.3), { t: time, phase: f.ph, flap: k > 0, lifted: true, happy: true, tilt: Math.sin(time * 6 + f.ph) * 0.2 });
+      }
+    }
     // sparkles
     G.parts = G.parts.filter((p) => {
       const age = time - p.t0;
@@ -796,6 +833,70 @@
       bx.beginPath(); bx.arc(x, y, p.r * 0.4, 0, Math.PI * 2); bx.fill();
       return true;
     });
+  }
+
+  // Light burst when a jar closes.
+  function sealFx(x, y, w, h, c, age) {
+    const C = A.COLORS[c];
+    const cx = x + w / 2, cy = y + h * 0.4;
+    bx.save();
+    bx.globalCompositeOperation = 'lighter';
+    const a = Math.sin(Math.min(1, age) * Math.PI);
+    // rays
+    bx.translate(cx, cy);
+    bx.rotate(age * 0.8);
+    for (let k = 0; k < 10; k++) {
+      bx.rotate(Math.PI / 5);
+      const g = bx.createLinearGradient(0, 0, 0, -h * 1.1);
+      g.addColorStop(0, A.hexA(C.glow, 0.45 * a)); g.addColorStop(1, A.hexA(C.glow, 0));
+      bx.fillStyle = g;
+      bx.beginPath(); bx.moveTo(-w * 0.06, 0); bx.lineTo(-w * 0.2, -h * 1.1); bx.lineTo(w * 0.2, -h * 1.1); bx.lineTo(w * 0.06, 0); bx.fill();
+    }
+    bx.restore();
+    // ring
+    bx.save();
+    bx.strokeStyle = A.hexA(C.glow, (1 - age) * 0.9);
+    bx.lineWidth = 4 * (1 - age) + 1;
+    bx.beginPath(); bx.arc(cx, cy, w * 0.5 + age * w * 1.6, 0, Math.PI * 2); bx.stroke();
+    bx.restore();
+  }
+
+  // Wooden shelves the jars stand on.
+  function drawShelves(time) {
+    const lay = G.lay, rows = {};
+    lay.jars.forEach((j, i) => { const k = Math.round(j.y); (rows[k] = rows[k] || []).push(j); });
+    for (const k in rows) {
+      const r = rows[k];
+      const x0 = Math.min(...r.map((j) => j.x)) - lay.jw * 0.45, x1 = Math.max(...r.map((j) => j.x + j.w)) + lay.jw * 0.45;
+      const y = r[0].y + r[0].h - 2, th = Math.max(10, lay.jw * 0.2);
+      // shadow
+      bx.fillStyle = 'rgba(0,0,0,0.35)';
+      A.roundRect(bx, x0 + 4, y + th * 0.6, x1 - x0 - 8, th * 0.9, th * 0.4); bx.fill();
+      // plank
+      const g = bx.createLinearGradient(0, y, 0, y + th);
+      g.addColorStop(0, '#c98a52'); g.addColorStop(0.35, '#a8693a'); g.addColorStop(1, '#6d3f1f');
+      bx.fillStyle = g;
+      A.roundRect(bx, x0, y, x1 - x0, th, th * 0.35); bx.fill();
+      bx.fillStyle = 'rgba(255,220,170,0.35)';
+      bx.fillRect(x0 + th * 0.35, y + 1, x1 - x0 - th * 0.7, 2);
+      // wood grain
+      bx.strokeStyle = 'rgba(80,40,15,0.25)'; bx.lineWidth = 1;
+      for (let q = 0; q < 3; q++) { bx.beginPath(); bx.moveTo(x0 + 10 + q * 37, y + th * (0.45 + q * 0.12)); bx.lineTo(x1 - 20 - q * 23, y + th * (0.45 + q * 0.12)); bx.stroke(); }
+      // brackets
+      bx.fillStyle = '#4a2a14';
+      for (const bxp of [x0 + th * 0.8, x1 - th * 0.8]) { bx.beginPath(); bx.moveTo(bxp - th * 0.3, y + th); bx.lineTo(bxp + th * 0.3, y + th); bx.lineTo(bxp, y + th * 2); bx.fill(); }
+      // glow pools of the jars on the plank
+      bx.save(); bx.globalCompositeOperation = 'lighter';
+      r.forEach((j) => {
+        const i = lay.jars.indexOf(j), J = G.s.jars[i];
+        if (!J || !J.c.length) return;
+        const C = A.COLORS[J.c[J.c.length - 1]];
+        const gg = bx.createRadialGradient(j.x + j.w / 2, y + 2, 1, j.x + j.w / 2, y + 2, j.w * 0.9);
+        gg.addColorStop(0, A.hexA(C.glow, L.isSealed(G.s, i) ? 0.5 : 0.22)); gg.addColorStop(1, A.hexA(C.glow, 0));
+        bx.fillStyle = gg; bx.fillRect(j.x - j.w, y - 4, j.w * 3, th + 6);
+      });
+      bx.restore();
+    }
   }
 
   function frame() {

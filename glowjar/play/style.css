@@ -42,6 +42,8 @@ button { font-family: var(--font); }
 .btn { border: 0; border-radius: 18px; padding: 13px 22px; font-size: 1.05rem; font-weight: 900; color: #3a2400; cursor: pointer;
   background: linear-gradient(180deg, #ffe680, var(--gold) 55%, #f0b400); box-shadow: 0 5px 0 var(--gold-dark), 0 8px 18px rgba(255,200,60,.25);
   transition: transform .08s; position: relative; }
+.btn::after { content: ''; position: absolute; left: 8%; right: 8%; top: 4px; height: 38%; border-radius: 14px 14px 40% 40%; background: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0)); pointer-events: none; }
+.btn.ghost::after { opacity: .25; }
 .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--gold-dark); }
 .btn.green { color: #fff; background: linear-gradient(180deg, #7cf5b0, var(--green) 55%, #1fbf68); box-shadow: 0 5px 0 var(--green-dark), 0 8px 18px rgba(60,230,140,.25); text-shadow: 0 1px 2px rgba(0,80,40,.5); }
 .btn.ghost { color: var(--text); background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 2px rgba(255,255,255,.22); }
@@ -58,8 +60,8 @@ button { font-family: var(--font); }
 .menu-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .logo { width: 58px; height: 58px; border-radius: 16px; box-shadow: 0 0 24px rgba(255,225,77,.35); }
-.title { font-size: 1.9rem; font-weight: 900; letter-spacing: .01em; line-height: 1;
-  background: linear-gradient(180deg, #fff6c2, #ffd54a); -webkit-background-clip: text; background-clip: text; color: transparent;
+.title { font-size: 2.05rem; background-size: 200% 100% !important; animation: shimmer 4s linear infinite; font-weight: 900; letter-spacing: .01em; line-height: 1;
+  background: linear-gradient(100deg, #ffd54a 0%, #fff6c2 20%, #ffd54a 40%, #ffb84a 60%, #ffd54a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px rgba(255,213,74,.45)); }
 .tag { color: var(--muted); font-size: .9rem; margin-top: 3px; }
 .menu-right { display: flex; align-items: center; gap: 8px; }
@@ -163,3 +165,25 @@ body.has-banner #menu { padding-bottom: 66px; }
   .levels { gap: 8px; }
   .booster { height: 60px; }
 }
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+.logo { animation: logoglow 3s ease-in-out infinite alternate; }
+@keyframes logoglow { to { box-shadow: 0 0 34px rgba(255,225,77,.6); transform: rotate(-3deg) scale(1.03); } }
+.ch-bar { height: 8px; margin: 7px auto 0; width: 62%; border-radius: 4px; background: rgba(0,0,0,.35); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.ch-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #ffb84a, #ffe680); box-shadow: 0 0 10px rgba(255,213,74,.7); transition: width .6s ease; }
+/* level buttons: little glass jars with a cork */
+.lv { border-radius: 16px 16px 26px 26px; background: linear-gradient(90deg, rgba(160,200,255,.16), rgba(160,200,255,.05) 40%, rgba(160,200,255,.14)); }
+.lv::before { top: -7px; left: 24%; right: 24%; height: 11px; border-radius: 5px; background: linear-gradient(180deg, #d9a066, #9b6534); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.lv.locked::before { background: rgba(210,230,255,.35); box-shadow: none; }
+.lv.done { background: radial-gradient(ellipse at 50% 85%, rgba(255,225,77,.42), rgba(255,225,77,.06) 60%), linear-gradient(90deg, rgba(160,200,255,.16), rgba(160,200,255,.05) 40%, rgba(160,200,255,.14)); }
+.lv.done span:first-of-type { text-shadow: 0 0 10px rgba(255,225,77,.8); }
+.lv.current { border-radius: 16px 16px 26px 26px; }
+.lv.current::before { background: linear-gradient(180deg, #e9b47a, #a86d3a); }
+.lv .shine { position: absolute; left: 14%; top: 18%; bottom: 22%; width: 5px; border-radius: 3px; background: rgba(255,255,255,.22); }
+/* boosters: glassy */
+.booster { border-radius: 22px; background: linear-gradient(180deg, rgba(190,180,255,.32), rgba(110,100,220,.16)); box-shadow: inset 0 0 0 2px rgba(210,200,255,.4), inset 0 10px 14px -8px rgba(255,255,255,.35), 0 6px 16px rgba(0,0,0,.25); }
+.booster svg { filter: drop-shadow(0 0 6px rgba(255,225,77,.45)); color: #fff3b0; }
+.pill { box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.card { background: radial-gradient(ellipse at 50% 0%, rgba(120,90,220,.55), transparent 60%), linear-gradient(180deg, rgba(52,40,128,.97), rgba(26,20,72,.97)); }
+.card::before { content: ''; position: absolute; inset: 6px; border-radius: 22px; border: 1px dashed rgba(255,225,77,.18); pointer-events: none; }
+.party { position: absolute; inset: -40px; pointer-events: none; z-index: -1; }
