@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.tidepairs",
+  "appName": "Tide Pairs",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#0a6fa8"
+  }
+}
