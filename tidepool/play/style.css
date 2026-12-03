@@ -312,3 +312,33 @@ body.has-banner #menu { padding-bottom: 66px; }
 .boost.disabled { opacity: .5; }
 .new-friend { display: flex; flex-direction: column; align-items: center; }
 .new-friend canvas { width: 120px; height: 120px; }
+
+/* ---- design polish ---- */
+#bg .fish { position: absolute; width: 70px; animation: swim 26s linear infinite; }
+#bg .f1 { top: 30%; left: 110%; } #bg .f2 { top: 55%; left: 110%; width: 48px; animation-duration: 34s; animation-delay: -14s; }
+#bg .f3 { top: 18%; left: 110%; width: 40px; animation-duration: 40s; animation-delay: -25s; }
+@keyframes swim { 0% { left: 110%; transform: translateY(0); } 25% { transform: translateY(-14px); } 50% { transform: translateY(8px); } 75% { transform: translateY(-6px); } 100% { left: -20%; transform: translateY(0); } }
+#flash { position: absolute; inset: 0; pointer-events: none; z-index: 29; background: radial-gradient(circle, rgba(255,255,230,.7), rgba(255,255,255,0) 70%); opacity: 0; }
+#flash.on { animation: flash .5s ease-out; }
+@keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.board-frame { background: radial-gradient(circle at 20% 30%, rgba(255,255,255,.45) 0 2px, transparent 3px) 0 0 / 22px 18px, radial-gradient(circle at 70% 60%, rgba(180,120,50,.25) 0 2px, transparent 3px) 0 0 / 26px 22px, linear-gradient(180deg, #ffe9b3 0%, #f0c46e 100%); }
+.board-frame .deco { position: absolute; width: 44px; height: 44px; background-size: contain; background-repeat: no-repeat; pointer-events: none; filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
+.board-frame .d1 { left: -14px; top: -16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 2l5 12 13 1-10 8 4 13-12-7-12 7 4-13-10-8 13-1z' fill='%23ffa64d' stroke='%23b8560c' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='20' cy='20' r='2' fill='%23ffe0a6'/%3E%3C/svg%3E"); transform: rotate(-18deg); }
+.board-frame .d2 { right: -12px; bottom: -14px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 36 L8 30 Q2 14 20 4 Q38 14 32 30 Z' fill='%23ffb3cf' stroke='%23c2507e' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M20 34 L12 10 M20 34 L20 6 M20 34 L28 10' stroke='%23c2507e' stroke-width='1.6'/%3E%3C/svg%3E"); transform: rotate(14deg); }
+.board-frame .d3 { right: 22px; top: -18px; width: 30px; height: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 36 L8 30 Q2 14 20 4 Q38 14 32 30 Z' fill='%23ffb3cf' stroke='%23c2507e' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M20 34 L12 10 M20 34 L20 6 M20 34 L28 10' stroke='%23c2507e' stroke-width='1.6'/%3E%3C/svg%3E"); transform: rotate(-30deg); }
+.node { background: radial-gradient(circle at 32% 26%, #ffffff 0 9%, #c8f6ff 16%, #39c3ea 52%, #137fb5 100%); }
+.node::after { content: ''; position: absolute; left: 14px; top: 10px; width: 18px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.7); transform: rotate(-30deg); }
+.node.current::after { left: auto; top: auto; inset: -10px; width: auto; height: auto; transform: none; background: none; }
+.node.locked::after { opacity: .4; }
+.title { font-size: 1.9rem; }
+.brand .logo { animation: bob 3s ease-in-out infinite; }
+.goal.bump canvas { filter: drop-shadow(0 0 8px #fff6a8); }
+.card::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; border-radius: 0 0 26px 26px; pointer-events: none;
+  background: radial-gradient(circle at 10px -6px, transparent 14px, rgba(31,168,220,.18) 15px) 0 0 / 28px 36px repeat-x; }
+.boost { border-radius: 50%; }
+.q-now { position: relative; }
+.q-now::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; border: 3px dashed rgba(255,255,255,.55); animation: spin 12s linear infinite; }
+#endless { white-space: nowrap; font-size: .95rem; }
+#endless .e-name { overflow: hidden; text-overflow: ellipsis; }
+#endless .e-best { margin-left: 6px; padding: 3px 10px; border-radius: 99px; background: rgba(0,40,80,.25); font-size: .9rem; }
+#endless:disabled { opacity: .7; filter: grayscale(.4); }

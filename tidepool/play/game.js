@@ -25,7 +25,7 @@
       score: 'Очки', loseText: 'Почти получилось! Осталось совсем немного.', fullText: 'Бассейн заполнен. Большая волна смоет малышей!', allDone: 'Вы прошли все уровни!',
       undo: 'Отмена', net: 'Сачок', swap: 'Обмен', pickCell: 'Нажмите на жителя, чтобы убрать его', coins: 'Монеты', buyFor: 'Купить за', watchFree: 'Видео: +1 бесплатно', notEnough: 'Не хватает монет', lvShort: 'ур. ',
       extra: '+5 ходов', wave: 'Большая волна', double: 'Удвоить монеты', settings: 'Настройки', soundOn: 'Звук: вкл', soundOff: 'Звук: выкл', removeAds: 'Убрать рекламу', noAdsOwned: 'Реклама отключена ✓', inAppOnly: 'доступно в приложении', restore: 'Восстановить покупки', privacy: 'Настройки конфиденциальности', policy: 'Политика конфиденциальности', close: 'Закрыть', chapter: 'Глава', gotIt: 'Понятно',
-      endless: 'Бесконечный океан', endlessLocked: 'Бесконечный океан · с 5 уровня', best: 'Рекорд', endlessTitle: 'Бесконечный', gameOver: 'Игра окончена', newBest: 'Новый рекорд!', biggest: 'Самый большой', clear: 'Убрать', make: 'Создать', newFriend: 'Новый друг!', chain: ['', '', 'Цепочка x2!', 'Цепочка x3!', 'Цепочка x4!', 'Мега-цепочка!'], nothingUndo: 'Пока нечего отменять',
+      endless: 'Океан без конца', endlessLocked: 'Океан без конца · с 5 ур.', best: 'Рекорд', endlessTitle: 'Бесконечный', gameOver: 'Игра окончена', newBest: 'Новый рекорд!', biggest: 'Самый большой', clear: 'Убрать', make: 'Создать', newFriend: 'Новый друг!', chain: ['', '', 'Цепочка x2!', 'Цепочка x3!', 'Цепочка x4!', 'Мега-цепочка!'], nothingUndo: 'Пока нечего отменять',
     },
   };
   const t = (k) => TEXT[LANG][k];
@@ -55,7 +55,7 @@
       undo: ['Отмена', 'Отменяет последний ход. Держите 3 штуки в подарок!'],
       net: ['Сачок', 'Убирает любого жителя или камень. Держите 3 сачка!'],
       swap: ['Обмен', 'Меняет местами текущую фигуру и следующую. Держите 3 штуки!'],
-      endless: ['Бесконечный океан', 'Без лимита ходов: сливайте, пока есть место, и ставьте рекорды. Открыто!'],
+      endless: ['Океан без конца', 'Без лимита ходов: сливайте, пока есть место, и ставьте рекорды. Открыто!'],
     },
   };
   document.documentElement.lang = LANG;
@@ -170,14 +170,14 @@
 
   // ---------- sprites ----------
   const spriteCache = new Map();
-  function sprite(tier, px) {
+  function sprite(tier, px, blink) {
     px = Math.max(8, Math.round(px));
-    const key = tier + ':' + px;
+    const key = tier + ':' + px + (blink ? 'b' : '');
     let c = spriteCache.get(key);
     if (!c) {
       c = document.createElement('canvas');
       c.width = c.height = px;
-      ART.drawPiece(c.getContext('2d'), tier, px);
+      ART.drawPiece(c.getContext('2d'), tier, px, blink);
       spriteCache.set(key, c);
     }
     return c;
@@ -251,7 +251,7 @@
     const end = $('endless');
     const open = save.unlocked > ENDLESS_UNLOCK;
     end.disabled = !open;
-    end.innerHTML = ICON.infinity + '<span>' + (open ? t('endless') : t('endlessLocked')) + '</span>' + (open && save.endlessBest ? '<small>· ' + t('best') + ' ' + save.endlessBest + '</small>' : '');
+    end.innerHTML = ICON.infinity + '<span class="e-name">' + (open ? t('endless') : t('endlessLocked')) + '</span>' + (open && save.endlessBest ? '<small class="e-best">🏆 ' + save.endlessBest + '</small>' : '');
     end.onclick = () => { Sound.click(); startEndless(); };
     show('menu');
     if (Ads()) Ads().showBanner();
@@ -392,18 +392,57 @@
     const g = ctx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, C * cell, R * cell);
-    // water cells
+    // water cells (rounded tiles) with soft moving light (caustics) clipped to them
+    g.save();
+    g.beginPath();
     for (let i = 0; i < C * R; i++) {
       if (G.disp[i] === L.HOLE) continue;
       const x = (i % C) * cell, y = ((i / C) | 0) * cell;
-      const odd = ((i % C) + ((i / C) | 0)) % 2;
-      const gr = g.createLinearGradient(0, y, 0, y + cell);
-      gr.addColorStop(0, odd ? '#7fdcf5' : '#6fd2ef'); gr.addColorStop(1, odd ? '#4fbfe6' : '#45b5df');
-      g.fillStyle = gr;
-      roundRect(g, x + 2, y + 2, cell - 4, cell - 4, cell * 0.2); g.fill();
-      g.fillStyle = 'rgba(255,255,255,.18)';
-      g.beginPath(); g.ellipse(x + cell * 0.32, y + cell * 0.22, cell * 0.18, cell * 0.06, -0.3, 0, Math.PI * 2); g.fill();
+      g.moveTo(x + 2 + cell * 0.2, y + 2);
+      g.arcTo(x + cell - 2, y + 2, x + cell - 2, y + cell - 2, cell * 0.2); g.arcTo(x + cell - 2, y + cell - 2, x + 2, y + cell - 2, cell * 0.2);
+      g.arcTo(x + 2, y + cell - 2, x + 2, y + 2, cell * 0.2); g.arcTo(x + 2, y + 2, x + cell - 2, y + 2, cell * 0.2); g.closePath();
     }
+    g.clip();
+    const wg = g.createLinearGradient(0, 0, 0, R * cell);
+    wg.addColorStop(0, '#86e3f7'); wg.addColorStop(1, '#3aa9da');
+    g.fillStyle = wg; g.fillRect(0, 0, C * cell, R * cell);
+    for (let i = 0; i < C * R; i++) {
+      if (((i % C) + ((i / C) | 0)) % 2) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect((i % C) * cell, ((i / C) | 0) * cell, cell, cell); }
+    }
+    g.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 5; k++) {
+      const px = (0.5 + 0.45 * Math.sin(tnow / (2600 + k * 700) + k * 2.1)) * C * cell;
+      const py = (0.5 + 0.45 * Math.cos(tnow / (3100 + k * 500) + k * 1.3)) * R * cell;
+      const rad = cell * (1.4 + 0.4 * Math.sin(tnow / 900 + k));
+      const lgt = g.createRadialGradient(px, py, 0, px, py, rad);
+      lgt.addColorStop(0, 'rgba(255,255,255,.16)'); lgt.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = lgt; g.beginPath(); g.arc(px, py, rad, 0, Math.PI * 2); g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+    g.restore();
+    for (let i = 0; i < C * R; i++) {
+      if (G.disp[i] === L.HOLE) continue;
+      const x = (i % C) * cell, y = ((i / C) | 0) * cell;
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
+      roundRect(g, x + 2.5, y + 2.5, cell - 5, cell - 5, cell * 0.2); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.16)';
+      g.beginPath(); g.ellipse(x + cell * 0.3, y + cell * 0.2, cell * 0.16, cell * 0.05, -0.3, 0, Math.PI * 2); g.fill();
+    }
+    // glow behind freshly made creatures
+    G.glows = (G.glows || []).filter((gl) => {
+      const k = (tnow - gl.t0) / 700;
+      if (k >= 1) return false;
+      const x = (gl.i % C + 0.5) * cell, y = (((gl.i / C) | 0) + 0.5) * cell, rad = cell * (0.5 + 0.9 * k);
+      const gg = g.createRadialGradient(x, y, 0, x, y, rad);
+      gg.addColorStop(0, 'rgba(255,255,230,' + (0.9 * (1 - k)) + ')'); gg.addColorStop(0.5, gl.color + Math.round(160 * (1 - k)).toString(16).padStart(2, '0')); gg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gg; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+      if (gl.rays) {
+        g.save(); g.translate(x, y); g.rotate(tnow / 900); g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#fff6c0';
+        for (let r = 0; r < 10; r++) { g.rotate(Math.PI / 5); g.beginPath(); g.moveTo(0, 0); g.lineTo(cell * 1.6, -cell * 0.12); g.lineTo(cell * 1.6, cell * 0.12); g.closePath(); g.fill(); }
+        g.restore();
+      }
+      return true;
+    });
     const pv = computePreview();
     // badges + creatures
     for (let i = 0; i < C * R; i++) {
@@ -426,11 +465,14 @@
           g.fillStyle = 'rgba(255,255,255,.55)';
           roundRect(g, x + 3, y + 3, cell - 6, cell - 6, cell * 0.2); g.fill();
         }
-        g.fillStyle = ART.COLORS[v] + '55';
-        g.beginPath(); g.arc(x + cell / 2 + dx, y + cell / 2 + dy, cell * 0.38 * sc, 0, Math.PI * 2); g.fill();
+        const bx = x + cell / 2 + dx, by = y + cell / 2 + dy, br = cell * 0.4 * sc;
+        const bg = g.createRadialGradient(bx, by - br * 0.3, br * 0.1, bx, by, br);
+        bg.addColorStop(0, 'rgba(255,255,255,.55)'); bg.addColorStop(0.75, 'rgba(255,255,255,.18)'); bg.addColorStop(1, ART.COLORS[v] + 'cc');
+        g.fillStyle = bg; g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
       }
       const size = cell * sc;
-      g.drawImage(sprite(v, cell * dpr), x + (cell - size) / 2 + dx, y + (cell - size) / 2 + dy, size, size);
+      const blink = v >= 1 && ((tnow / 1000 + i * 0.73) % 4.6) < 0.13;
+      g.drawImage(sprite(v, cell * dpr, blink), x + (cell - size) / 2 + dx, y + (cell - size) / 2 + dy, size, size);
     }
     // ghost of the current piece
     if (G.hover >= 0 && !G.busy) {
@@ -581,6 +623,7 @@
     el.classList.toggle('small', !!small);
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
+  function flash() { const f = $('flash'); if (!f) return; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
   function shake() { const f = $('board-frame'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
   function cellCenter(i) {
     const p = FX.point(canvas, 0, 0);
@@ -642,6 +685,8 @@
       await wait(230);
       G.disp[st.at] = st.to;
       G.pops[st.at] = now();
+      G.glows = G.glows || []; G.glows.push({ i: st.at, t0: now(), color: ART.COLORS[st.to], rays: st.to >= 5 });
+      if (st.to >= 6) flash();
       for (const [b, v] of st.broken) {
         G.disp[b] = v;
         if (v === L.ROCK) G.pops[b] = now();
