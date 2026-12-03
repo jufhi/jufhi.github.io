@@ -7,11 +7,12 @@
   'use strict';
 
   // ---- configuration ----
-  // Google's public test units. Replace with your own AdMob units before release.
+  // Twisty Orchard AdMob units. While useTestAds is true the SDK serves Google test ads
+  // for them, so clicking is safe; set it to false for the release build.
   const CONFIG = {
     useTestAds: true,
     android: {
-      banner: 'ca-app-pub-3940256099942544/9214589741',
+      banner: 'ca-app-pub-8462864155117442/1858755308',
       interstitial: 'ca-app-pub-3940256099942544/1033173712',
       rewarded: 'ca-app-pub-3940256099942544/5224354917',
     },
