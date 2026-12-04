@@ -273,7 +273,8 @@
 
   function saveClassic() {
     if (!G || G.mode !== 'classic') return;
-    if (G.over) { S.classic = null; save(); return; }
+    // Game over: keep the record even if the app closes before the result window is dismissed.
+    if (G.over) { if (G.score > S.best) S.best = G.score; S.classic = null; save(); return; }
     S.classic = { color: Array.from(G.board.color), kind: Array.from(G.board.kind), score: G.score, combo: G.combo, pieces: G.pieces, tray: G.tray, colors: G.trayColors, continued: G.continued };
     save();
   }

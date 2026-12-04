@@ -106,6 +106,8 @@ svg { display: block; }
 
 .banner-stub { display: none; height: 54px; margin: 8px -12px calc(-10px - var(--safe-bottom)); align-items: center; justify-content: center; font-size: .8rem; color: #2a3e5e; background: repeating-linear-gradient(45deg, #f2f6fb, #f2f6fb 10px, #e4ecf6 10px, #e4ecf6 20px); border-top: 2px dashed #9fb3cc; }
 body.has-banner .banner-stub { display: flex; }
+/* In the app the real AdMob banner sits here: keep the space, hide the stand-in. */
+body.native-banner .banner-stub { visibility: hidden; height: var(--banner-h, 60px); }
 
 /* ---- top bars ---- */
 .topbar { display: flex; align-items: center; gap: 10px; }
