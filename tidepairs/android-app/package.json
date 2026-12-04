@@ -5,7 +5,8 @@
   "description": "Android build of Tide Pairs (Capacitor wrapper around ../play)",
   "scripts": {
     "sync": "cap sync android",
-    "open": "cap open android"
+    "open": "cap open android",
+    "postinstall": "node scripts/fix-plugins.js"
   },
   "dependencies": {
     "@capacitor-community/admob": "^9.0.0",
