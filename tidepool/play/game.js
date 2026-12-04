@@ -246,6 +246,7 @@
     inner.innerHTML = html;
     inner.querySelectorAll('.node:not(.locked)').forEach((b) => b.addEventListener('click', () => { Sound.click(); startLevel(+b.dataset.i); }));
     $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>';
+    window.Retention.starChest((save.stars || []).reduce((a, b) => a + (b || 0), 0), $('coins').parentNode, $('coins'));
     $('play').textContent = t('play') + (cur + 1);
     $('play').onclick = () => { Sound.click(); startLevel(cur); };
     const end = $('endless');
