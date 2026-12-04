@@ -668,6 +668,7 @@
     if (res.wildAs) { const c = cellCenter(i); FX.bubbles(c.x, c.y, '#ffd23f', 8); Sound.shimmer(); }
     renderQueue(true);
     await wait(160);
+    if (G !== sess) return;
     for (const st of res.steps) {
       if (G !== sess) return;
       // pieces swim to the placed cell
@@ -683,6 +684,7 @@
       G.disp[st.at] = L.EMPTY;
       Sound.bubble();
       await wait(230);
+      if (G !== sess) return;
       G.disp[st.at] = st.to;
       G.pops[st.at] = now();
       G.glows = G.glows || []; G.glows.push({ i: st.at, t0: now(), color: ART.COLORS[st.to], rays: st.to >= 5 });
@@ -824,18 +826,20 @@
       persist();
       Sound.win();
       FX.confetti();
-      setTimeout(() => showModal(true, stars), 700);
+      const sess = G; // the player may leave for the map before the window opens
+      setTimeout(() => { if (G === sess) showModal(true, stars); }, 700);
     } else {
       Sound.lose();
       shake();
-      setTimeout(() => showModal(false, 0), 500);
+      const sess = G;
+      setTimeout(() => { if (G === sess) showModal(false, 0); }, 500);
     }
   }
   function finishEndless() {
     const s = G.s;
     const rec = s.score > save.endlessBest;
     // offer one free wave first
-    if (!G.waveUsed) { Sound.lose(); shake(); setTimeout(() => showModal(false, 0), 500); return; }
+    if (!G.waveUsed) { const sess = G; Sound.lose(); shake(); setTimeout(() => { if (G === sess) showModal(false, 0); }, 500); return; }
     endEndless(rec);
   }
   function endEndless() {
@@ -917,6 +921,7 @@
             G.waveUsed = true;
             Sound.wave(); FX.wave();
             await wait(450);
+            if (G !== sess) return;
             const removed = L.wave(s, 8);
             removed.forEach((i) => { const c = cellCenter(i); FX.bubbles(c.x, c.y, '#bff3ff', 5); });
             if (s.movesLeft !== Infinity && s.movesLeft <= 0) L.addMoves(s, 5);
