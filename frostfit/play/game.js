@@ -126,6 +126,7 @@
 
   function renderMenu() {
     setCoins(S.coins);
+    { const c = document.querySelector('#menu .coins'); window.Retention.starChest(S.stars.reduce((a, b) => a + (b || 0), 0), c.parentNode, c.nextSibling); }
     const n = Math.min(S.unlocked, LV.LEVELS.length);
     $('menu-level').textContent = t('levelN', { n });
     $('menu-best').textContent = t('best', { n: S.best });
