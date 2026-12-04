@@ -50,7 +50,7 @@ for (let k = 0; k < 200; k++) {
 assert.strictEqual(LV.LEVELS.length, 100);
 LV.LEVELS.forEach((lv, i) => {
   assert.strictEqual(lv.board.length, 8, 'level ' + (i + 1));
-  lv.board.forEach((row) => assert.ok(/^[.a-gFTX#]{8}$/.test(row), 'level ' + (i + 1) + ' row ' + row));
+  lv.board.forEach((row) => assert.ok(/^[.a-gFTXB#]{8}$/.test(row), 'level ' + (i + 1) + ' row ' + row));
   const bb = L.boardFromRows(lv.board);
   for (let k = 0; k < 8; k++) {
     let row = true, col = true;
@@ -62,3 +62,18 @@ LV.LEVELS.forEach((lv, i) => {
 });
 assert.strictEqual(L.stars(10, 10), 3); assert.strictEqual(L.stars(10, 14), 2); assert.strictEqual(L.stars(10, 15), 1);
 console.log('all logic checks passed');
+
+// Ice bombs tick per piece and go off at 0; clearing their line defuses them.
+{
+  const bb = L.boardFromRows(['B.......', '........', '........', '........', '........', '........', '........', '........'], L.rng(1), 2);
+  assert.strictEqual(bb.timer[0], 2);
+  let r = L.place(bb, [[0, 0]], 7, 7, 1);
+  assert.strictEqual(r.boom, -1); assert.strictEqual(bb.timer[0], 1);
+  r = L.place(bb, [[0, 0]], 7, 6, 1);
+  assert.strictEqual(r.boom, 0);
+  const b2 = L.boardFromRows(['Baaaaaa.', '........', '........', '........', '........', '........', '........', '........'], L.rng(1), 2);
+  r = L.place(b2, [[0, 0]], 0, 7, 1);
+  assert.deepStrictEqual(r.defused, [0]); assert.strictEqual(r.boom, -1); assert.strictEqual(L.countBombs(b2), 0);
+  const b3 = L.emptyBoard(); assert.ok(L.snowfall(b3, L.rng(3)) >= 0); assert.strictEqual(L.filledCount(b3), 1);
+}
+console.log('bomb checks passed');

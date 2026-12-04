@@ -250,3 +250,5 @@ body.native-banner .banner-stub { visibility: hidden; height: var(--banner-h, 60
 .daily-btn .lbl { display: inline-flex; align-items: center; gap: 8px; }
 .daily-btn .lbl svg { width: 20px; height: 20px; }
 .daily-btn small { font-size: .72rem; opacity: .85; }
+#score-val.low { color: #ff6a5a; animation: lowpulse .8s ease-in-out infinite; }
+@keyframes lowpulse { 50% { transform: scale(1.15); } }

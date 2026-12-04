@@ -132,6 +132,19 @@
       g.save(); g.globalAlpha = 0.35; rr(g, p * 0.1, p * 0.1, p * 0.8, p * 0.7, p * 0.15); g.fillStyle = '#ffffff'; g.fill(); g.restore();
       frost(g, p);
     },
+    // ice bomb: a dark blue frost orb with a spark fuse; the countdown is drawn by the game
+    bomb(g, p) {
+      cube(g, p, '#8fd0ff', '#3c7fd6', '#1d4a8f');
+      const cx = p * 0.5, cy = p * 0.52, r = p * 0.27;
+      const gr = g.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+      gr.addColorStop(0, '#5a6c8c'); gr.addColorStop(1, '#141c2e');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#9aa7b8'; rr(g, cx - p * 0.07, cy - r - p * 0.06, p * 0.14, p * 0.09, p * 0.02); g.fill();
+      g.strokeStyle = '#d9b36a'; g.lineWidth = Math.max(1, p * 0.035); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx, cy - r - p * 0.05); g.quadraticCurveTo(cx + p * 0.1, cy - r - p * 0.16, cx + p * 0.18, cy - r - p * 0.1); g.stroke();
+      g.fillStyle = '#ffcf4a'; g.beginPath(); g.arc(cx + p * 0.19, cy - r - p * 0.1, p * 0.05, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(cx - r * 0.35, cy - r * 0.4, r * 0.25, r * 0.13, -0.6, 0, Math.PI * 2); g.fill();
+    },
     rock(g, p) {
       const m = p * 0.06;
       g.save();
@@ -174,6 +187,7 @@
       case 2: name = 'thick'; fn = (c, p) => DRAW.thick(c, p); break;
       case 3: name = 'rock'; fn = (c, p) => DRAW.rock(c, p); break;
       case 4: name = 'thickFish'; fn = (c, p) => DRAW.thickFish(c, p); break;
+      case 5: name = 'bomb'; fn = (c, p) => DRAW.bomb(c, p); break;
       default: name = 'b' + color; fn = (c, p) => DRAW.block(c, p, color);
     }
     const P = px(s);

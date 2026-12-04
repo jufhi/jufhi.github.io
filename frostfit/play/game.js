@@ -73,6 +73,18 @@
     tipScore: ['Some levels ask for points. Clear several lines at once and keep a combo going to score faster.', 'На некоторых уровнях нужно набрать очки. Убирайте несколько линий сразу и держите комбо, чтобы очков было больше.'],
     tipThick: ['Thick ice! It needs two clears: the first one only cracks it.', 'Толстый лёд! Его нужно убрать дважды: первый раз он только трескается.'],
     tipRock: ['Rocks never melt, but they count as filled. Use them to finish lines!', 'Камни не тают, но считаются заполненными. Используйте их, чтобы закрывать линии!'],
+    tipBomb: ['Ice bomb! The number counts down with every piece you place. Clear its row or column before it hits zero!', 'Ледяная бомба! Число уменьшается с каждой поставленной фигурой. Очистите её ряд или столбец, пока оно не дошло до нуля!'],
+    tipSnow: ['Snowfall: if you place several pieces in a row without clearing a line, a snow block lands on the board.', 'Снегопад: если поставить несколько фигур подряд без очистки линии, на поле упадёт снежный блок.'],
+    tipLimit: ['This level has a piece limit. The counter at the top shows how many pieces you have left.', 'На этом уровне ограничено число фигур. Счётчик сверху показывает, сколько осталось.'],
+    piecesLeft: ['Pieces left', 'Осталось фигур'],
+    outPieces: ['Out of pieces', 'Фигуры кончились'],
+    outPiecesText: ['So close! Get 5 more pieces and finish the level?', 'Почти получилось! Взять ещё 5 фигур и пройти уровень?'],
+    morePieces: ['+5 pieces', '+5 фигур'],
+    morePiecesCoins: ['+5 pieces · {n}', '+5 фигур · {n}'],
+    boom: ['The bomb went off!', 'Бомба взорвалась!'],
+    boomText: ['Refreeze the bombs for 5 more pieces and keep going?', 'Заморозить бомбы ещё на 5 фигур и продолжить?'],
+    refreeze: ['Refreeze', 'Заморозить'],
+    refreezeCoins: ['Refreeze · {n}', 'Заморозить · {n}'],
     tipThickFish: ['This fish is frozen in thick ice. Clear its line twice to free it.', 'Эта рыбка вмёрзла в толстый лёд. Очистите её линию дважды.'],
     tipHammer: ['New helper: the Hammer breaks any single block. You get 2 for free!', 'Новый помощник: Молот разбивает любой блок. 2 штуки в подарок!'],
     tipRotate: ['New helper: Turn lets you rotate your pieces. You get 2 for free!', 'Новый помощник: Поворот вращает ваши фигуры. 2 штуки в подарок!'],
@@ -240,7 +252,8 @@
     const lvl = LV.LEVELS[n - 1];
     G = baseGame('level');
     G.n = n; G.level = lvl;
-    G.board = L.boardFromRows(lvl.board, L.rng(n));
+    G.board = L.boardFromRows(lvl.board, L.rng(n), lvl.bt);
+    G.max = lvl.max || 0; G.calm = 0; G.snowRand = L.rng(n * 131 + 7);
     G.fishTotal = L.countFish(G.board);
     G.fishLeft = G.fishTotal;
     newTray(1);
@@ -328,7 +341,7 @@
         gl.textContent = t('scoreGoal');
         gv.innerHTML = `<span class="${G.score >= G.level.target ? 'done' : ''}">${Math.min(G.score, G.level.target)}/${G.level.target}</span>`;
       }
-      $('score-label').textContent = t('levelN', { n: G.n });
+      $('score-label').textContent = G.max ? t('piecesLeft') : t('levelN', { n: G.n });
     } else if (G.daily) {
       gl.textContent = DAILY.goal;
       gv.innerHTML = `<span class="${G.score >= DAILY_TARGET ? 'done' : ''}">${Math.min(G.score, DAILY_TARGET)}/${DAILY_TARGET}</span>`;
@@ -337,7 +350,8 @@
       gv.textContent = Math.max(S.best, G.score);
       $('score-label').textContent = t('score');
     }
-    $('score-val').textContent = G.score;
+    $('score-val').textContent = G.mode === 'level' && G.max ? Math.max(0, G.max - G.pieces) : G.score;
+    $('score-val').classList.toggle('low', G.mode === 'level' && !!G.max && G.max - G.pieces <= 3);
     let prog = 0;
     if (G.mode === 'level') prog = G.level.goal === 'fish' ? (G.fishTotal - G.fishLeft) / Math.max(1, G.fishTotal) : Math.min(1, G.score / G.level.target);
     else if (G.daily) prog = Math.min(1, G.score / DAILY_TARGET);
@@ -544,6 +558,17 @@
     }
     floatText(px, py - LY.cell * 0.3, '+' + res.points, res.lines ? 24 : 18, '#ffffff');
     if (G.mode === 'level') G.fishLeft -= res.fish.length;
+    if (res.defused.length) { SND.crack(); res.defused.forEach((idx) => burst(gx(idx % N) + LY.cell / 2, gy((idx / N) | 0) + LY.cell / 2, '#8fd0ff', 10)); }
+    if (res.boom >= 0) G.boomAt = res.boom;
+    // snowfall: a snow block lands after several pieces in a row without a clear
+    if (G.mode === 'level' && G.level.snow && res.boom < 0) {
+      if (res.lines) G.calm = 0;
+      else if (++G.calm >= G.level.snow) {
+        G.calm = 0;
+        const si = L.snowfall(G.board, G.snowRand);
+        if (si >= 0) { G.anims.push({ type: 'pop', i: si, t0: t0 + 250 }); setTimeout(() => { puff(gx(si % N) + LY.cell / 2, gy((si / N) | 0) + LY.cell / 2); SND.whoosh(); }, 250); }
+      }
+    }
     if (G.daily && !G.dailyHit && G.score >= DAILY_TARGET) dailyDone();
     updateHud(res.fish.length > 0 || (G.mode === 'level' && G.level.goal === 'score'));
     if (G.tray.every((x) => !x)) newTray();
@@ -576,6 +601,18 @@
 
   function checkEnd(delay) {
     if (goalReached()) { G.over = true; G.busy = true; setTimeout(winLevel, delay); return; }
+    if (G.mode === 'level' && G.boomAt != null) {
+      G.over = true; G.busy = true;
+      const i = G.boomAt;
+      setTimeout(() => { burst(gx(i % N) + LY.cell / 2, gy((i / N) | 0) + LY.cell / 2, '#ff8a3c', 30); shake(12); SND.smash(); vibrate([40, 30, 60]); }, 200);
+      setTimeout(() => { G.busy = false; loseLevel('boom'); }, delay + 500);
+      return;
+    }
+    if (G.mode === 'level' && G.max && G.pieces >= G.max) {
+      G.over = true; G.busy = true;
+      setTimeout(() => { G.busy = false; loseLevel('pieces'); }, delay + 250);
+      return;
+    }
     if (stuck()) {
       G.busy = true;
       setTimeout(() => {
@@ -644,22 +681,30 @@
   }
   function afterLevel(n, go) { Promise.resolve(ADS.levelFinished(n)).then(go, go); }
 
-  function loseLevel() {
+  function loseLevel(why) {
     G.over = true;
     SND.lose(); vibrate([30, 40, 30]); buddyMood('sad');
     const buttons = [];
-    if (!G.continued) {
-      buttons.push({ text: icoText('i-video', t('continueAd')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) meltIce(); else { toast(t('noReward')); loseLevel(); } } });
-      buttons.push({ text: icoText('i-coin', t('continueCoins', { n: CONTINUE_PRICE })), cls: 'gold', fn: () => { if (S.coins < CONTINUE_PRICE) { window.Retention.coinShop() || toast(t('notEnough')); return; } setCoins(S.coins - CONTINUE_PRICE, true); closeModal(); meltIce(); } });
+    // what a continue does depends on why the level was lost
+    const fix = why === 'boom' ? () => { L.calmBombs(G.board, 5); G.boomAt = null; G.over = false; G.continues = (G.continues || 0) + 1; updateHud(); if (stuck()) checkEnd(0); }
+      : why === 'pieces' ? () => { G.max += 5; G.over = false; G.continues = (G.continues || 0) + 1; updateHud(); if (stuck()) checkEnd(0); }
+      : meltIce;
+    const adKey = why === 'boom' ? 'refreeze' : why === 'pieces' ? 'morePieces' : 'continueAd';
+    const coinKey = why === 'boom' ? 'refreezeCoins' : why === 'pieces' ? 'morePiecesCoins' : 'continueCoins';
+    const canContinue = why ? (G.continues || 0) < 2 : !G.continued;
+    if (canContinue) {
+      buttons.push({ text: icoText('i-video', t(adKey)), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) fix(); else { toast(t('noReward')); loseLevel(why); } } });
+      buttons.push({ text: icoText('i-coin', t(coinKey, { n: CONTINUE_PRICE })), cls: 'gold', fn: () => { if (S.coins < CONTINUE_PRICE) { window.Retention.coinShop() || toast(t('notEnough')); return; } setCoins(S.coins - CONTINUE_PRICE, true); closeModal(); fix(); } });
     }
     buttons.push({ row: [
       { text: t('map'), cls: 'ghost', fn: () => { closeModal(); afterLevel(G.n, () => show('map')); } },
       { text: t('retry'), cls: '', fn: () => { const n = G.n; closeModal(); afterLevel(n, () => startLevel(n)); } },
     ] });
+    const txt = why === 'boom' ? t('boomText') : why === 'pieces' ? t('outPiecesText') : t('loseText');
     const body = G.level.goal === 'fish'
-      ? `<p>${t('loseText')}</p><p class="sub"><svg viewBox="0 0 48 32" width="30" height="20" style="display:inline;vertical-align:-4px"><use href="#i-fish"/></svg> ${G.fishTotal - G.fishLeft}/${G.fishTotal}</p>`
-      : `<p>${t('loseText')}</p><p class="sub">${G.score}/${G.level.target}</p>`;
-    modal({ title: t('lose'), ribbon: 'lose', mascot: 'sad', body, buttons });
+      ? `<p>${txt}</p><p class="sub"><svg viewBox="0 0 48 32" width="30" height="20" style="display:inline;vertical-align:-4px"><use href="#i-fish"/></svg> ${G.fishTotal - G.fishLeft}/${G.fishTotal}</p>`
+      : `<p>${txt}</p><p class="sub">${G.score}/${G.level.target}</p>`;
+    modal({ title: why === 'boom' ? t('boom') : why === 'pieces' ? t('outPieces') : t('lose'), ribbon: 'lose', mascot: 'sad', body, buttons });
   }
 
   function classicOver() {
@@ -710,6 +755,9 @@
     if (n >= 16 && !S.tips.thick && G.level.board.some((r) => r.includes('T'))) list.push(['tipThick', 'thick']);
     if (n >= 31 && !S.tips.rock && G.level.board.some((r) => r.includes('#'))) list.push(['tipRock', 'rock']);
     if (n >= 46 && !S.tips.thickFish && G.level.board.some((r) => r.includes('X'))) list.push(['tipThickFish', 'thickFish']);
+    if (G.level.max && !S.tips.limit) list.push(['tipLimit', 'limit']);
+    if (G.level.bt && !S.tips.bomb) list.push(['tipBomb', 'bomb']);
+    if (G.level.snow && !S.tips.snow) list.push(['tipSnow', 'snow']);
     BOOSTERS.forEach((b) => {
       if (n >= b.level && !S.got[b.id]) {
         S.got[b.id] = true; S.boost[b.id] = (S.boost[b.id] || 0) + 2; save();
@@ -743,6 +791,9 @@
     else if (id === 'thick') { row(80, [[1, 2], [1, 2], [3, 0], [1, 2]]); }
     else if (id === 'rock') { row(80, [[2, 0], [1, 3], [5, 0], [1, 3]]); }
     else if (id === 'thickFish') { row(80, [[1, 4], [1, 1]]); }
+    else if (id === 'bomb') { row(80, [[2, 0], [1, 5], [2, 0], null, [2, 0]]); g.fillStyle = '#fff'; g.font = '900 30px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('3', 220 - 96 + 64 + 32 + 14, 104); }
+    else if (id === 'snow') { row(130, [[3, 0], null, [3, 0], [7, 0], null]); ART.cell(g, 220 + 64, 20, 64, 7, 0); g.fillStyle = '#2a64d6'; g.font = '900 40px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('↓', 316, 118); }
+    else if (id === 'limit') { g.fillStyle = '#2a64d6'; g.font = '900 90px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('5', 220, 160); }
     else if (id === 'classic') { row(48, [[1, 0], [4, 0], [6, 0], [5, 0]]); row(112, [[3, 0], [2, 0], [7, 0], [1, 0]]); }
     else {
       const b = BOOSTERS.find((x) => 'b-' + x.id === id);
@@ -870,6 +921,16 @@
       const p = pops.get(i);
       if (p) { const k = Math.min(1, (time - p.t0) / 180); const sc = 1 + 0.18 * Math.sin(k * Math.PI); s = cs * sc; ox = oy = (cs - s) / 2; }
       ART.cell(g, x + ox, y + oy, s, col, G.board.kind[i]);
+      if (G.board.kind[i] === K.BOMB) {
+        const tv = G.board.timer[i], hot = tv <= 2;
+        g.save();
+        g.font = `900 ${Math.round(s * 0.42)}px Nunito, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = Math.max(2, s * 0.08); g.strokeStyle = hot ? '#7a0e0e' : '#0d2347';
+        const sc = hot ? 1 + 0.12 * Math.sin(time / 80) : 1;
+        g.translate(x + ox + s / 2, y + oy + s * 0.55); g.scale(sc, sc);
+        g.strokeText(String(tv), 0, 0); g.fillStyle = hot ? '#ff6a5a' : '#ffffff'; g.fillText(String(tv), 0, 0);
+        g.restore();
+      }
       if (hl.has(i)) { g.save(); g.globalAlpha = 0.35 + 0.15 * Math.sin(time / 90); ART.rr(g, x + 3, y + 3, cs - 6, cs - 6, cs * 0.18); g.fillStyle = '#fff'; g.fill(); g.restore(); }
     }
     // a slow shine that sweeps across the ice now and then

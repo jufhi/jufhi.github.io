@@ -1,13 +1,14 @@
 /* Frostfit game rules. Pure functions, no DOM: works in the browser and in Node (tests, level tools).
    Board: 8x8. color[i] 0 = empty, 1..7 = block colour. kind[i] marks special cells:
      0 normal block, 1 frozen fish (freed when its line clears), 2 thick ice (first clear cracks it
-     into a normal block), 3 rock (never clears, counts as filled), 4 fish inside thick ice. */
+     into a normal block), 3 rock (never clears, counts as filled), 4 fish inside thick ice,
+     5 ice bomb (timer[i] pieces left: clear its line before it reaches 0 or the level is lost). */
 (function (root) {
   'use strict';
 
   const N = 8;
   const COLORS = 7;
-  const K = { NORMAL: 0, FISH: 1, THICK: 2, ROCK: 3, THICK_FISH: 4 };
+  const K = { NORMAL: 0, FISH: 1, THICK: 2, ROCK: 3, THICK_FISH: 4, BOMB: 5 };
 
   // ---- shapes ----
   // Each shape is a list of [row, col] cells, normalised to start at 0,0.
@@ -72,8 +73,8 @@
   }
 
   // ---- board ----
-  function emptyBoard() { return { color: new Int8Array(N * N), kind: new Int8Array(N * N) }; }
-  function clone(b) { return { color: Int8Array.from(b.color), kind: Int8Array.from(b.kind) }; }
+  function emptyBoard() { return { color: new Int8Array(N * N), kind: new Int8Array(N * N), timer: new Int8Array(N * N) }; }
+  function clone(b) { return { color: Int8Array.from(b.color), kind: Int8Array.from(b.kind), timer: b.timer ? Int8Array.from(b.timer) : new Int8Array(N * N) }; }
   const filled = (b, i) => b.color[i] !== 0;
 
   function canPlace(b, cells, r, c) {
@@ -141,7 +142,16 @@
       if (k === K.FISH) fish.push(i);
       cleared.push({ i, color: b.color[i], kind: k });
       b.color[i] = 0; b.kind[i] = K.NORMAL;
+      if (b.timer) b.timer[i] = 0;
     });
+    // ice bombs tick once per placed piece
+    let boom = -1;
+    const defused = cleared.filter((x) => x.kind === K.BOMB).map((x) => x.i);
+    if (b.timer) for (let i = 0; i < N * N; i++) {
+      if (b.kind[i] !== K.BOMB || !b.color[i]) continue;
+      b.timer[i]--;
+      if (b.timer[i] <= 0) { b.timer[i] = 0; if (boom < 0) boom = i; }
+    }
     let next;
     if (lines > 0) next = { streak: combo.streak + 1, miss: 0 };
     else next = combo.miss + 1 >= 3 ? { streak: 0, miss: 0 } : { streak: combo.streak, miss: combo.miss + 1 };
@@ -150,7 +160,7 @@
     let allClear = lines > 0;
     if (allClear) for (let i = 0; i < N * N; i++) if (b.color[i] && b.kind[i] !== K.ROCK) { allClear = false; break; }
     if (allClear) points += 300;
-    return { placed, rows, cols, lines, cleared, fish, cracked, points, combo: next, streak: next.streak, allClear };
+    return { placed, rows, cols, lines, cleared, fish, cracked, points, combo: next, streak: next.streak, allClear, boom, defused };
   }
 
   // Full rows/cols that contain at least one of the just-placed cells.
@@ -175,6 +185,7 @@
     if (k === K.THICK_FISH) { b.kind[i] = K.FISH; return { cracked: true, fish: false, color: b.color[i], kind: k }; }
     const res = { cracked: false, fish: k === K.FISH, color: b.color[i], kind: k };
     b.color[i] = 0; b.kind[i] = K.NORMAL;
+    if (b.timer) b.timer[i] = 0;
     return res;
   }
 
@@ -182,6 +193,18 @@
     let n = 0;
     for (let i = 0; i < N * N; i++) if (b.kind[i] === K.FISH || b.kind[i] === K.THICK_FISH) n++;
     return n;
+  }
+  function countBombs(b) { let n = 0; for (let i = 0; i < N * N; i++) if (b.kind[i] === K.BOMB && b.color[i]) n++; return n; }
+  // Gives every bomb n more pieces (rewarded continue).
+  function calmBombs(b, n) { for (let i = 0; i < N * N; i++) if (b.kind[i] === K.BOMB && b.color[i]) b.timer[i] = Math.max(b.timer[i], 0) + n; }
+  // Snowfall: a snow block lands on a random empty cell. Returns the cell or -1.
+  function snowfall(b, rand) {
+    const empty = [];
+    for (let i = 0; i < N * N; i++) if (!b.color[i]) empty.push(i);
+    if (empty.length <= 1) return -1;
+    const i = empty[Math.floor(rand() * empty.length)];
+    b.color[i] = 1 + Math.floor(rand() * COLORS); b.kind[i] = K.NORMAL;
+    return i;
   }
   function filledCount(b) { let n = 0; for (let i = 0; i < N * N; i++) if (b.color[i]) n++; return n; }
 
@@ -245,7 +268,9 @@
   function evaluate(b, cells, r, c) {
     const t = clone(b);
     const res = place(t, cells, r, c, 1);
-    let s = res.lines * 40 + res.fish.length * 120 + res.cracked.length * 15 + (res.allClear ? 200 : 0);
+    let s = res.lines * 40 + res.fish.length * 120 + res.cracked.length * 15 + (res.allClear ? 200 : 0) + res.defused.length * 90;
+    if (res.boom >= 0) s -= 5000;
+    for (let i = 0; i < N * N; i++) if (t.kind[i] === K.BOMB && t.color[i]) s -= 30 / Math.max(1, t.timer[i]);
     // Penalise isolated empty cells (holes that only a single block fits).
     for (let i = 0; i < N * N; i++) {
       if (t.color[i]) continue;
@@ -282,16 +307,19 @@
   }
 
   // ---- levels ----
-  // Board strings: '.' empty, 'a'..'g' block, 'F' fish, 'T' thick ice, 'X' fish in thick ice, '#' rock.
-  function boardFromRows(rows, rand) {
+  // Board strings: '.' empty, 'a'..'g' block, 'F' fish, 'T' thick ice, 'X' fish in thick ice, '#' rock,
+  // 'B' ice bomb (the first gets bombT pieces, each next one 3 more).
+  function boardFromRows(rows, rand, bombT) {
     const b = emptyBoard();
     rand = rand || rng(7);
+    let bombs = 0;
     rows.forEach((row, r) => [...row].forEach((ch, c) => {
       const i = r * N + c;
       if (ch === '.') return;
       if (ch >= 'a' && ch <= 'g') { b.color[i] = ch.charCodeAt(0) - 96; return; }
       b.color[i] = 1 + Math.floor(rand() * COLORS);
-      b.kind[i] = ch === 'F' ? K.FISH : ch === 'T' ? K.THICK : ch === 'X' ? K.THICK_FISH : ch === '#' ? K.ROCK : K.NORMAL;
+      b.kind[i] = ch === 'F' ? K.FISH : ch === 'T' ? K.THICK : ch === 'X' ? K.THICK_FISH : ch === '#' ? K.ROCK : ch === 'B' ? K.BOMB : K.NORMAL;
+      if (ch === 'B') b.timer[i] = (bombT || 9) + 3 * bombs++;
     }));
     return b;
   }
@@ -302,7 +330,7 @@
       for (let c = 0; c < N; c++) {
         const i = r * N + c;
         if (!b.color[i]) s += '.';
-        else s += ['', 'F', 'T', '#', 'X'][b.kind[i]] || String.fromCharCode(96 + b.color[i]);
+        else s += ['', 'F', 'T', '#', 'X', 'B'][b.kind[i]] || String.fromCharCode(96 + b.color[i]);
       }
       rows.push(s);
     }
@@ -320,7 +348,7 @@
 
   const api = {
     N, COLORS, K, SHAPES, rng, rotate, size, fromRows, emptyBoard, clone, canPlace, fits, positions,
-    linesIfPlaced, place, allPlaceable, smash, countFish, filledCount, makeTray, evaluate, bestMove, boardFromRows,
+    linesIfPlaced, place, allPlaceable, smash, countFish, countBombs, calmBombs, snowfall, filledCount, makeTray, evaluate, bestMove, boardFromRows,
     boardToRows, levelTier, levelHelp, classicTier, classicHelp, stars, linePoints,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
