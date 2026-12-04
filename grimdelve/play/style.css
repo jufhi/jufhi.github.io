@@ -256,3 +256,36 @@ body.fade::before { content: ''; position: fixed; inset: 0; background: #000; z-
 .quest .btn img { width: 18px; height: 18px; }
 .quest .qdone { color: #8fe06a; font-size: 1.4rem; font-weight: 900; padding: 0 10px; }
 #goldtotal { cursor: pointer; }
+
+/* ---- level-up cards ---- */
+.ucards { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; perspective: 800px; }
+.ucard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 212px; padding: 22px 6px 10px; border-radius: 16px;
+  text-align: center; background: linear-gradient(#4a3424, #2a1c13 70%); border: 3px solid var(--rc); box-shadow: 0 5px 0 rgba(0,0,0,.4), 0 0 18px var(--rg), inset 0 0 22px var(--rg);
+  opacity: 0; animation: cardIn .42s cubic-bezier(.2,.9,.3,1.25) forwards; transition: transform .1s; --rc: #a89f92; --rg: rgba(0,0,0,0); overflow: hidden; }
+.ucard:active { transform: scale(.96); }
+@keyframes cardIn { from { opacity: 0; transform: rotateY(90deg) translateY(10px); } to { opacity: 1; transform: none; } }
+.ucard .rar { position: absolute; left: 0; right: 0; top: 0; padding: 2px 0 3px; font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; background: var(--rc); color: #1a1008; }
+.ucard .uic { width: 62px; height: 62px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-top: 4px;
+  background: radial-gradient(circle at 40% 35%, rgba(255,255,255,.25), rgba(0,0,0,.35) 70%), var(--rc); box-shadow: 0 0 14px var(--rg); }
+.ucard .uic img { width: 46px; height: 46px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+.ucard .utag { font-size: .62rem; padding: 1px 7px; border-radius: 6px; background: rgba(0,0,0,.4); color: #ffe9b0; }
+.ucard .uname { font-size: .82rem; line-height: 1.1; min-height: 2.2em; display: flex; align-items: center; }
+.ucard .udesc { font-size: .7rem; line-height: 1.2; color: var(--muted); font-weight: 700; flex: 1; }
+.ucard .upips { display: flex; gap: 3px; }
+.ucard .upips i { width: 9px; height: 5px; border-radius: 2px; background: #4a372a; }
+.ucard .upips i.on { background: #c9a040; }
+.ucard .upips i.new { background: #fff; box-shadow: 0 0 6px #fff; animation: blinkP .7s ease-in-out infinite; }
+@keyframes blinkP { 50% { opacity: .35; } }
+.ucard.r-common { --rc: #b9b2a6; }
+.ucard.r-rare { --rc: #4aa3ff; --rg: rgba(74,163,255,.28); }
+.ucard.r-epic { --rc: #c46bff; --rg: rgba(196,107,255,.32); }
+.ucard.r-legend { --rc: #ffb02e; --rg: rgba(255,176,46,.4); }
+.ucard.r-legend::after, .ucard.r-epic::after { content: ''; position: absolute; top: -50%; left: -60%; width: 40%; height: 200%; transform: rotate(20deg);
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.25), rgba(255,255,255,0)); animation: shine 2.6s ease-in-out infinite; pointer-events: none; }
+@keyframes shine { 0% { left: -60%; } 60%, 100% { left: 130%; } }
+.ucard.k-oc .utag { background: #ffb02e; color: #3a2208; }
+.rerolls { position: relative; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.rerolls .btn { padding: 9px 14px; font-size: .9rem; }
+.rerolls .btn img { width: 20px; height: 20px; }
+.loadbar .slot.oc { border-color: #ffb02e; box-shadow: 0 0 10px rgba(255,176,46,.6); }
+@media (max-width: 360px) { .ucard .uname { font-size: .74rem; } .ucard .udesc { font-size: .64rem; } }

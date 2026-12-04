@@ -191,7 +191,7 @@
       depth, di: depth - 1, mult: 1 + 0.5 * (depth - 1), t: 0,
       tiles: m.tiles, hp: m.hp, flow: new Float32Array(MW * MH), flowT: 0, flowDirty: true, flowTile: -1,
       player: { x: (MW / 2) * T, y: (MH / 2) * T, r: 11, hp: 100, inv: 0, fx: 1, fy: 0, moving: false, mineT: 0, walkT: 0 },
-      dwarf: dw.id, weapons: [], perks: {}, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
+      dwarf: dw.id, weapons: [], perks: {}, perkPicks: {}, adReroll: 3, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
       level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [60, 140, 220, 300],
       layer: 1, layerT: LAYER_TIME[1], lift: null, pod: null, podT: 40, embers: 0, objDone: false,
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
@@ -287,14 +287,20 @@
 
   function xpNeed(l) { return Math.floor(3 + (l - 1) * 3.2 + Math.pow(l - 1, 1.6) * 0.5); }
 
+  function wstats(w) {
+    const s = Object.assign({}, D.WEAPONS[w.id].lv(w.lvl));
+    if (w.oc) { s.dmg *= 1.6; if (s.cd > 0.2) s.cd *= 0.8; else if (s.cd) s.dmg *= 1.25; }
+    return s;
+  }
   function addWeapon(id) {
     const w = run.weapons.find((x) => x.id === id);
     if (w) { w.lvl = Math.min(5, w.lvl + 1); return; }
     run.weapons.push({ id, lvl: 1, t: 0.4, ang: 0, aim: 0 });
   }
-  function addPerk(id) {
+  function addPerk(id, mul) {
     const before = run.stats.maxHp;
-    run.perks[id] = Math.min(5, (run.perks[id] || 0) + 1);
+    run.perks[id] = (run.perks[id] || 0) + (mul || 1);
+    run.perkPicks[id] = (run.perkPicks[id] || 0) + 1;
     run.stats = calcStats();
     const p = run.player;
     if (run.stats.maxHp > before) p.hp += run.stats.maxHp - before;
@@ -689,7 +695,7 @@
   function updateWeapons(dt) {
     const p = run.player, st = run.stats;
     for (const w of run.weapons) {
-      const s = D.WEAPONS[w.id].lv(w.lvl);
+      const s = wstats(w);
       w.t -= dt;
       if (w.id === 'pick') {
         if (w.t > 0) continue;
@@ -1194,12 +1200,12 @@
     if (hudCache.ec !== ec) { hudCache.ec = ec; $('embertext').className = ec; }
     setText('goldnow', String(Math.floor(run.gold)));
     if (run.boss) setWidth('bossfill', run.boss.hp / run.boss.max);
-    const lk = run.weapons.map((w) => w.id + w.lvl).join() + '|' + Object.keys(run.perks).map((k) => k + run.perks[k]).join();
+    const lk = run.weapons.map((w) => w.id + w.lvl + (w.oc ? '*' : '')).join() + '|' + Object.keys(run.perkPicks).map((k) => k + run.perkPicks[k]).join();
     if (hudCache.load !== lk) {
       hudCache.load = lk;
       let h = '';
-      for (const w of run.weapons) h += '<span class="slot w"><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + w.lvl + '</b></span>';
-      for (const id in run.perks) h += '<span class="slot p"><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perks[id] + '</b></span>';
+      for (const w of run.weapons) h += '<span class="slot w' + (w.oc ? ' oc' : '') + '"><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + (w.oc ? '★' : w.lvl) + '</b></span>';
+      for (const id in run.perkPicks) h += '<span class="slot p"><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perkPicks[id] + '</b></span>';
       $('loadbar').innerHTML = h;
     }
   }
@@ -1220,57 +1226,94 @@
   function closeModal() { modal.classList.add('hidden'); card.innerHTML = ''; }
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-  function buildChoices(n) {
+  function rollRarity(min) {
+    const list = D.RARITY.slice(min || 0);
+    return D.RARITY.indexOf(pickWeighted(list));
+  }
+  function buildChoices(n, minRarity) {
     const pool = [];
-    for (const w of run.weapons) if (w.lvl < 5) pool.push({ kind: 'w', id: w.id, lvl: w.lvl + 1, weight: 3 });
-    if (run.weapons.length < MAX_WEAPONS) for (const id in D.WEAPONS) if (!run.weapons.some((w) => w.id === id)) pool.push({ kind: 'w', id, lvl: 1, weight: 2 });
-    const owned = Object.keys(run.perks);
-    for (const id of owned) if (run.perks[id] < 5) pool.push({ kind: 'p', id, lvl: run.perks[id] + 1, weight: 2 });
-    if (owned.length < MAX_PERKS) for (const id in D.PERKS) if (!run.perks[id]) pool.push({ kind: 'p', id, lvl: 1, weight: 1.4 });
+    for (const w of run.weapons) {
+      if (w.lvl < 5) pool.push({ kind: 'w', id: w.id, lvl: w.lvl + 1, weight: 3, r: w.lvl === 4 ? 1 : 0 });
+      else if (!w.oc) pool.push({ kind: 'oc', id: w.id, weight: 2.5, r: 3 });
+    }
+    if (run.weapons.length < MAX_WEAPONS) for (const id in D.WEAPONS) if (!run.weapons.some((w) => w.id === id)) pool.push({ kind: 'w', id, lvl: 1, weight: 2, r: 1 });
+    const owned = Object.keys(run.perkPicks);
+    for (const id of owned) if (run.perkPicks[id] < 5) pool.push({ kind: 'p', id, lvl: run.perkPicks[id] + 1, weight: 2 });
+    if (owned.length < MAX_PERKS) for (const id in D.PERKS) if (!run.perkPicks[id]) pool.push({ kind: 'p', id, lvl: 1, weight: 1.4 });
     const out = [];
-    while (out.length < n && pool.length) { const o = pickWeighted(pool); out.push(o); pool.splice(pool.indexOf(o), 1); }
-    if (!out.length) out.push({ kind: 'heal', weight: 1 });
+    while (out.length < n && pool.length) {
+      const o = Object.assign({}, pickWeighted(pool));
+      pool.splice(pool.findIndex((q) => q.kind === o.kind && q.id === o.id), 1);
+      if (o.kind === 'p') o.r = rollRarity(minRarity);
+      out.push(o);
+    }
+    if (!out.length) out.push({ kind: 'heal', weight: 1, r: 0 });
     return out;
   }
+  function fmtNum(v) { return Math.round(v * 10) / 10; }
   function choiceHtml(o, k) {
     let ic, name, desc, tag;
+    const R = D.RARITY[o.r || 0];
     if (o.kind === 'w') {
       const W = D.WEAPONS[o.id]; ic = W.icon; name = L(W.name);
       desc = o.lvl === 1 ? L(W.desc) : W.up[lang][o.lvl - 1] || W.up.en[o.lvl - 1];
-      tag = o.lvl === 1 ? '<span class="tagline">' + tr('newItem') + '</span>' : '<span class="tagline lv">' + tr('level') + ' ' + o.lvl + '</span>';
+      tag = o.lvl === 1 ? tr('newItem') : tr('level') + ' ' + o.lvl;
+    } else if (o.kind === 'oc') {
+      ic = D.WEAPONS[o.id].icon; name = L(D.MASTERY[o.id]); desc = tr('masteryDesc'); tag = '★ ' + tr('mastery');
     } else if (o.kind === 'p') {
-      const Pk = D.PERKS[o.id]; ic = Pk.icon; name = L(Pk.name); desc = L(Pk.desc);
-      tag = o.lvl === 1 ? '<span class="tagline">' + tr('newItem') + '</span>' : '<span class="tagline lv">' + tr('level') + ' ' + o.lvl + '</span>';
+      const Pk = D.PERKS[o.id]; ic = Pk.icon; name = L(Pk.name);
+      desc = L(Pk.fx).replace('{v}', fmtNum(Pk.base * R.mul));
+      tag = o.lvl === 1 ? tr('newItem') : tr('level') + ' ' + o.lvl;
     } else { ic = 'heal'; name = tr('heal'); desc = tr('healDesc'); tag = ''; }
-    const cls = o.kind === 'w' ? (o.lvl === 1 ? 'new' : 'up') : o.kind === 'p' ? 'perk' : 'heal';
-    return '<button class="choice ' + cls + '" style="animation-delay:' + (0.06 + k * 0.07) + 's" data-k="' + k + '"><span class="ic"><img src="' + A.icon(ic) + '" alt=""></span><div><div class="name">' + esc(name) + tag + '</div><div class="desc">' + esc(desc) + '</div></div></button>';
+    let pips = '';
+    if (o.kind === 'w' || o.kind === 'p') { for (let q = 1; q <= 5; q++) pips += '<i class="' + (q < o.lvl ? 'on' : q === o.lvl ? 'new' : '') + '"></i>'; }
+    return '<button class="ucard r-' + R.id + ' k-' + o.kind + '" style="animation-delay:' + (0.05 + k * 0.09) + 's" data-k="' + k + '">' +
+      '<span class="rar">' + esc(L(R.name)) + '</span>' +
+      '<span class="uic"><img src="' + A.icon(ic) + '" alt=""></span>' +
+      '<span class="utag">' + esc(tag) + '</span>' +
+      '<span class="uname">' + esc(name) + '</span>' +
+      '<span class="udesc">' + esc(desc) + '</span>' +
+      (pips ? '<span class="upips">' + pips + '</span>' : '') + '</button>';
   }
   function loadoutHtml() {
     let h = '<div class="loadout">';
-    for (const w of run.weapons) h += '<span><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + w.lvl + '</b></span>';
-    for (const id in run.perks) h += '<span><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perks[id] + '</b></span>';
+    for (const w of run.weapons) h += '<span><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + (w.oc ? '★' : w.lvl) + '</b></span>';
+    for (const id in run.perkPicks) h += '<span><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perkPicks[id] + '</b></span>';
     return h + '</div>';
   }
-  function openLevelUp(kind) {
+  function openLevelUp(kind, keep) {
     paused = true;
-    if (kind === 'level') S.play('level'); else S.play('chest');
-    window.Retention.buzz('good');
-    const choices = buildChoices(3);
-    let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div>';
+    if (!keep) { if (kind === 'level') S.play('level'); else S.play('chest'); window.Retention.buzz('good'); }
+    const choices = buildChoices(3, kind === 'chest' ? 2 : 0);
+    let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div><div class="ucards">';
     choices.forEach((o, k) => { h += choiceHtml(o, k); });
-    if (run.rerolls > 0 && choices[0].kind !== 'heal') h += '<button class="btn dark" id="rerollbtn"><img src="' + A.icon('reroll') + '" alt="">' + tr('reroll') + ' (' + run.rerolls + ')</button>';
+    h += '</div>';
+    if (choices[0].kind !== 'heal') {
+      h += '<div class="rerolls">';
+      if (run.rerolls > 0) h += '<button class="btn dark" id="rerollbtn"><img src="' + A.icon('reroll') + '" alt="">' + tr('reroll') + ' (' + run.rerolls + ')</button>';
+      if (run.adReroll > 0) h += '<button class="btn green" id="adreroll"><img src="' + A.icon('reroll') + '" alt="">' + tr('moreCards') + ' <span class="ad">▶</span></button>';
+      h += '</div>';
+    }
     h += loadoutHtml();
     openModal(h);
-    card.querySelectorAll('.choice').forEach((b) => b.addEventListener('click', () => {
+    card.querySelectorAll('.ucard').forEach((b) => b.addEventListener('click', () => {
       const o = choices[+b.dataset.k];
       S.play('click');
       if (o.kind === 'w') addWeapon(o.id);
-      else if (o.kind === 'p') addPerk(o.id);
+      else if (o.kind === 'oc') { const w = run.weapons.find((x) => x.id === o.id); if (w) w.oc = true; flash(run.player.x, run.player.y, 260, 0.7); ring(run.player.x, run.player.y, 140, '#ffb02e', 0.6); }
+      else if (o.kind === 'p') addPerk(o.id, D.RARITY[o.r].mul);
       else { run.player.hp = Math.min(run.stats.maxHp, run.player.hp + 40); run.gold += 15; }
       closeModal(); paused = false;
     }));
     const rb = $('rerollbtn');
-    if (rb) rb.addEventListener('click', () => { run.rerolls--; closeModal(); openLevelUp(kind); });
+    if (rb) rb.addEventListener('click', () => { run.rerolls--; S.play('click'); openLevelUp(kind, true); });
+    const ab = $('adreroll');
+    if (ab) ab.addEventListener('click', async () => {
+      ab.disabled = true;
+      const ok = await Ads.showRewarded();
+      if (!ok) { toast(tr('noVideo')); ab.disabled = false; return; }
+      run.adReroll--; openLevelUp(kind, true);
+    });
   }
   function openChest(x, y) {
     quest('chest', 1);

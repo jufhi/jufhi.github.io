@@ -56,14 +56,28 @@
   };
 
   const PERKS = {
-    beard: { icon: 'beard', name: { en: 'Iron Beard', ru: 'Железная борода' }, desc: { en: '+20% max health, heals a bit.', ru: '+20% здоровья, немного лечит.' } },
-    boots: { icon: 'boots', name: { en: 'Quick Boots', ru: 'Быстрые сапоги' }, desc: { en: '+8% move speed.', ru: '+8% к скорости.' } },
-    hone: { icon: 'hone', name: { en: 'Whetstone', ru: 'Точильный камень' }, desc: { en: '+25% digging speed.', ru: '+25% к скорости копания.' } },
-    magnet: { icon: 'magnet', name: { en: 'Lodestone', ru: 'Магнитный камень' }, desc: { en: '+30% pickup range.', ru: '+30% к радиусу сбора.' } },
-    might: { icon: 'might', name: { en: 'Battle Song', ru: 'Боевая песня' }, desc: { en: '+12% damage.', ru: '+12% к урону.' } },
-    gear: { icon: 'gear', name: { en: 'Brass Gears', ru: 'Латунные шестерни' }, desc: { en: 'Weapons fire 8% more often.', ru: 'Оружие срабатывает на 8% чаще.' } },
-    regen: { icon: 'regen', name: { en: 'Mushroom Stew', ru: 'Грибная похлёбка' }, desc: { en: 'Slowly regain health.', ru: 'Здоровье понемногу восстанавливается.' } },
-    greed: { icon: 'greed', name: { en: 'Gold Nose', ru: 'Нюх на золото' }, desc: { en: '+15% gold.', ru: '+15% золота.' } },
+    beard: { base: 20, fx: { en: '+{v}% max health', ru: '+{v}% здоровья' }, icon: 'beard', name: { en: 'Iron Beard', ru: 'Железная борода' }, desc: { en: '+20% max health, heals a bit.', ru: '+20% здоровья, немного лечит.' } },
+    boots: { base: 8, fx: { en: '+{v}% move speed', ru: '+{v}% к скорости' }, icon: 'boots', name: { en: 'Quick Boots', ru: 'Быстрые сапоги' }, desc: { en: '+8% move speed.', ru: '+8% к скорости.' } },
+    hone: { base: 25, fx: { en: '+{v}% digging speed', ru: '+{v}% к копанию' }, icon: 'hone', name: { en: 'Whetstone', ru: 'Точильный камень' }, desc: { en: '+25% digging speed.', ru: '+25% к скорости копания.' } },
+    magnet: { base: 30, fx: { en: '+{v}% pickup range', ru: '+{v}% к радиусу сбора' }, icon: 'magnet', name: { en: 'Lodestone', ru: 'Магнитный камень' }, desc: { en: '+30% pickup range.', ru: '+30% к радиусу сбора.' } },
+    might: { base: 12, fx: { en: '+{v}% damage', ru: '+{v}% к урону' }, icon: 'might', name: { en: 'Battle Song', ru: 'Боевая песня' }, desc: { en: '+12% damage.', ru: '+12% к урону.' } },
+    gear: { base: 8, fx: { en: 'Weapons fire {v}% more often', ru: 'Оружие бьёт на {v}% чаще' }, icon: 'gear', name: { en: 'Brass Gears', ru: 'Латунные шестерни' }, desc: { en: 'Weapons fire 8% more often.', ru: 'Оружие срабатывает на 8% чаще.' } },
+    regen: { base: 0.6, fx: { en: 'Regain {v} health per second', ru: '+{v} здоровья в секунду' }, icon: 'regen', name: { en: 'Mushroom Stew', ru: 'Грибная похлёбка' }, desc: { en: 'Slowly regain health.', ru: 'Здоровье понемногу восстанавливается.' } },
+    greed: { base: 15, fx: { en: '+{v}% gold', ru: '+{v}% золота' }, icon: 'greed', name: { en: 'Gold Nose', ru: 'Нюх на золото' }, desc: { en: '+15% gold.', ru: '+15% золота.' } },
+  };
+
+  // Card rarity: perk cards roll one; the multiplier scales the perk's effect.
+  const RARITY = [
+    { id: 'common', weight: 60, mul: 1, name: { en: 'Common', ru: 'Обычная' } },
+    { id: 'rare', weight: 28, mul: 1.5, name: { en: 'Rare', ru: 'Редкая' } },
+    { id: 'epic', weight: 10, mul: 2, name: { en: 'Epic', ru: 'Эпическая' } },
+    { id: 'legend', weight: 2.5, mul: 3, name: { en: 'Legendary', ru: 'Легендарная' } },
+  ];
+  // Mastery: a one-time card for a weapon at level 5 (x1.6 damage, fires 20% more often).
+  const MASTERY = {
+    pick: { en: 'Tempered Pick', ru: 'Закалённая кирка' }, rivet: { en: 'Twin Barrels', ru: 'Двойной ствол' },
+    flame: { en: 'Blue Flame', ru: 'Синее пламя' }, wisp: { en: 'Moth Queen', ru: 'Королева мотыльков' },
+    dyna: { en: 'Blasting Gel', ru: 'Гремучий студень' }, quake: { en: 'Mountain Stomp', ru: 'Горный топот' },
   };
 
   // hp, speed (px/s), dmg on touch, xp gem value, radius, chew = rock damage per second
@@ -99,6 +113,7 @@
       double: 'Double gold', watch: 'Watch ad', cont: 'Continue', revive: 'Get back up?', reviveBtn: 'Revive', giveUp: 'No thanks',
       buy: 'Buy', owned: 'Owned', select: 'Choose', selected: 'Chosen', max: 'Max', unlockDepth: 'New depth unlocked!',
       howto: 'Drag anywhere to walk. Walk into rock to dig. Your dwarf fights on its own. Survive each layer until the lift arrives, then run to it. Dig out ember crystals for a reward.', tutorialOk: 'Got it',
+      mastery: 'Mastery', masteryDesc: 'x1.6 damage and fires 20% more often.', moreCards: 'More cards', maxed: 'Max',
       layer: 'Layer', liftArrived: 'The lift is here! Run to it!', liftLeft: 'The lift left without you…', boarding: 'Hold on…',
       objDone: 'Ember quota met! Reward!', supply: 'Supply drop!', elite: 'Elite', layerTitle: 'Layer', descend: 'Going down…',
       weapons: 'Weapons', perks: 'Perks', best: 'Best', noVideo: 'No video right now. Try again later.', bonus: 'Victory bonus',
@@ -107,17 +122,18 @@
       tag: 'Копай глубже. Держи оборону.', play: 'В шахту', forge: 'Кузня', dwarves: 'Гномы', depth: 'Глубина', locked: 'Закрыто',
       settings: 'Настройки', sound: 'Звук', on: 'Вкл', off: 'Выкл', language: 'Язык', privacy: 'Политика конфиденциальности', adsPrivacy: 'Настройки рекламы',
       removeAds: 'Убрать рекламу', restore: 'Восстановить покупки', adsRemoved: 'Реклама отключена. Спасибо!', close: 'Закрыть',
-      level: 'Ур', levelUp: 'Новый уровень!', chooseOne: 'Выберите одно', reroll: 'Другие', newItem: 'Новое', heal: 'Сытный обед', healDesc: 'Лечит 40 и даёт 15 золота.',
+      level: 'Ур', levelUp: 'Новый уровень!', chooseOne: 'Выберите одно', reroll: 'Перебор', newItem: 'Новое', heal: 'Сытный обед', healDesc: 'Лечит 40 и даёт 15 золота.',
       paused: 'Пауза', resume: 'Продолжить', quit: 'Выйти из шахты', bossWarn: 'Просыпается Матка-камнегрыз!', boss: 'Матка-камнегрыз',
       swarm: 'Идёт рой!', chest: 'Старый сундук!', victory: 'Глубина пройдена!', defeat: 'Гном пал…', time: 'Время', kills: 'Враги', goldGot: 'Золото',
       double: 'Удвоить золото', watch: 'Реклама', cont: 'Дальше', revive: 'Подняться снова?', reviveBtn: 'Воскреснуть', giveUp: 'Нет, спасибо',
       buy: 'Купить', owned: 'Есть', select: 'Выбрать', selected: 'Выбран', max: 'Макс', unlockDepth: 'Открыта новая глубина!',
       howto: 'Ведите пальцем в любом месте, чтобы идти. Идите в камень, чтобы копать. Гном сражается сам. Продержитесь на слое, пока не приедет подъёмник, и бегите к нему. Добывайте жар-кристаллы ради награды.', tutorialOk: 'Понятно',
+      mastery: 'Мастерство', masteryDesc: 'Урон x1.6 и срабатывает на 20% чаще.', moreCards: 'Ещё карты', maxed: 'Макс',
       layer: 'Слой', liftArrived: 'Подъёмник прибыл! Бегите к нему!', liftLeft: 'Подъёмник ушёл без вас…', boarding: 'Держитесь…',
       objDone: 'Жар-кристаллы добыты! Награда!', supply: 'Ящик снабжения!', elite: 'Элита', layerTitle: 'Слой', descend: 'Спускаемся…',
       weapons: 'Оружие', perks: 'Умения', best: 'Рекорд', noVideo: 'Видео сейчас нет. Попробуйте позже.', bonus: 'Награда за победу',
     },
   };
 
-  root.GD_DATA = { DEPTHS, DWARVES, WEAPONS, PERKS, ENEMIES, FORGE, forgeCost, TEXT, RUN_TIME: 360 };
+  root.GD_DATA = { RARITY, MASTERY, DEPTHS, DWARVES, WEAPONS, PERKS, ENEMIES, FORGE, forgeCost, TEXT, RUN_TIME: 360 };
 })(this);
