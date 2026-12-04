@@ -346,7 +346,7 @@
       title: t(b.id), body: `<svg viewBox="0 0 48 48" width="84" height="84" style="margin:0 auto"><use href="#${b.icon}"/></svg><p>${t('boosterText', { n: BOOSTER_PRICE })}</p>`,
       buttons: [
         { text: icoText('i-video', t('watch')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) { S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); renderBoosters(); SND.coin(); } else toast(t('noReward')); } },
-        { text: icoText('i-coin', BOOSTER_PRICE), cls: 'gold', fn: () => { if (S.coins < BOOSTER_PRICE) { toast(t('notEnough')); return; } setCoins(S.coins - BOOSTER_PRICE, true); S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); closeModal(); renderBoosters(); SND.coin(); } },
+        { text: icoText('i-coin', BOOSTER_PRICE), cls: 'gold', fn: () => { if (S.coins < BOOSTER_PRICE) { window.Retention.coinShop() || toast(t('notEnough')); return; } setCoins(S.coins - BOOSTER_PRICE, true); S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); closeModal(); renderBoosters(); SND.coin(); } },
         { text: t('close'), cls: 'ghost', fn: closeModal },
       ],
     });
@@ -610,7 +610,7 @@
     const buttons = [];
     if (!G.continued) {
       buttons.push({ text: icoText('i-video', t('continueAd')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) meltIce(); else { toast(t('noReward')); loseLevel(); } } });
-      buttons.push({ text: icoText('i-coin', t('continueCoins', { n: CONTINUE_PRICE })), cls: 'gold', fn: () => { if (S.coins < CONTINUE_PRICE) { toast(t('notEnough')); return; } setCoins(S.coins - CONTINUE_PRICE, true); closeModal(); meltIce(); } });
+      buttons.push({ text: icoText('i-coin', t('continueCoins', { n: CONTINUE_PRICE })), cls: 'gold', fn: () => { if (S.coins < CONTINUE_PRICE) { window.Retention.coinShop() || toast(t('notEnough')); return; } setCoins(S.coins - CONTINUE_PRICE, true); closeModal(); meltIce(); } });
     }
     buttons.push({ row: [
       { text: t('map'), cls: 'ghost', fn: () => { closeModal(); afterLevel(G.n, () => show('map')); } },
@@ -1002,6 +1002,7 @@
     theme: { card: '#f4f9ff', text: '#1f3a63', sub: '#5a7398', accent: '#ffd84a', accentText: '#5a3a00', good: '#3fc46a', tile: 'rgba(40,90,160,.09)' },
     ready: () => S.unlocked > 1 || S.best > 0,
     grant: (n) => { setCoins(S.coins + n, true); SND.coin(); },
+    store: ADS && { canBuy: () => ADS.canBuy(), packs: () => ADS.coinPacks(), buy: (id) => ADS.buyCoins(id), onCoins: (fn) => ADS.onCoins(fn) },
     showRewarded: () => ADS.showRewarded(), toast,
     onBack: () => {
       if (document.querySelector('.ad-stub')) return true;
@@ -1011,6 +1012,8 @@
       return false;
     },
   });
+  // tapping the coin counter opens the coin shop (only in the Play Store app)
+  document.querySelectorAll('.coins').forEach((el) => el.addEventListener('click', () => { if (window.Retention.coinShop()) el.style.cursor = 'pointer'; }));
 
   // ---------- start ----------
   setCoins(S.coins);
