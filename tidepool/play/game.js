@@ -784,14 +784,14 @@
     $('shop-coins').innerHTML = COIN + '<b>' + save.coins + '</b>';
     const buy = $('shop-buy');
     buy.innerHTML = t('buyFor') + ' ' + BOOSTER_PRICE + ' ' + COIN;
-    buy.disabled = save.coins < BOOSTER_PRICE;
+    buy.disabled = save.coins < BOOSTER_PRICE && !window.Retention.canShop();
     $('shop-video').innerHTML = ICON.video + '<span>' + t('watchFree') + '</span>';
     $('shop').classList.remove('hidden');
   }
   function closeShop() { $('shop').classList.add('hidden'); if (G) renderBoosters(); }
   $('shop-close').addEventListener('click', () => { Sound.click(); closeShop(); });
   $('shop-buy').addEventListener('click', () => {
-    if (save.coins < BOOSTER_PRICE) { toast(t('notEnough'), true); return; }
+    if (save.coins < BOOSTER_PRICE) { window.Retention.coinShop() || toast(t('notEnough'), true); return; }
     Sound.collect();
     save.coins -= BOOSTER_PRICE;
     save.boosters[shopId]++;
@@ -1000,6 +1000,7 @@
     theme: { card: '#f2fbff', text: '#0f4566', sub: '#3e7598', accent: '#ffcf3a', accentText: '#5a3a00', good: '#ff5f8f', tile: 'rgba(15,69,102,.08)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>'; Sound.collect(); },
+    store: Ads() && { canBuy: () => Ads().canBuy(), packs: () => Ads().coinPacks(), buy: (id) => Ads().buyCoins(id), onCoins: (fn) => Ads().onCoins(fn) },
     showRewarded: () => (Ads() ? Ads().showRewarded() : Promise.resolve(true)), toast: (m) => toast(m, true),
     onBack: () => {
       if (document.querySelector('.ad-stub')) return true;
@@ -1015,6 +1016,8 @@
       return false;
     },
   });
+  // tapping the coin counter opens the coin shop (only in the Play Store app)
+  [$('coins')].forEach((el) => el.addEventListener('click', () => { if (window.Retention.coinShop()) el.style.cursor = 'pointer'; }));
   window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
   // a short vibration with the key sounds (Retention.buzz respects the Vibration setting)
   [[Sound, 'plop', 'tap'], [Sound, 'merge', 'good'], [Sound, 'win', 'big'], [Sound, 'lose', 'bad']].forEach(([o, k, kind]) => {

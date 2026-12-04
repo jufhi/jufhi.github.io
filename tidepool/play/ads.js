@@ -17,6 +17,8 @@
       rewarded: 'ca-app-pub-3940256099942544/5224354917',
     },
     removeAdsProduct: 'remove_ads',
+    // Consumable packs: create managed products with these ids in Play Console (prices are set there).
+    coinPacks: [{ id: 'coins_small', coins: 500 }, { id: 'coins_medium', coins: 1500 }, { id: 'coins_large', coins: 4000 }],
     // Interstitial rules
     firstInterstitialLevel: 8, // no interstitials before this level number
     levelsBetween: 3, // at most one interstitial every N finished levels
@@ -175,34 +177,57 @@
     try { await AdMob.showConsentForm(); return true; } catch (e) { return false; }
   }
 
-  // ---- Remove ads purchase (Google Play Billing via cordova-plugin-purchase) ----
+  // ---- Purchases (Google Play Billing via cordova-plugin-purchase) ----
+  // "Remove ads" is bought once; coin packs are consumable and can be bought again.
+  const coinPrice = {};
+  const coinListeners = [];
+  const packOf = (id) => CONFIG.coinPacks.find((p) => p.id === id);
+  function alreadyGranted(id) {
+    try {
+      const k = 'iap.granted', list = JSON.parse(localStorage.getItem(k) || '[]');
+      if (list.includes(id)) return true;
+      list.push(id); localStorage.setItem(k, JSON.stringify(list.slice(-200)));
+    } catch (e) { /* storage blocked: grant anyway */ }
+    return false;
+  }
   function initStore() {
     const P = root.CdvPurchase;
     if (!P || !native) return;
     const { store, ProductType, Platform } = P;
-    store.register([{ id: CONFIG.removeAdsProduct, type: ProductType.NON_CONSUMABLE, platform: Platform.GOOGLE_PLAY }]);
+    store.register([{ id: CONFIG.removeAdsProduct, type: ProductType.NON_CONSUMABLE, platform: Platform.GOOGLE_PLAY }]
+      .concat(CONFIG.coinPacks.map((p) => ({ id: p.id, type: ProductType.CONSUMABLE, platform: Platform.GOOGLE_PLAY }))));
     store.when()
       .productUpdated((p) => {
-        if (p.id !== CONFIG.removeAdsProduct) return;
         const offer = p.getOffer && p.getOffer();
-        state.price = offer && offer.pricingPhases && offer.pricingPhases[0] ? offer.pricingPhases[0].price : '';
-        if (p.owned) setNoAds(true);
+        const price = offer && offer.pricingPhases && offer.pricingPhases[0] ? offer.pricingPhases[0].price : '';
+        if (p.id === CONFIG.removeAdsProduct) { state.price = price; if (p.owned) setNoAds(true); }
+        else if (packOf(p.id)) coinPrice[p.id] = price;
         changed();
       })
       .approved((t) => t.verify())
       .verified((r) => r.finish())
-      .finished((t) => { if (t.products && t.products.some((x) => x.id === CONFIG.removeAdsProduct)) setNoAds(true); });
+      .finished((t) => {
+        (t.products || []).forEach((x) => {
+          if (x.id === CONFIG.removeAdsProduct) setNoAds(true);
+          const pack = packOf(x.id);
+          // a consumable is delivered once per transaction, even if the store reports it again
+          if (pack && !alreadyGranted(t.transactionId || (x.id + ':' + Date.now()))) coinListeners.forEach((f) => { try { f(pack.coins, pack.id); } catch (e) { /* ignore */ } });
+        });
+      });
     store.initialize([Platform.GOOGLE_PLAY]);
   }
-  async function buyRemoveAds() {
+  async function order(id) {
     const P = root.CdvPurchase;
     if (!P || !native) return 'unavailable';
-    const p = P.store.get(CONFIG.removeAdsProduct, P.Platform.GOOGLE_PLAY);
+    const p = P.store.get(id, P.Platform.GOOGLE_PLAY);
     const offer = p && p.getOffer();
     if (!offer) return 'unavailable';
     const err = await offer.order();
     return err ? 'failed' : 'ok';
   }
+  const buyRemoveAds = () => order(CONFIG.removeAdsProduct);
+  const buyCoins = (id) => order(id);
+  const coinPacks = () => CONFIG.coinPacks.map((p) => ({ id: p.id, coins: p.coins, price: coinPrice[p.id] || '' }));
   async function restore() {
     const P = root.CdvPurchase;
     if (!P || !native) return;
@@ -219,6 +244,7 @@
     canBuy: () => !!(root.CdvPurchase && native),
     hasPrivacySettings: () => !!AdMob,
     levelFinished, showRewarded, showBanner, hideBanner, privacySettings, buyRemoveAds, restore,
+    buyCoins, coinPacks, onCoins: (f) => coinListeners.push(f),
     onChange: (f) => listeners.push(f),
     _debugSetNoAds: setNoAds,
   };
