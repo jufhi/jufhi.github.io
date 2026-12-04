@@ -27,6 +27,11 @@ jobs:
         working-directory: grimdelve/android-app
         run: npm ci
 
+      - name: Patch plugins for the current Android Gradle plugin
+        working-directory: grimdelve/android-app
+        # The in-app review plugin still asks for proguard-android.txt, which new AGP versions reject.
+        run: sed -i "s/proguard-android.txt/proguard-android-optimize.txt/" node_modules/@capacitor-community/in-app-review/android/build.gradle
+
       - name: Copy the game into the Android project
         working-directory: grimdelve/android-app
         run: npx cap sync android
