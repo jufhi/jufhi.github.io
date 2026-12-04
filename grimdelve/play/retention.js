@@ -19,6 +19,7 @@
       note: 'Заходите каждый день: на 7-й день большой приз!', restart: 'Серия прервалась, начинаем с первого дня.',
       noVideo: 'Видео не досмотрено, вот обычная награда', got: '+{n}',
       exitTitle: 'Выйти из уровня?', exitText: 'Прогресс этого уровня не сохранится.', exitYes: 'Выйти', exitNo: 'Играть дальше',
+      shop: 'Монеты', best: 'Выгодно', thanks: 'Спасибо! +{n}', buyFail: 'Покупка не прошла', close: 'Закрыть', loading: '…',
       musicOn: 'Музыка: вкл', musicOff: 'Музыка: выкл', vibroOn: 'Вибрация: вкл', vibroOff: 'Вибрация: выкл',
     },
     en: {
@@ -26,6 +27,7 @@
       note: 'Come back every day: day 7 has a big prize!', restart: 'Your streak was broken, back to day 1.',
       noVideo: 'The video didn’t finish, here is the normal reward', got: '+{n}',
       exitTitle: 'Leave this level?', exitText: 'Progress on this level will be lost.', exitYes: 'Leave', exitNo: 'Keep playing',
+      shop: 'Coins', best: 'Best value', thanks: 'Thank you! +{n}', buyFail: 'The purchase didn’t go through', close: 'Close', loading: '…',
       musicOn: 'Music: on', musicOff: 'Music: off', vibroOn: 'Vibration: on', vibroOff: 'Vibration: off',
     },
   };
@@ -70,6 +72,12 @@
 .rt-ico{width:24px;height:24px}
 .rt-coin{width:20px;height:20px;flex:none}
 .rt-row{display:flex;gap:8px}.rt-row .rt-btn{flex:1}
+.rt-packs{display:flex;flex-direction:column;gap:8px;margin:6px 0 14px}
+.rt-pack{position:relative;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:16px;background:${th.tile}}
+.rt-pack .rt-stack{display:flex;width:58px;justify-content:center}.rt-pack .rt-stack .rt-coin{width:26px;height:26px;margin-left:-9px}
+.rt-pack b{flex:1;text-align:left;font-size:1.25rem;font-weight:900}
+.rt-pack .rt-btn{min-width:104px;padding:10px 12px;font-size:1rem}
+.rt-tag{position:absolute;left:10px;top:-8px;background:${th.good};color:${th.goodText};font-size:.68rem;font-weight:900;padding:2px 8px;border-radius:8px}
 @keyframes rt-fade{from{opacity:0}}
 @keyframes rt-pop{from{transform:scale(.7);opacity:0}}
 @keyframes rt-pulse{50%{transform:scale(1.06)}}`;
@@ -176,6 +184,34 @@
     const R = plugins.InAppReview;
     if (!R || !R.requestReview) return false;
     try { R.requestReview().catch(() => {}); } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  // ---------- coin shop (real-money packs, Google Play only) ----------
+  function canShop() { try { return !!(cfg && cfg.store && cfg.store.canBuy()); } catch (e) { return false; } }
+  function coinShop() {
+    if (!canShop() || stack.length) return false;
+    const coin = cfg.coinHtml || COIN;
+    const packs = cfg.store.packs();
+    let rows = '';
+    packs.forEach((p, i) => {
+      rows += '<div class="rt-pack">' + (i === packs.length - 1 ? '<span class="rt-tag">' + tx('best') + '</span>' : '') +
+        '<span class="rt-stack">' + coin.repeat(i + 1) + '</span><b>' + p.coins.toLocaleString() + '</b>' +
+        '<button class="rt-btn rt-main" data-id="' + p.id + '"' + (p.price ? '' : ' disabled') + '>' + (p.price || tx('loading')) + '</button></div>';
+    });
+    const w = open('<h3>' + (cfg.shopTitle || tx('shop')) + '</h3><div class="rt-packs">' + rows + '</div>' +
+      '<button class="rt-btn rt-plain" data-a="close" style="width:100%">' + tx('close') + '</button>');
+    w.el.querySelector('[data-a="close"]').onclick = () => close(w);
+    w.el.querySelectorAll('[data-id]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        let r = 'failed';
+        try { r = await cfg.store.buy(b.dataset.id); } catch (e) { r = 'failed'; }
+        b.disabled = false;
+        if (r === 'ok') close(w);
+        else if (r === 'failed' && cfg.toast) cfg.toast(tx('buyFail'));
+      };
+    });
     return true;
   }
 
@@ -298,6 +334,13 @@
     if (plugins.App && plugins.App.addListener) {
       try { plugins.App.addListener('backButton', back); } catch (e) { /* ignore */ }
     }
+    if (c.store && c.store.onCoins) {
+      c.store.onCoins((n) => {
+        try { cfg.grant(n, 0); } catch (e) { /* ignore */ }
+        if (cfg.toast) cfg.toast(tx('thanks', { n }));
+        buzz('big');
+      });
+    }
     if (c.music) {
       // Browsers and WebViews only allow sound after the first touch.
       const first = () => { root.removeEventListener('pointerdown', first, true); musicStart(); };
@@ -307,7 +350,7 @@
   }
 
   root.Retention = {
-    init, daily, dailyDue, confirm, back, win, review, buzz, duck, setMusic, setVibro, settingsButtons,
+    init, daily, dailyDue, confirm, back, win, review, buzz, coinShop, canShop, duck, setMusic, setVibro, settingsButtons,
     get music() { return st.music; }, get vibro() { return st.vibro; },
     isOpen: () => stack.length > 0,
     get state() { return st; },
