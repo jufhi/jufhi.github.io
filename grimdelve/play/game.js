@@ -1160,6 +1160,7 @@
     const bonus = won ? 40 * run.depth : 0;
     const gold = Math.floor(run.gold) + bonus;
     save.gold += gold; save.runs++;
+    if (won || run.t >= 90) window.Retention.win(); // a "good moment" for the Play rating prompt
     const b = save.best[run.depth] || { t: 0, won: false };
     save.best[run.depth] = { t: Math.max(b.t, Math.floor(run.t)), won: b.won || won };
     let unlocked = false;
@@ -1228,6 +1229,7 @@
     showScreen('menu');
     buildMenuScene(); refreshMenu();
     Ads.showBanner();
+    setTimeout(() => { if (mode === 'menu' && modal.classList.contains('hidden')) window.Retention.daily(); }, 600);
   }
   function startRun() {
     S.unlock();
@@ -1358,6 +1360,27 @@
     render();
     requestAnimationFrame(frame);
   }
+
+  // ---------- daily reward, Android Back, Play rating ----------
+  window.Retention.init({
+    key: 'grim', lang, rewards: [30, 40, 50, 70, 90, 120, 250], reviewAt: 6,
+    coinHtml: '<img class="rt-coin" src="' + A.icon('gold') + '" alt="">',
+    theme: { card: '#2a1d14', text: '#f3e6cf', sub: '#bda88a', accent: '#ffcf4a', accentText: '#4a2a00', good: '#4f9e3a', tile: 'rgba(255,220,160,.08)', back: 'rgba(0,0,0,.7)' },
+    ready: () => save.runs > 0,
+    grant: (n) => { save.gold += n; store(); refreshMenu(); S.play('gold'); },
+    showRewarded: () => Ads.showRewarded(), toast,
+    onBack: () => {
+      if (document.querySelector('.ad-stub')) return true;
+      if (!modal.classList.contains('hidden')) {
+        const b = $('closeset') || $('resumebtn') || $('tutok');
+        if (b) b.click();
+        return true; // level-up, revive and result windows wait for a choice
+      }
+      if (mode === 'game') { openPause(); return true; }
+      if (mode === 'forge' || mode === 'dwarves') { document.querySelector('#' + mode + ' .back').click(); return true; }
+      return false;
+    },
+  });
 
   goMenu();
   requestAnimationFrame(frame);
