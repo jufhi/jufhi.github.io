@@ -1091,10 +1091,11 @@
       st.over = true;
       const stars = L.starsFor(st.movesLeft, st.lv.moves);
       const i = st.idx;
+      const prevStars = save.stars[i] || 0;
       save.stars[i] = Math.max(save.stars[i] || 0, stars);
       save.best[i] = Math.max(save.best[i] || 0, st.score);
       save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
-      st.coinsWon = stars * 10;
+      st.coinsWon = Math.max(0, stars - prevStars) * 10; // replays pay only for new stars
       save.coins += st.coinsWon;
       persist();
       window.Retention.win();
