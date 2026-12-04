@@ -244,7 +244,7 @@
   // ---------- screens ----------
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
-    if (id === 'menu') Ads.showBanner(); else Ads.hideBanner();
+    if (id === 'menu') { Ads.showBanner(); setTimeout(() => { if ($('menu').classList.contains('active')) window.Retention.daily(); }, 500); } else Ads.hideBanner();
   }
   let toastTimer = 0;
   function toast(msg) {
@@ -612,6 +612,7 @@
     save.coins += coins;
     if (G.n === save.unlocked) save.unlocked = G.n + 1;
     persist();
+    window.Retention.win();
     SFX.win();
     for (let i = 0; i < G.s.jars.length; i++) if (G.s.jars[i].c.length) burst(i, G.s.jars[i].c[0]);
     let doubled = false;
@@ -911,6 +912,29 @@
     drawTip(time);
     requestAnimationFrame(frame);
   }
+
+  // ---------- daily reward, Android Back, Play rating ----------
+  const isOpen = (id) => !$(id).classList.contains('hidden');
+  window.Retention.init({
+    key: 'glowjar', lang: ru ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
+    theme: { card: '#2a1f6e', text: '#f4f1ff', sub: '#c4bcff', accent: '#ffe14d', accentText: '#3a2500', good: '#3fcf7a', tile: 'rgba(255,255,255,.1)' },
+    ready: () => save.unlocked > 1,
+    grant: (n) => { save.coins += n; persist(); updateCoins(); SFX.coin(); },
+    showRewarded: () => Ads.showRewarded(), toast,
+    onBack: () => {
+      if (document.querySelector('.ad-stub')) return true;
+      if (isOpen('shop')) { $('shop-close').click(); return true; }
+      if (isOpen('settings-modal')) { $('set-close').click(); return true; }
+      if (isOpen('tip')) { $('tip-ok').click(); return true; }
+      if (isOpen('modal')) return true; // a result window: the player picks a button
+      if ($('game').classList.contains('active')) {
+        if (G.over || G.moves === 0) $('back').click();
+        else window.Retention.confirm({ onYes: () => $('back').click() });
+        return true;
+      }
+      return false;
+    },
+  });
 
   // ---------- start ----------
   buildSky();
