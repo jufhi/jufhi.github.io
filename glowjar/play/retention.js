@@ -19,6 +19,7 @@
       note: 'Заходите каждый день: на 7-й день большой приз!', restart: 'Серия прервалась, начинаем с первого дня.',
       noVideo: 'Видео не досмотрено, вот обычная награда', got: '+{n}',
       exitTitle: 'Выйти из уровня?', exitText: 'Прогресс этого уровня не сохранится.', exitYes: 'Выйти', exitNo: 'Играть дальше',
+      chestTitle: 'Звёздный сундук', chestMore: 'Ещё {n}★ до сундука', chestText: 'Вы собрали {n}★! Внутри:', open: 'Открыть',
       shop: 'Монеты', best: 'Выгодно', thanks: 'Спасибо! +{n}', buyFail: 'Покупка не прошла', close: 'Закрыть', loading: '…',
       musicOn: 'Музыка: вкл', musicOff: 'Музыка: выкл', vibroOn: 'Вибрация: вкл', vibroOff: 'Вибрация: выкл',
     },
@@ -27,6 +28,7 @@
       note: 'Come back every day: day 7 has a big prize!', restart: 'Your streak was broken, back to day 1.',
       noVideo: 'The video didn’t finish, here is the normal reward', got: '+{n}',
       exitTitle: 'Leave this level?', exitText: 'Progress on this level will be lost.', exitYes: 'Leave', exitNo: 'Keep playing',
+      chestTitle: 'Star chest', chestMore: '{n} more ★ to the chest', chestText: 'You collected {n}★! Inside:', open: 'Open',
       shop: 'Coins', best: 'Best value', thanks: 'Thank you! +{n}', buyFail: 'The purchase didn’t go through', close: 'Close', loading: '…',
       musicOn: 'Music: on', musicOff: 'Music: off', vibroOn: 'Vibration: on', vibroOff: 'Vibration: off',
     },
@@ -72,6 +74,13 @@
 .rt-ico{width:24px;height:24px}
 .rt-coin{width:20px;height:20px;flex:none}
 .rt-row{display:flex;gap:8px}.rt-row .rt-btn{flex:1}
+.rt-chest{position:relative;flex:none;width:40px;height:40px;border:0;border-radius:50%;padding:0;cursor:pointer;background:rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.rt-chest svg{width:27px;height:27px}
+.rt-chest i{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font-style:normal;font-size:.62rem;font-weight:900;white-space:nowrap;padding:1px 5px;border-radius:7px;background:${th.card};color:${th.text};box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.rt-chest.ready{background:${th.accent};animation:rt-pulse 1.1s ease-in-out infinite}
+.rt-chest.ready i{background:${th.good};color:${th.goodText}}
+.rt-bigchest{width:110px;height:110px;margin:4px auto 6px;display:block;animation:rt-pulse 1.4s ease-in-out infinite}
+.rt-gain{display:flex;align-items:center;justify-content:center;gap:6px;font-size:1.6rem;font-weight:900;margin-bottom:14px}.rt-gain .rt-coin{width:30px;height:30px}
 .rt-packs{display:flex;flex-direction:column;gap:8px;margin:6px 0 14px}
 .rt-pack{position:relative;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:16px;background:${th.tile}}
 .rt-pack .rt-stack{display:flex;width:58px;justify-content:center}.rt-pack .rt-stack .rt-coin{width:26px;height:26px;margin-left:-9px}
@@ -185,6 +194,59 @@
     if (!R || !R.requestReview) return false;
     try { R.requestReview().catch(() => {}); } catch (e) { /* ignore */ }
     return true;
+  }
+
+  // ---------- star chest: a reward for every N stars collected on levels ----------
+  const CHEST_SVG = '<svg viewBox="0 0 48 48"><path d="M6 20h36v20a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="#b8702f" stroke="#5a3210" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 20c0-7 5-12 12-12h12c7 0 12 5 12 12z" fill="#d98a3a" stroke="#5a3210" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 24h36" stroke="#ffcf3a" stroke-width="3.5"/><rect x="20" y="19" width="8" height="10" rx="2" fill="#ffcf3a" stroke="#5a3210" stroke-width="2"/><path d="M14 9v34M34 9v34" stroke="#ffcf3a" stroke-width="2.6" opacity=".85"/></svg>';
+  let chestEl = null, chestTotal = 0;
+  function chestEvery() { return (cfg && cfg.chestEvery) || 30; }
+  function chestReward(k) { return Math.min(300, 100 + 25 * k) * ((cfg && cfg.chestScale) || 1); }
+  // Call when the menu is shown: total = all stars earned, box = where the chest button lives.
+  function starChest(total, box, before) {
+    if (!cfg || !box) return;
+    chestTotal = total;
+    if (!chestEl || !chestEl.isConnected) {
+      chestEl = document.createElement('button');
+      chestEl.className = 'rt-chest';
+      chestEl.setAttribute('aria-label', T.chestTitle);
+      chestEl.onclick = openChest;
+      if (before) box.insertBefore(chestEl, before); else box.appendChild(chestEl);
+    }
+    const got = st.chests || 0, need = (got + 1) * chestEvery();
+    const ready = total >= need;
+    chestEl.classList.toggle('ready', ready);
+    chestEl.innerHTML = CHEST_SVG + '<i>' + (ready ? '!' : (total - got * chestEvery()) + '/' + chestEvery() + '★') + '</i>';
+  }
+  function openChest() {
+    if (stack.length) return;
+    const got = st.chests || 0, need = (got + 1) * chestEvery();
+    if (chestTotal < need) { if (cfg.toast) cfg.toast(tx('chestMore', { n: need - chestTotal })); buzz('tap'); return; }
+    const amount = chestReward(got), coin = cfg.coinHtml || COIN, canVideo = !!cfg.showRewarded;
+    buzz('good');
+    const w = open('<h3>' + tx('chestTitle') + '</h3><p class="rt-sub">' + tx('chestText', { n: need }) + '</p>' + CHEST_SVG.replace('<svg ', '<svg class="rt-bigchest" ') +
+      '<div class="rt-gain">' + coin + '+' + amount + '</div><div class="rt-btns">' +
+      (canVideo ? '<button class="rt-btn rt-good" data-a="double">' + VIDEO + tx('double') + ' · ' + coin + (amount * 2) + '</button>' : '') +
+      '<button class="rt-btn ' + (canVideo ? 'rt-plain' : 'rt-main') + '" data-a="open">' + tx('open') + '</button></div>', () => take(1));
+    let done = false;
+    function take(mult) {
+      if (done) return;
+      done = true;
+      st.chests = got + 1; persist();
+      close(w);
+      try { cfg.grant(amount * mult, 0); } catch (e) { /* ignore */ }
+      buzz('big');
+      if (chestEl) starChest(chestTotal, chestEl.parentNode);
+    }
+    w.el.querySelector('[data-a="open"]').onclick = () => take(1);
+    const dbl = w.el.querySelector('[data-a="double"]');
+    if (dbl) dbl.onclick = async () => {
+      dbl.disabled = true; w.el.style.visibility = 'hidden';
+      let ok = false;
+      try { ok = await cfg.showRewarded(); } catch (e) { ok = false; }
+      w.el.style.visibility = '';
+      if (!ok && cfg.toast) cfg.toast(tx('noVideo'));
+      take(ok ? 2 : 1);
+    };
   }
 
   // ---------- coin shop (real-money packs, Google Play only) ----------
@@ -350,7 +412,7 @@
   }
 
   root.Retention = {
-    init, daily, dailyDue, confirm, back, win, review, buzz, coinShop, canShop, duck, setMusic, setVibro, settingsButtons,
+    init, daily, dailyDue, confirm, back, win, review, buzz, coinShop, canShop, starChest, duck, setMusic, setVibro, settingsButtons,
     get music() { return st.music; }, get vibro() { return st.vibro; },
     isOpen: () => stack.length > 0,
     get state() { return st; },

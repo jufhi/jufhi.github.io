@@ -259,6 +259,7 @@
   function starStr(n) { let s = ''; for (let i = 0; i < 3; i++) s += i < n ? '<b>★</b>' : '<i>★</i>'; return s; }
   function renderMenu() {
     updateCoins();
+    window.Retention.starChest(Object.values(save.stars).reduce((a, b) => a + (b || 0), 0), $('coins').parentNode, $('coins'));
     setSkyChapter(viewChapter);
     const first = viewChapter * PER_CHAPTER + 1;
     $('ch-num').textContent = t('chapter', { n: viewChapter + 1 });
