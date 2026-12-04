@@ -721,7 +721,7 @@
     save.stars[st.idx] = Math.max(prev, stars);
     if (n >= save.unlocked && n < LEVELS.length) save.unlocked = n + 1;
     else if (n === LEVELS.length) save.unlocked = Math.max(save.unlocked, n);
-    const coins = stars * 10;
+    const coins = Math.max(0, stars - prev) * 10; // replays pay only for new stars
     save.coins += coins;
     persist();
     window.Retention.win();
@@ -763,7 +763,8 @@
     const extra = $('modal-extra');
     extra.classList.remove('hidden');
     extra.disabled = false;
-    if (won) {
+    if (won && !coins) extra.classList.add('hidden');
+    else if (won) {
       extra.innerHTML = ICONS.video + T.doubleCoins;
       extra.onclick = async () => {
         extra.disabled = true;
