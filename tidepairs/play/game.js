@@ -730,7 +730,8 @@
     const cols = ['#ffd34a', '#5ef0d9', '#ff7eb6', '#9b5de5', '#ff8a2b', '#3a86ff'];
     for (let i = 0; i < 90; i++) fxItems.push({ type: 'confetti', x: r.width * Math.random(), y: -20 - Math.random() * 120, vx: (Math.random() - 0.5) * 80, vy: 60 + Math.random() * 120, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 10, flip: 4 + Math.random() * 6, color: cols[i % cols.length], t0: now() + Math.random() * 300, life: 2600 });
     for (let i = 0; i < 5; i++) setTimeout(() => burst(r.width * (0.2 + Math.random() * 0.6), r.height * (0.3 + Math.random() * 0.3), ['#ffd34a', '#5ef0d9', '#ff7eb6', '#9b5de5'][i % 4], 22), i * 140);
-    setTimeout(() => showModal(true, stars, coins), 900);
+    const s = st; // the player may leave for the map before the window opens
+    setTimeout(() => { if (st === s) showModal(true, stars, coins); }, 900);
   }
   function timeUp() {
     if (st.over) return;

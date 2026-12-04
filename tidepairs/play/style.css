@@ -229,6 +229,9 @@ canvas#board { touch-action: none; display: block; border-radius: 18px; }
   background: repeating-linear-gradient(45deg, #eefaff 0 12px, #d6effa 12px 24px); border-top: 2px solid #5cc3f0; }
 body.has-banner .banner-stub { display: flex; }
 body.has-banner #menu { padding-bottom: 66px; }
+/* In the app the real AdMob banner covers the bottom edge: hide the stand-in, keep the room. */
+body.native-banner .banner-stub { display: none !important; }
+body.native-banner #menu { padding-bottom: calc(var(--banner-h, 60px) + 8px); }
 .ad-stub { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.82); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ad-stub-box { width: 100%; max-width: 340px; text-align: center; color: #fff; padding: 28px 20px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.5); }
 .ad-stub-tag { display: inline-block; padding: 3px 10px; border-radius: 8px; background: #ffcf3a; color: #5a2a00; font-size: .75rem; letter-spacing: .1em; }
