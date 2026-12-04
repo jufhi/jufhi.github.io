@@ -310,6 +310,7 @@
     $('play').onclick = () => { Sound.click(); startLevel(cur); };
     show('menu');
     if (window.TwistyAds) window.TwistyAds.showBanner();
+    if (window.Retention && !document.body.classList.contains('shot')) setTimeout(() => { if ($('menu').classList.contains('active') && $('modal').classList.contains('hidden')) window.Retention.daily(); }, 1800);
     const map = $('map');
     map.scrollTop = pos[cur].y - map.clientHeight / 2;
   }
@@ -1096,6 +1097,7 @@
       st.coinsWon = stars * 10;
       save.coins += st.coinsWon;
       persist();
+      window.Retention.win();
       setTimeout(() => { if (state === st) { Sound.win(); FX.confetti(); showModal(true, stars); } }, 900);
     } else if (st.movesLeft <= 0) {
       st.over = true;
@@ -1373,6 +1375,30 @@
   }
   $('modal-map').addEventListener('click', async () => { Sound.click(); const st = state; await afterLevel(st); renderMenu(); });
   $('back').addEventListener('click', () => { Sound.click(); $('shop').classList.add('hidden'); if (state) state.over = true; state = null; renderMenu(); });
+
+  // ---------- daily reward, Android Back, Play rating ----------
+  const isOpen = (id) => !$(id).classList.contains('hidden');
+  window.Retention.init({
+    key: 'spinlet', lang: LANG, rewards: [20, 25, 30, 40, 50, 60, 120], coinHtml: COIN.replace('<svg ', '<svg class="rt-coin" '),
+    theme: { card: '#fffaf0', text: '#4a2e12', sub: '#8a6a45', accent: '#ffcf3a', accentText: '#5a3200', good: '#5cbf3a', tile: 'rgba(120,80,30,.1)' },
+    ready: () => save.unlocked > 1,
+    grant: (n) => { save.coins += n; persist(); $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>'; Sound.collect(); },
+    showRewarded: () => (window.TwistyAds ? window.TwistyAds.showRewarded() : Promise.resolve(true)),
+    toast: (m) => toast(m, true),
+    onBack: () => {
+      if (document.querySelector('.ad-stub')) return true;
+      if (isOpen('shop')) { $('shop-close').click(); return true; }
+      if (isOpen('settings-modal')) { $('set-close').click(); return true; }
+      if (isOpen('tip')) { $('tip-ok').click(); return true; }
+      if (isOpen('modal')) return true; // a result window: the player picks a button
+      if ($('game').classList.contains('active')) {
+        if (!state || state.over || state.movesLeft === state.lv.moves) $('back').click();
+        else window.Retention.confirm({ onYes: () => $('back').click() });
+        return true;
+      }
+      return false;
+    },
+  });
 
   // Hooks for taking store screenshots (only with ?shot in the URL).
   if (/[?&]shot\b/.test(location.search)) {
