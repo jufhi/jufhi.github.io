@@ -995,6 +995,7 @@
   const isOpen = (id) => !$(id).classList.contains('hidden');
   window.Retention.init({
     key: 'tidepool', lang: LANG, rewards: [20, 25, 30, 40, 50, 60, 120], coinHtml: COIN.replace('<svg ', '<svg class="rt-coin" '),
+    music: { bpm: 98, root: 65, scale: 'major', chords: [0, 5, 3, 4], lead: 'triangle' },
     theme: { card: '#f2fbff', text: '#0f4566', sub: '#3e7598', accent: '#ffcf3a', accentText: '#5a3a00', good: '#ff5f8f', tile: 'rgba(15,69,102,.08)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>'; Sound.collect(); },
@@ -1012,6 +1013,11 @@
       }
       return false;
     },
+  });
+  window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
+  // a short vibration with the key sounds (Retention.buzz respects the Vibration setting)
+  [[Sound, 'plop', 'tap'], [Sound, 'merge', 'good'], [Sound, 'win', 'big'], [Sound, 'lose', 'bad']].forEach(([o, k, kind]) => {
+    const f = o[k]; if (typeof f === 'function') o[k] = function () { window.Retention.buzz(kind); return f.apply(this, arguments); };
   });
 
   requestAnimationFrame(frame);

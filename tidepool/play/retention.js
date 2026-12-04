@@ -3,6 +3,8 @@
    - Android Back button: the game decides (pause, close a window, leave a level);
      on the main menu the app is sent to the background instead of being killed.
    - Google Play in-app review: asked after the Nth win (Google decides whether to show it).
+   - Background music: a soft generated loop (no files), its own on/off setting, quiet during ads.
+   - Vibration: short haptic taps through @capacitor/haptics (falls back to navigator.vibrate).
    Native parts use @capacitor/app and @capacitor-community/in-app-review when present and do
    nothing in a browser. Everything fails soft. */
 (function (root) {
@@ -17,18 +19,20 @@
       note: 'Заходите каждый день: на 7-й день большой приз!', restart: 'Серия прервалась, начинаем с первого дня.',
       noVideo: 'Видео не досмотрено, вот обычная награда', got: '+{n}',
       exitTitle: 'Выйти из уровня?', exitText: 'Прогресс этого уровня не сохранится.', exitYes: 'Выйти', exitNo: 'Играть дальше',
+      musicOn: 'Музыка: вкл', musicOff: 'Музыка: выкл', vibroOn: 'Вибрация: вкл', vibroOff: 'Вибрация: выкл',
     },
     en: {
       title: 'Daily reward', day: 'Day {n}', claim: 'Claim', double: '×2 with a video',
       note: 'Come back every day: day 7 has a big prize!', restart: 'Your streak was broken, back to day 1.',
       noVideo: 'The video didn’t finish, here is the normal reward', got: '+{n}',
       exitTitle: 'Leave this level?', exitText: 'Progress on this level will be lost.', exitYes: 'Leave', exitNo: 'Keep playing',
+      musicOn: 'Music: on', musicOff: 'Music: off', vibroOn: 'Vibration: on', vibroOff: 'Vibration: off',
     },
   };
   const COIN = '<svg viewBox="0 0 24 24" class="rt-coin"><circle cx="12" cy="12" r="10" fill="#f4b528"/><circle cx="12" cy="12" r="7.2" fill="#ffd44a"/><path d="M12 7.5v9M9.5 9.5h4a1.6 1.6 0 010 3.2h-3a1.6 1.6 0 000 3.2h4" fill="none" stroke="#c98a0c" stroke-width="1.7" stroke-linecap="round"/></svg>';
   const VIDEO = '<svg viewBox="0 0 24 24" class="rt-ico"><rect x="2.5" y="5" width="19" height="14" rx="3.5" fill="currentColor" opacity=".25"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
 
-  let cfg = null, T = TXT.en, st = { last: '', streak: 0, wins: 0, asked: 0 }, dailyShown = false;
+  let cfg = null, T = TXT.en, st = { last: '', streak: 0, wins: 0, asked: 0, music: true, vibro: true }, dailyShown = false;
   const stack = []; // open windows, topmost last: { el, onBack }
 
   function key() { return cfg.key + '.retention'; }
@@ -175,6 +179,117 @@
     return true;
   }
 
+  // ---------- vibration ----------
+  const BUZZ = { tap: ['LIGHT', 12], good: ['MEDIUM', 22], big: ['HEAVY', [30, 40, 30]], bad: ['MEDIUM', [40, 30, 40]] };
+  // kind: tap | good | big | bad, or a duration in ms. Respects the vibration setting unless force is set.
+  function buzz(kind, force) {
+    if (!force && (!st.vibro || (cfg && cfg.ownVibration))) return;
+    const k = typeof kind === 'number' ? ['MEDIUM', kind] : BUZZ[kind] || BUZZ.tap;
+    const H = plugins.Haptics;
+    try {
+      if (H) {
+        if (Array.isArray(k[1])) H.vibrate({ duration: k[1].reduce((a, b) => a + b, 0) });
+        else if (typeof kind === 'number') H.vibrate({ duration: kind });
+        else H.impact({ style: k[0] });
+      } else if (navigator.vibrate) navigator.vibrate(k[1]);
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------- background music (generated, no audio files) ----------
+  const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], lydian: [0, 2, 4, 6, 7, 9, 11], pent: [0, 2, 4, 7, 9, 12, 14] };
+  const M = { ac: null, out: null, timer: 0, next: 0, step: 0, bar: 0, ducked: false, prev: 4, started: false };
+  const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  function note(freq, t0, dur, type, vol, attack, dest) {
+    const o = M.ac.createOscillator(), g = M.ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(dest || M.out);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function musicSetup() {
+    if (M.ac) return true;
+    try { M.ac = new (root.AudioContext || root.webkitAudioContext)(); } catch (e) { return false; }
+    const ac = M.ac;
+    M.master = ac.createGain(); M.master.gain.value = 0;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = (cfg.music && cfg.music.bright) || 2600;
+    const dl = ac.createDelay(1); dl.delayTime.value = 0.36;
+    const fb = ac.createGain(); fb.gain.value = 0.28;
+    M.out = ac.createGain(); M.out.gain.value = 1;
+    M.out.connect(lp); lp.connect(M.master);
+    lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(M.master);
+    M.master.connect(ac.destination);
+    return true;
+  }
+  // Schedules one 8th-note step: pad chord at bar start, bass on beats 1 and 3, a wandering melody.
+  function musicStep(t) {
+    const m = cfg.music, sc = SCALES[m.scale] || SCALES.major, chords = m.chords || [0, 5, 3, 4];
+    const beat = 60 / m.bpm / 2; // 8th note
+    const deg = chords[M.bar % chords.length];
+    const tone = (d, oct) => m.root + 12 * (oct || 0) + sc[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    const s = M.step % 8;
+    if (s === 0) [0, 2, 4].forEach((k) => note(midi(tone(deg + k, 0)), t, beat * 8.4, m.pad || 'sine', 0.05, beat * 2.5));
+    if (s === 0 || s === 4) note(midi(tone(deg, -1)), t, beat * 3.5, 'triangle', m.bass == null ? 0.09 : m.bass, 0.02);
+    const density = m.density == null ? 0.55 : m.density;
+    if (Math.random() < density && !(s === 7 && Math.random() < 0.5)) {
+      // step to a nearby chord tone most of the time, so the line sounds calm and connected
+      const pool = [deg, deg + 2, deg + 4, deg + 7, deg + 9];
+      let pick = pool.reduce((a, b) => (Math.abs(b - M.prev) < Math.abs(a - M.prev) && Math.random() < 0.7 ? b : a), pool[Math.floor(Math.random() * pool.length)]);
+      if (Math.random() < 0.25) pick += Math.random() < 0.5 ? 1 : -1;
+      M.prev = pick;
+      note(midi(tone(pick, 1)), t, beat * (m.lead === 'sine' ? 3 : 2.2), m.lead || 'triangle', m.leadVol || 0.045, 0.01);
+    }
+    M.step++;
+    if (M.step % 8 === 0) M.bar++;
+    return beat;
+  }
+  function musicTick() {
+    if (!M.ac || M.ac.state !== 'running') return;
+    while (M.next < M.ac.currentTime + 0.3) M.next += musicStep(M.next);
+  }
+  function musicLevel() {
+    if (!M.ac) return;
+    const want = st.music && !M.ducked && !document.hidden ? ((cfg.music && cfg.music.volume) || 0.55) : 0;
+    const t = M.ac.currentTime;
+    M.master.gain.cancelScheduledValues(t);
+    M.master.gain.setValueAtTime(M.master.gain.value, t);
+    M.master.gain.linearRampToValueAtTime(want, t + (want ? 1.5 : 0.3));
+  }
+  function musicStart() {
+    if (!cfg || !cfg.music || !st.music) return;
+    if (!musicSetup()) return;
+    if (M.ac.state === 'suspended') M.ac.resume();
+    if (!M.timer) { M.next = M.ac.currentTime + 0.1; M.timer = setInterval(musicTick, 90); }
+    musicLevel();
+  }
+  function musicStop() {
+    if (!M.ac) return;
+    musicLevel();
+    setTimeout(() => { if (M.ac && (!st.music || document.hidden)) { clearInterval(M.timer); M.timer = 0; M.ac.suspend(); } }, 400);
+  }
+  // Quiet the music while a video ad plays.
+  function duck(on) { M.ducked = !!on; if (M.ac) musicLevel(); }
+  function setMusic(on) { st.music = !!on; persist(); if (on) musicStart(); else musicStop(); }
+  function setVibro(on) { st.vibro = !!on; persist(); if (on) buzz('good'); }
+  // Adds "Music" and "Vibration" switches to a settings window (box), styled like its buttons (cls).
+  function settingsButtons(box, cls, opts) {
+    opts = opts || {};
+    const mk = (getOn, set, on, off) => {
+      const b = document.createElement('button');
+      b.className = cls || '';
+      const paint = () => { b.textContent = getOn() ? T[on] : T[off]; };
+      b.onclick = () => { set(!getOn()); paint(); if (opts.click) opts.click(); };
+      paint();
+      return b;
+    };
+    const out = [];
+    if (cfg.music) out.push(mk(() => st.music, setMusic, 'musicOn', 'musicOff'));
+    if (!cfg.ownVibration) out.push(mk(() => st.vibro, setVibro, 'vibroOn', 'vibroOff'));
+    out.forEach((b) => (opts.before ? box.insertBefore(b, opts.before) : box.appendChild(b)));
+    return out;
+  }
+
   function init(c) {
     cfg = c;
     T = TXT[c.lang === 'ru' ? 'ru' : 'en'];
@@ -183,10 +298,17 @@
     if (plugins.App && plugins.App.addListener) {
       try { plugins.App.addListener('backButton', back); } catch (e) { /* ignore */ }
     }
+    if (c.music) {
+      // Browsers and WebViews only allow sound after the first touch.
+      const first = () => { root.removeEventListener('pointerdown', first, true); musicStart(); };
+      root.addEventListener('pointerdown', first, true);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) musicStop(); else if (M.ac) musicStart(); });
+    }
   }
 
   root.Retention = {
-    init, daily, dailyDue, confirm, back, win, review,
+    init, daily, dailyDue, confirm, back, win, review, buzz, duck, setMusic, setVibro, settingsButtons,
+    get music() { return st.music; }, get vibro() { return st.vibro; },
     isOpen: () => stack.length > 0,
     get state() { return st; },
   };

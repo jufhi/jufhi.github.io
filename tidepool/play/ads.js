@@ -114,6 +114,7 @@
     // Count the break before showing, so a second call while the ad is open does nothing.
     state.levelsSince = 0;
     state.lastShown = now;
+    duck(true);
     if (AdMob) {
       try { await AdMob.showInterstitial(); } catch (e) { /* ignore */ }
       interReady = false;
@@ -121,12 +122,16 @@
     } else {
       await webOverlay('interstitial');
     }
+    duck(false);
     state.lastShown = Date.now();
   }
 
   // Shows a rewarded video. Resolves true only if the player earned the reward.
+  const duck = (on) => { try { if (root.Retention) root.Retention.duck(on); } catch (e) { /* ignore */ } };
+
   async function showRewarded() {
     let earned = false;
+    duck(true);
     if (AdMob) {
       if (!rewardReady) await prepareRewarded();
       try {
@@ -141,6 +146,7 @@
     // A rewarded view also counts as a break, so no interstitial right after it.
     state.lastShown = Date.now();
     state.levelsSince = 0;
+    duck(false);
     return earned;
   }
 
