@@ -819,10 +819,11 @@
       const ratio = s.movesLeft / G.lv.moves;
       const stars = ratio >= 0.3 ? 3 : ratio >= 0.12 ? 2 : 1;
       const i = G.idx;
+      const prevStars = save.stars[i] || 0;
       save.stars[i] = Math.max(save.stars[i] || 0, stars);
       save.best[i] = Math.max(save.best[i] || 0, s.score);
       save.unlocked = Math.max(save.unlocked, i + 2);
-      G.coinsWon = stars * 10;
+      G.coinsWon = Math.max(0, stars - prevStars) * 10; // replays pay only for new stars
       save.coins += G.coinsWon;
       persist();
       window.Retention.win();
@@ -881,7 +882,7 @@
         else el.classList.add('off');
       });
       $('modal-text').innerHTML = (last ? t('allDone') + '<br>' : '') + t('score') + ': <b>' + s.score + '</b><span class="coin-gain">' + COIN + '+<span id="cw">' + G.coinsWon + '</span></span>';
-      extra.classList.remove('hidden');
+      extra.classList.toggle('hidden', !G.coinsWon);
       extra.innerHTML = ICON.video + '<span>' + t('double') + '</span>';
       extra.onclick = async () => {
         Sound.click();
