@@ -607,7 +607,7 @@
   function win() {
     const stars = currentStars();
     const prev = save.stars[G.n] || 0;
-    const coins = stars * 10;
+    const coins = Math.max(0, stars - prev) * 10; // replays pay only for new stars
     save.stars[G.n] = Math.max(prev, stars);
     save.coins += coins;
     if (G.n === save.unlocked) save.unlocked = G.n + 1;
@@ -626,7 +626,7 @@
     openModal({
       title: T.winTitles[Math.floor(Math.random() * T.winTitles.length)],
       stars, text: t('winText', { c: coins }),
-      extra: t('double'),
+      extra: coins ? t('double') : null,
       alt: t('levels'), main: last ? t('levels') : t('next'),
       onMain: () => after(true), onAlt: () => after(false),
       onExtra: async () => {
