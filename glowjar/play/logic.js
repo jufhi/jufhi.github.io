@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  // Level format: { c: capacity, j: ["abcd", "ABcd", ""], l: {jarIndex: jarsToSeal}, p: par }
+  // Level format: { c: capacity, j: ["abcd", "ABcd", ""], l: {jarIndex: jarsToSeal}, k: {jarIndex: color}, m: moveLimit, p: par }
   // Lowercase letter = awake firefly of that color, uppercase = sleeping (color hidden).
   // Strings go bottom -> top. l: jar covered by a leaf until that many jars are sealed.
   function parse(lv) {
@@ -16,13 +16,16 @@
       }
       // the top firefly is always awake
       if (h.length) h[h.length - 1] = false;
-      return { c, h, lock: (lv.l && lv.l[i]) || 0 };
+      const jar = { c, h, lock: (lv.l && lv.l[i]) || 0 };
+      // k: a tinted jar that only lets in fireflies of one color
+      if (lv.k && lv.k[i] != null) jar.t = lv.k[i];
+      return jar;
     });
     return { cap: lv.c || 4, jars };
   }
 
   function clone(s) {
-    return { cap: s.cap, jars: s.jars.map((j) => ({ c: j.c.slice(), h: j.h.slice(), lock: j.lock })) };
+    return { cap: s.cap, jars: s.jars.map((j) => { const o = { c: j.c.slice(), h: j.h.slice(), lock: j.lock }; if (j.t != null) o.t = j.t; return o; }) };
   }
 
   function isFullMono(s, j) {
@@ -63,6 +66,7 @@
     const space = s.cap - B.c.length;
     if (space <= 0) return 0;
     if (B.c.length && B.c[B.c.length - 1] !== A.c[A.c.length - 1]) return 0;
+    if (B.t != null && B.t !== A.c[A.c.length - 1]) return 0;
     return Math.min(topRun(A), space);
   }
 
@@ -123,7 +127,7 @@
     const sealed = sealedCount(s);
     const open = [], locked = [];
     s.jars.forEach((j, i) => {
-      const str = String.fromCharCode.apply(null, j.c.map((x) => x + 97));
+      const str = (j.t != null ? '#' + j.t + ':' : '') + String.fromCharCode.apply(null, j.c.map((x) => x + 97));
       if (isLocked(s, i, sealed)) locked.push(i + ':' + str); else open.push(str);
     });
     open.sort();

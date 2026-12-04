@@ -306,6 +306,36 @@
     ctx.restore();
   }
 
+  // Tinted jar: a colored glass band plus a badge with the color's mark. Only that color may enter.
+  function tint(ctx, x, y, w, h, color, t) {
+    const C = COLORS[color];
+    const pulse = 0.75 + 0.25 * Math.sin((t || 0) * 2.4 + color);
+    ctx.save();
+    jarPath(ctx, x, y, w, h);
+    ctx.clip();
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, hexA(C.glow, 0));
+    g.addColorStop(1, hexA(C.glow, 0.22 * pulse));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    ctx.save();
+    jarPath(ctx, x, y, w, h);
+    ctx.lineWidth = Math.max(2.5, w * 0.07);
+    ctx.strokeStyle = hexA(C.glow, 0.8 * pulse);
+    ctx.shadowColor = C.glow; ctx.shadowBlur = w * 0.25;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // badge under the jar
+    const r = Math.max(7, w * 0.2), bx = x + w / 2, by = y + h + r * 0.9;
+    ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fillStyle = C.glow; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = C.deep; ctx.stroke();
+    ctx.fillStyle = C.deep;
+    symbol(ctx, color, bx, by, r * 1.1);
+    ctx.restore();
+  }
+
   // Cork lid. drop: 0 (above) .. 1 (in place)
   function lid(ctx, x, y, w, drop) {
     const off = (1 - drop) * -w * 0.9;
@@ -404,5 +434,5 @@
     firefly(ctx, 5, S * 0.17, S * 0.6, r * 0.8, { t: 0.3, tilt: -0.3 });
   }
 
-  root.GlowArt = { COLORS, firefly, jarBack, jarFront, lid, leaf, drawIcon, hexA, roundRect, symbol };
+  root.GlowArt = { COLORS, firefly, jarBack, jarFront, lid, leaf, tint, drawIcon, hexA, roundRect, symbol };
 })(this);

@@ -190,3 +190,7 @@ body.native-banner #menu { padding-bottom: calc(var(--banner-h, 60px) + 8px); }
 .card { background: radial-gradient(ellipse at 50% 0%, rgba(120,90,220,.55), transparent 60%), linear-gradient(180deg, rgba(52,40,128,.97), rgba(26,20,72,.97)); }
 .card::before { content: ''; position: absolute; inset: 6px; border-radius: 22px; border: 1px dashed rgba(255,225,77,.18); pointer-events: none; }
 .party { position: absolute; inset: -40px; pointer-events: none; z-index: -1; }
+.pill.limited { box-shadow: 0 0 0 2px rgba(255,225,77,.55) inset; }
+.pill.low { animation: lowpulse 0.9s ease-in-out infinite; }
+.pill.low b { color: #ff7a7a; }
+@keyframes lowpulse { 50% { box-shadow: 0 0 0 2px rgba(255,90,90,.9) inset, 0 0 14px rgba(255,90,90,.5); } }

@@ -17,6 +17,7 @@ LEVELS.forEach((lv, idx) => {
   if (s.jars.length > 14) problems.push('too many jars');
   if (s.jars.some((j) => j.c.length > s.cap)) problems.push('overfull jar');
   if (L.isWon(s)) problems.push('already solved');
+  if (lv.m && lv.m < lv.p) problems.push('move limit below par');
   if (s.jars.some((j, i) => L.isSealed(s, i))) problems.push('starts with a closed jar');
   const sol = L.solve(s, { maxNodes: 300000 }) || L.solve(s, { maxNodes: 300000, weight: 4 });
   if (!sol) problems.push('NOT SOLVABLE');

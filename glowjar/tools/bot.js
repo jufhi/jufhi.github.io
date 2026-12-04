@@ -17,6 +17,7 @@ function play(level, rand, maxMoves) {
   let s = L.parse(level);
   let last = null;
   const visits = new Map();
+  const limited = !!maxMoves;
   maxMoves = maxMoves || 300;
   for (let step = 0; step < maxMoves; step++) {
     if (L.isWon(s)) return { won: true, moves: step };
@@ -43,14 +44,15 @@ function play(level, rand, maxMoves) {
     visits.set(k, v);
     if (v > 4) return { won: false, moves: step, loop: true };
   }
-  return { won: false, moves: maxMoves };
+  if (limited && L.isWon(s)) return { won: true, moves: maxMoves };
+  return { won: false, moves: maxMoves, out: limited };
 }
 
 function winRate(level, trials, seed) {
   const rand = rng(seed || 12345);
   let w = 0, mv = 0;
   for (let i = 0; i < trials; i++) {
-    const r = play(level, rand);
+    const r = play(level, rand, level.m || 0);
     if (r.won) { w++; mv += r.moves; }
   }
   return { rate: w / trials, avgMoves: w ? mv / w : 0 };

@@ -31,6 +31,9 @@
       tipTallT: 'Tall jars', tipTall: 'These jars hold five fireflies. Fill them up to close them.',
       tipBoostT: 'Helpers', tipBoost: 'Stuck? Undo a move, ask for a hint, or add an empty jar. Watch a short video to get more.',
       rewardFail: 'The video didn’t finish, so no reward this time',
+      tipTintT: 'Colored jars', tipTint: 'A glowing jar lets in only fireflies of its own color. Plan where the others go!',
+      tipLimitT: 'Move limit', tipLimit: 'Some levels give you a limited number of moves. The counter shows how many are left.',
+      movesLeft: 'Left', outTitle: 'Out of moves', outText: 'So close! Get 5 more moves and finish the level.', more5: '+5 moves',
       chapters: ['Moonlit Meadow', 'Lily Pond', 'Old Mill', 'Birch Grove', 'Willow River', 'Mossy Hollow', 'Lighthouse Cliffs', 'Mountain Pass', 'Starfall Field', 'Aurora Lake'],
       allDone: 'You lit up every jar! New levels are coming soon.',
     },
@@ -55,6 +58,9 @@
       tipTallT: 'Высокие банки', tipTall: 'В эти банки помещается пять светлячков. Заполните их, чтобы закрыть.',
       tipBoostT: 'Помощники', tipBoost: 'Застряли? Отмените ход, возьмите подсказку или добавьте пустую банку. Ещё можно получить за короткое видео.',
       rewardFail: 'Видео не досмотрено, награды нет',
+      tipTintT: 'Цветные банки', tipTint: 'Светящаяся банка пускает только светлячков своего цвета. Подумайте, куда деть остальных!',
+      tipLimitT: 'Лимит ходов', tipLimit: 'На некоторых уровнях число ходов ограничено. Счётчик показывает, сколько осталось.',
+      movesLeft: 'Осталось', outTitle: 'Ходы кончились', outText: 'Почти получилось! Возьмите 5 ходов и пройдите уровень.', more5: '+5 ходов',
       chapters: ['Лунный луг', 'Пруд с кувшинками', 'Старая мельница', 'Берёзовая роща', 'Ивовая река', 'Мшистая лощина', 'Скалы у маяка', 'Горный перевал', 'Поле звездопада', 'Озеро сияния'],
       allDone: 'Вы зажгли все банки! Скоро будут новые уровни.',
     },
@@ -290,7 +296,7 @@
   // ---------- game state ----------
   const board = $('board'), bx = board.getContext('2d');
   const G = {
-    n: 1, lv: null, s: null, hist: [], moves: 0, sel: -1, usedJar: false, over: false,
+    n: 1, lv: null, s: null, hist: [], moves: 0, limit: 0, sel: -1, usedJar: false, over: false,
     flights: [], seals: {}, leaves: {}, parts: [], shakes: {}, hint: null, busyUntil: 0, coach: 0, lay: null, born: {}, party: null, selT: 0,
   };
 
@@ -300,7 +306,7 @@
     session++;
     G.n = n; G.lv = LEVELS[n - 1];
     G.s = L.parse(G.lv);
-    G.hist = []; G.moves = 0; G.sel = -1; G.usedJar = false; G.over = false;
+    G.hist = []; G.moves = 0; G.limit = G.lv.m || 0; G.sel = -1; G.usedJar = false; G.over = false;
     G.flights = []; G.seals = {}; G.leaves = {}; G.parts = []; G.shakes = {}; G.hint = null; G.born = {}; G.party = null;
     G.coach = n <= 2 ? n : 0;
     setSkyChapter(Math.floor((n - 1) / PER_CHAPTER));
@@ -314,8 +320,11 @@
     updateCoach();
     if (n === 1) setTimeout(() => showHint(true), 600);
     // first-time tips for new things
-    const tipFor = { 3: 'boost', 21: 'sleep', 41: 'leaf', 61: 'tall' };
-    if (tipFor[n] && !save.tips[tipFor[n]]) setTimeout(() => showTip(tipFor[n]), 350);
+    const tipFor = { 3: 'boost', 21: 'sleep', 41: 'leaf', 61: 'tall', 81: 'tint' };
+    let tip = tipFor[n];
+    if (!tip && G.lv.m && !save.tips.limit) tip = 'limit';
+    if (!tip && G.lv.k && !save.tips.tint) tip = 'tint';
+    if (tip && !save.tips[tip]) setTimeout(() => showTip(tip), 350);
   }
 
   function updateCoach() {
@@ -336,7 +345,10 @@
     return s;
   }
   function updateHud() {
-    $('moves').textContent = G.moves;
+    $('moves').textContent = G.limit ? Math.max(0, G.limit - G.moves) : G.moves;
+    $('moves-label').textContent = G.limit ? t('movesLeft') : t('moves');
+    $('moves').parentNode.classList.toggle('limited', !!G.limit);
+    $('moves').parentNode.classList.toggle('low', !!G.limit && G.limit - G.moves <= 3);
     const s = currentStars();
     $('star-hint').innerHTML = '★★★'.split('').map((c, i) => (i < s ? c : '<i>' + c + '</i>')).join('');
   }
@@ -460,7 +472,8 @@
       setTimeout(() => { if (ses === session) startParty(); }, (last - t0) * 1000 + 450);
     } else {
       const moves = L.legalMoves(G.s).filter((m) => !L.isPointless(G.s, m));
-      if (!moves.length) setTimeout(() => { if (!G.over && G.s === r.state) stuck(); }, (last - t0) * 1000 + 450);
+      if (G.limit && G.moves >= G.limit) setTimeout(() => { if (!G.over && G.s === r.state) outOfMoves(); }, (last - t0) * 1000 + 450);
+      else if (!moves.length) setTimeout(() => { if (!G.over && G.s === r.state) stuck(); }, (last - t0) * 1000 + 450);
       else if (G.n === 1) setTimeout(() => { if (G.s === r.state) showHint(true); }, (last - t0) * 1000 + 200);
     }
   }
@@ -657,12 +670,29 @@
     });
   }
 
+  function outOfMoves() {
+    SFX.err();
+    openModal({
+      title: t('outTitle'), stars: null, text: t('outText'),
+      extra: t('more5'),
+      alt: t('retry'), main: t('undoFree'),
+      onMain: () => { undo(); },
+      onAlt: () => startLevel(G.n),
+      onExtra: async () => {
+        closeModal();
+        const ok = await Ads.showRewarded();
+        if (!ok) { toast(t('rewardFail')); outOfMoves(); return; }
+        G.limit += 5; updateHud(); SFX.coin();
+      },
+    });
+  }
+
   $('back').onclick = () => { SFX.click(); G.over = true; session++; viewChapter = Math.floor((G.n - 1) / PER_CHAPTER); renderMenu(); show('menu'); };
   $('restart').onclick = () => { SFX.click(); startLevel(G.n); };
 
   // ---------- tips ----------
   function showTip(kind) {
-    const map = { sleep: ['tipSleepT', 'tipSleep'], leaf: ['tipLeafT', 'tipLeaf'], tall: ['tipTallT', 'tipTall'], boost: ['tipBoostT', 'tipBoost'] };
+    const map = { tint: ['tipTintT', 'tipTint'], limit: ['tipLimitT', 'tipLimit'], sleep: ['tipSleepT', 'tipSleep'], leaf: ['tipLeafT', 'tipLeaf'], tall: ['tipTallT', 'tipTall'], boost: ['tipBoostT', 'tipBoost'] };
     $('tip-title').textContent = t(map[kind][0]);
     $('tip-text').textContent = t(map[kind][1]);
     tipKind = kind;
@@ -684,6 +714,20 @@
       const w = 60, h = 110, x = 120, y = 22;
       A.jarBack(tx, x, y, w, h); A.jarFront(tx, x, y, w, h);
       A.leaf(tx, x, y, w, h, 1, time, 0);
+    } else if (tipKind === 'tint') {
+      const w = 52, h = 100, x = 124, y = 14;
+      A.jarBack(tx, x, y, w, h);
+      for (let k = 0; k < 2; k++) A.firefly(tx, 3, x + w / 2, y + h - 18 - k * 26, 11, { t: time, phase: k });
+      A.jarFront(tx, x, y, w, h); A.tint(tx, x, y, w, h, 3, time);
+      A.firefly(tx, 0, 60, 70, 14, { t: time, phase: 2 });
+      tx.strokeStyle = '#ff4a55'; tx.lineWidth = 5; tx.lineCap = 'round';
+      tx.beginPath(); tx.moveTo(45, 55); tx.lineTo(75, 85); tx.moveTo(75, 55); tx.lineTo(45, 85); tx.stroke();
+      A.firefly(tx, 3, 240, 70, 14, { t: time, phase: 3 });
+    } else if (tipKind === 'limit') {
+      tx.fillStyle = '#ffe14d'; tx.font = '900 64px Nunito, sans-serif'; tx.textAlign = 'center';
+      const n = 5 - Math.floor(time % 5);
+      tx.fillText(String(n), 150, 100);
+      tx.font = '800 18px Nunito, sans-serif'; tx.fillStyle = '#f4f1ff'; tx.fillText(t('movesLeft'), 150, 132);
     } else if (tipKind === 'tall') {
       const w = 44, h = 132, x = 128, y = 12;
       A.jarBack(tx, x, y, w, h, 2, 0.8);
@@ -766,6 +810,7 @@
         A.firefly(bx, J.c[k], px, py, ir, { t: time, phase: i * 1.7 + k * 0.9, sleeping: J.h[k], lifted: isLift, flap: isLift, happy: sealed });
       }
       A.jarFront(bx, x, y, w, h, { selected: G.sel === i, target: targets.has(i) });
+      if (J.t != null && !sealed) A.tint(bx, x, y, w, h, J.t, time);
       if (sealed && !party) A.lid(bx, x, y, w, lidK);
       else if (sealed && party) {
         const k = Math.min(1, (time - party.t0) / 0.5);

@@ -23,7 +23,7 @@ function recipe(n) {
   const i = (n - 1) % PER_CHAPTER;                     // 0..19
   const hard = i % 5 === 4;                            // every 5th level is harder
   const t = i / (PER_CHAPTER - 1);
-  const r = { colors: 4, empties: 2, cap: 4, hidden: 0, lock: 0, lockEmpty: false, hard };
+  const r = { colors: 4, empties: 2, cap: 4, hidden: 0, lock: 0, lockEmpty: false, hard, tint: 0, tintFull: false, limit: false };
   const span = (a, b) => Math.round(a + (b - a) * t) + (hard ? 1 : 0);
   switch (ch) {
     case 0: r.colors = n <= 5 ? 3 : n <= 10 ? 4 : span(4, 6); break;
@@ -37,11 +37,17 @@ function recipe(n) {
     case 8: r.colors = span(10, 12); r.hidden = i % 2 ? 1 : 0.6; break;
     default: r.colors = span(10, 12); r.cap = i % 3 === 0 ? 5 : 4; r.hidden = 0.8; r.lock = i % 2 ? 2 : 0; r.lockEmpty = i % 4 === 1; break;
   }
+  // Colored jars (only one color may enter) from chapter 5, move limits from level 26.
+  if (ch === 4) r.tint = i % 2 === 0 ? 1 : 0;
+  if (ch === 5) { r.tint = i % 3 !== 1 ? 1 : 0; r.tintFull = i % 3 === 2; }
+  if (ch === 6) { r.tint = 1; r.tintFull = i % 2 === 1; }
+  if (ch >= 7) { r.tint = i % 4 === 3 ? 2 : i % 4 === 1 ? 0 : 1; r.tintFull = i % 2 === 0; }
+  if (n >= 26) r.limit = hard || (ch >= 2 && i % 3 === 2) || (ch >= 5 && i % 2 === 1) || (ch >= 8 && i % 4 !== 0);
   if (r.cap === 5 && r.colors > 9) r.colors = 9;
   r.colors = Math.min(r.colors, 12);
   // Target win rate of the casual bot: slowly harder, hard levels much harder.
   const prog = (n - 1) / (TOTAL - 1);
-  r.target = Math.max(0.12, 0.92 - 0.65 * Math.pow(prog, 0.7) - 0.08 * t);
+  r.target = Math.max(0.08, 0.88 - 0.72 * Math.pow(prog, 0.6) - 0.1 * t);
   if (hard) r.target *= 0.55;
   if (i === 0) r.target = Math.min(0.95, r.target + 0.25); // new mechanic: gentle start
   return r;
@@ -68,6 +74,20 @@ function makeCandidate(r, rand) {
     const ch = String.fromCharCode(97 + x);
     return (k < j.length - 1 && rand() < r.hidden) ? ch.toUpperCase() : ch;
   }).join(''));
+  const tints = {};
+  if (r.tint) {
+    // a colored jar: one empty jar (or a full one, from chapter 6) lets in only one color
+    const pick = [];
+    if (r.tintFull) pick.push(Math.floor(rand() * r.colors));
+    if (!r.tintFull || r.tint > 1) pick.push(strs.length - 1);
+    if (r.tint > 1 && pick.length < 2) pick.push(Math.floor(rand() * r.colors));
+    const used = new Set();
+    for (const idx of pick) {
+      if (tints[idx] != null) continue;
+      let c; do { c = Math.floor(rand() * r.colors); } while (used.has(c));
+      used.add(c); tints[idx] = c;
+    }
+  }
   if (r.lock) {
     // cover one jar with a leaf: either an empty one or a full one
     const idx = r.lockEmpty ? strs.length - 1 : Math.floor(rand() * r.colors);
@@ -80,6 +100,7 @@ function makeCandidate(r, rand) {
     [order[k], order[x]] = [order[x], order[k]];
   }
   lv.j = order.map((k) => strs[k]);
+  if (r.tint) { lv.k = {}; for (const idx in tints) lv.k[order.indexOf(+idx)] = tints[idx]; }
   if (lv.l) {
     const old = +Object.keys(lv.l)[0];
     lv.l = { [order.indexOf(old)]: r.lock };
@@ -106,6 +127,7 @@ function buildLevel(n) {
     if (!sol) sol = L.solve(L.parse(lv), { maxNodes: 150000, weight: 4 });
     if (!sol) continue;
     ok++;
+    if (r.limit) lv.m = Math.round(sol.length * (r.hard ? 1.12 : 1.25)) + (r.hard ? 2 : 3);
     const wr = winRate(lv, 30, n * 31 + tries);
     const err = Math.abs(wr.rate - r.target);
     if (err < bestErr) { bestErr = err; best = Object.assign({}, lv, { p: sol.length, _rate: wr.rate }); }
@@ -128,6 +150,8 @@ if (isMainThread) {
       const lv = out[n];
       const clean = { c: lv.c, j: lv.j };
       if (lv.l) clean.l = lv.l;
+      if (lv.k) clean.k = lv.k;
+      if (lv.m) clean.m = lv.m;
       clean.p = lv.p;
       if (lv.h) clean.h = 1;
       lines.push('  ' + JSON.stringify(clean) + ', // ' + n + ' bot ' + Math.round(lv._rate * 100) + '%');
