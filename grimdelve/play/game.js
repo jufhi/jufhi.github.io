@@ -214,6 +214,8 @@
     document.body.classList.remove('fade'); void document.body.offsetWidth; document.body.classList.add('fade');
     setTimeout(() => document.body.classList.remove('fade'), 1200);
     showBig(tr('layerTitle') + ' ' + n + ' / ' + LAYERS + (n === LAYERS ? ' ☠' : ''), 1800);
+    quest('layer', n, true);
+    if (n > 1) window.Retention.buzz('good');
   }
   function carve(cx, cy, rad) {
     for (let ty = cy - rad; ty <= cy + rad; ty++) for (let tx = cx - rad; tx <= cx + rad; tx++) {
@@ -336,12 +338,13 @@
     chips(x, y, ty, 7);
     S.play('crumble', 70);
     if (!drops) return;
+    quest('dig', 1);
     const gv = 1 + Math.floor((run.depth - 1) / 2);
     if (ty === GOLD) { const n = 2 + (Math.random() < 0.5 ? 1 : 0); for (let k = 0; k < n; k++) drop(x, y, 'gold', gv); }
     else if (ty === CRYSTAL) { drop(x, y, 'big', 6); drop(x, y, 'gem', 1); }
     else if (ty === CHEST) openChest(x, y);
     else if (ty === EMBER) {
-      run.embers++;
+      run.embers++; quest('ember', 1);
       flash(x, y, 90, 0.5); ring(x, y, 50, '#ff8a3a', 0.4); S.play('gold');
       for (let k = 0; k < 14; k++) part(x, y, (Math.random() - 0.5) * 220, (Math.random() - 0.5) * 220, 0.6, k % 2 ? '#ff8a3a' : '#ffe08a', 3, 0, true);
       text(x, y - 16, run.embers + ' / ' + EMBER_GOAL, '#ffb070', 14);
@@ -528,6 +531,7 @@
   }
   function killEnemy(e) {
     run.kills++;
+    quest('kill', 1); if (e.elite) quest('elite', 1);
     ring(e.x, e.y, e.r * 2.6, 'rgba(255,240,210,.9)', 0.3);
     S.play('kill', 40);
     const col = { mite: '#7a4a96', bat: '#5a4248', spit: '#6fae3a', puff: '#d95a48', golem: '#77706a', boss: '#7a4a96' }[e.type];
@@ -550,6 +554,7 @@
     if (p.inv > 0 || run.over) return;
     p.hp -= dmg; p.inv = 0.7; run.shake = Math.max(run.shake, 5);
     S.play('hurt', 120);
+    window.Retention.buzz('tap');
     if (p.hp <= 0) { p.hp = 0; playerDown(); }
   }
 
@@ -1249,6 +1254,7 @@
   function openLevelUp(kind) {
     paused = true;
     if (kind === 'level') S.play('level'); else S.play('chest');
+    window.Retention.buzz('good');
     const choices = buildChoices(3);
     let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div>';
     choices.forEach((o, k) => { h += choiceHtml(o, k); });
@@ -1267,6 +1273,7 @@
     if (rb) rb.addEventListener('click', () => { run.rerolls--; closeModal(); openLevelUp(kind); });
   }
   function openChest(x, y) {
+    quest('chest', 1);
     run.gold += (8 + 4 * run.di) * run.stats.greed;
     for (let k = 0; k < 4; k++) drop(x, y, 'gold', 1 + Math.floor(run.di / 2));
     flash(x, y, 120, 0.6); ring(x, y, 90, '#ffd35a', 0.5);
@@ -1327,6 +1334,8 @@
     const gold = Math.floor(run.gold) + bonus;
     save.gold += gold; save.runs++;
     if (won || run.t >= 90) window.Retention.win(); // a "good moment" for the Play rating prompt
+    quest('gold', gold); quest('run', 1); if (won) quest('win', 1);
+    window.Retention.buzz(won ? 'big' : 'bad');
     const b = save.best[run.depth] || { t: 0, won: false };
     save.best[run.depth] = { t: Math.max(b.t, Math.floor(run.t)), won: b.won || won };
     let unlocked = false;
@@ -1385,6 +1394,7 @@
     $('dprev').disabled = d <= 1;
     $('dnext').disabled = d >= save.unlocked;
     $('goldtotal').textContent = save.gold;
+    if ($('questbtn')) refreshExtras();
     document.querySelectorAll('.goldtotal2').forEach((el) => { el.textContent = save.gold; });
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
     $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56);
@@ -1453,6 +1463,8 @@
       : '<button class="btn gold" id="buyads">' + tr('removeAds') + (Ads.price ? ' · ' + esc(Ads.price) : '') + '</button>';
     openModal('<h3>' + tr('settings') + '</h3>' +
       '<div class="setrow"><span>' + tr('sound') + '</span><button class="btn dark" id="sndbtn">' + tr(save.sound ? 'on' : 'off') + '</button></div>' +
+      '<div class="setrow"><span>' + (lang === 'ru' ? 'Музыка' : 'Music') + '</span><button class="btn dark" id="musbtn">' + tr(window.Retention.music ? 'on' : 'off') + '</button></div>' +
+      '<div class="setrow"><span>' + (lang === 'ru' ? 'Вибрация' : 'Vibration') + '</span><button class="btn dark" id="vibbtn">' + tr(window.Retention.vibro ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + tr('language') + '</span><button class="btn dark" id="langbtn">' + (lang === 'ru' ? 'Русский' : 'English') + '</button></div>' +
       '<div class="btns">' + adsLine +
       (Ads.canBuy() ? '<button class="btn dark" id="restorebtn">' + tr('restore') + '</button>' : '') +
@@ -1460,6 +1472,8 @@
       '<button class="linkbtn" id="privbtn">' + tr('privacy') + '</button>' +
       '<button class="btn gold" id="closeset">' + tr('close') + '</button></div>');
     $('sndbtn').onclick = () => { save.sound = !save.sound; S.enabled = save.sound; store(); openSettings(); };
+    $('musbtn').onclick = () => { window.Retention.setMusic(!window.Retention.music); openSettings(); };
+    $('vibbtn').onclick = () => { window.Retention.setVibro(!window.Retention.vibro); openSettings(); };
     $('langbtn').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; save.lang = lang; store(); refreshMenu(); openSettings(); };
     const ba = $('buyads');
     if (ba) ba.onclick = async () => {
@@ -1528,8 +1542,100 @@
     requestAnimationFrame(frame);
   }
 
+  // ---------- daily quests and the free video chest ----------
+  const QUESTS = [
+    { id: 'kill', n: [120, 250, 400], r: 60 }, { id: 'dig', n: [60, 120, 200], r: 50 }, { id: 'ember', n: [5, 10, 15], r: 70 },
+    { id: 'chest', n: [2, 3, 5], r: 60 }, { id: 'elite', n: [3, 6, 10], r: 80 }, { id: 'layer', n: [2, 3, 4], r: 90, max: true },
+    { id: 'gold', n: [150, 300, 500], r: 60 }, { id: 'run', n: [2, 3, 4], r: 50 }, { id: 'win', n: [1, 1, 1], r: 150 },
+  ];
+  const QTXT = {
+    ru: { title: 'Задания дня', kill: 'Победите врагов: {n}', dig: 'Раскопайте блоков: {n}', ember: 'Соберите угольки: {n}', chest: 'Откройте сундуки: {n}',
+      elite: 'Победите элитных врагов: {n}', layer: 'Спуститесь на слой {n}', gold: 'Принесите золота за забеги: {n}', run: 'Сыграйте забегов: {n}', win: 'Победите босса глубины',
+      claim: 'Забрать', done: 'Получено', newDay: 'Новые задания завтра', btn: 'Задания', chestFree: 'Бесплатный сундук', chestIn: 'Сундук через {t}', chestGot: 'В сундуке +{n} золота!', noVideo: 'Видео не досмотрено' },
+    en: { title: 'Daily quests', kill: 'Defeat enemies: {n}', dig: 'Dig blocks: {n}', ember: 'Collect embers: {n}', chest: 'Open chests: {n}',
+      elite: 'Defeat elite enemies: {n}', layer: 'Reach layer {n}', gold: 'Bring back gold from runs: {n}', run: 'Play runs: {n}', win: 'Defeat a depth boss',
+      claim: 'Claim', done: 'Claimed', newDay: 'New quests tomorrow', btn: 'Quests', chestFree: 'Free chest', chestIn: 'Chest in {t}', chestGot: 'The chest had +{n} gold!', noVideo: 'The video didn’t finish' },
+  };
+  const qt = (k, v) => String((QTXT[lang] || QTXT.en)[k]).replace(/\{(\w+)\}/g, (_, x) => (v && v[x] != null ? v[x] : ''));
+  function dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function questsToday() {
+    const day = dayKey();
+    if (!save.q || save.q.day !== day) {
+      // three different quests a day, chosen by the date so they stay put after a restart
+      let seed = 0; for (const c of day) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+      seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed = (seed ^ (seed >>> 13)) >>> 0;
+      const pool = QUESTS.filter((q) => q.id !== 'win' || save.runs >= 3);
+      const tier = Math.min(2, Math.floor((save.unlocked - 1) / 2));
+      const list = [];
+      while (list.length < 3) {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+        const q = pool[(seed >>> 16) % pool.length];
+        if (!list.some((x) => x.id === q.id)) list.push({ id: q.id, n: q.n[tier], have: 0, r: q.r + 20 * tier, got: false, max: !!q.max });
+      }
+      save.q = { day, list };
+      store();
+    }
+    return save.q.list;
+  }
+  // progress for every quest of this kind (max: keep the highest value instead of adding)
+  function quest(id, v, max) {
+    const list = questsToday();
+    for (const q of list) if (q.id === id && !q.got) q.have = max ? Math.max(q.have, v) : q.have + v;
+    // saved with the run's gold in endRun; mid-run progress is cheap to lose
+  }
+  function questsReady() { return questsToday().filter((q) => !q.got && q.have >= q.n).length; }
+  function openQuests() {
+    const list = questsToday();
+    let h = '<h3>' + qt('title') + '</h3><div class="quests">';
+    list.forEach((q, k) => {
+      const ok = q.have >= q.n, f = Math.min(1, q.have / q.n);
+      h += '<div class="quest' + (q.got ? ' got' : '') + '"><div class="qtext">' + esc(qt(q.id, { n: q.n })) + '<div class="qbar"><i style="width:' + Math.round(f * 100) + '%"></i></div>' +
+        '<span class="qnum">' + Math.min(q.have, q.n) + ' / ' + q.n + '</span></div>' +
+        (q.got ? '<span class="qdone">✓</span>' : '<button class="btn ' + (ok ? 'green' : 'dark') + '" data-k="' + k + '"' + (ok ? '' : ' disabled') + '><img src="' + A.icon('gold') + '" alt="">' + q.r + '</button>') + '</div>';
+    });
+    h += '</div><div class="sub">' + qt('newDay') + '</div><div class="btns"><button class="btn gold" id="closeset">' + tr('close') + '</button></div>';
+    openModal(h);
+    card.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => {
+      const q = list[+b.dataset.k];
+      if (q.got || q.have < q.n) return;
+      q.got = true; save.gold += q.r; store();
+      S.play('chest'); window.Retention.buzz('good');
+      refreshMenu(); openQuests();
+    }));
+    $('closeset').onclick = () => { closeModal(); refreshMenu(); };
+  }
+  const CHEST_COOLDOWN = 4 * 3600 * 1000;
+  function chestLeft() { return Math.max(0, (save.vchest || 0) + CHEST_COOLDOWN - Date.now()); }
+  function refreshExtras() {
+    const n = questsReady();
+    $('questbtn').innerHTML = '<span>' + qt('btn') + '</span>' + (n ? '<i class="badge">' + n + '</i>' : '');
+    const left = chestLeft(), cb = $('chestbtn');
+    if (left <= 0) { cb.disabled = false; cb.innerHTML = '<img src="' + A.icon('gold') + '" alt=""><span>' + qt('chestFree') + ' ▶</span>'; }
+    else {
+      const m = Math.ceil(left / 60000);
+      cb.disabled = true; cb.innerHTML = '<span>' + qt('chestIn', { t: m >= 60 ? Math.floor(m / 60) + (lang === 'ru' ? ' ч ' : 'h ') + (m % 60) + (lang === 'ru' ? ' мин' : 'm') : m + (lang === 'ru' ? ' мин' : 'm') }) + '</span>';
+    }
+  }
+  $('questbtn').onclick = () => { S.play('click'); openQuests(); };
+  $('chestbtn').onclick = async () => {
+    if (chestLeft() > 0) return;
+    S.play('click');
+    const cb = $('chestbtn'); cb.disabled = true;
+    const ok = await Ads.showRewarded();
+    if (!ok) { toast(qt('noVideo')); refreshExtras(); return; }
+    const g = 40 + 25 * save.unlocked;
+    save.gold += g; save.vchest = Date.now(); store();
+    S.play('chest'); window.Retention.buzz('big'); toast(qt('chestGot', { n: g }));
+    refreshMenu();
+  };
+  setInterval(() => { if (mode === 'menu') refreshExtras(); }, 30000);
+  $('goldtotal').parentNode.addEventListener('click', () => window.Retention.coinShop());
+
   // ---------- daily reward, Android Back, Play rating ----------
   window.Retention.init({
+    music: { bpm: 72, root: 45, scale: 'minor', chords: [0, 0, 5, 6], pad: 'triangle', lead: 'sine', leadVol: 0.05, density: 0.35, bass: 0.11, bright: 1500 },
+    shopTitle: lang === 'ru' ? 'Золото' : 'Gold',
+    store: Ads.coinPacks && { canBuy: () => Ads.canBuy(), packs: () => Ads.coinPacks(), buy: (id) => Ads.buyCoins(id), onCoins: (fn) => Ads.onCoins(fn) },
     key: 'grim', lang, rewards: [30, 40, 50, 70, 90, 120, 250], reviewAt: 6,
     coinHtml: '<img class="rt-coin" src="' + A.icon('gold') + '" alt="">',
     theme: { card: '#2a1d14', text: '#f3e6cf', sub: '#bda88a', accent: '#ffcf4a', accentText: '#4a2a00', good: '#4f9e3a', tile: 'rgba(255,220,160,.08)', back: 'rgba(0,0,0,.7)' },
