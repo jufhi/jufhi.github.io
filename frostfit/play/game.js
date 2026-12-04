@@ -119,7 +119,7 @@
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
     if (id === 'game') { ADS.hideBanner(); requestAnimationFrame(() => { resize(); }); }
     else ADS.showBanner();
-    if (id === 'menu') renderMenu();
+    if (id === 'menu') { renderMenu(); setTimeout(() => { if (screen === 'menu' && $('modal').classList.contains('hidden')) window.Retention.daily(); }, 500); }
     if (id === 'map') renderMap();
   }
 
@@ -341,6 +341,7 @@
 
   function buyBooster(b) {
     modal({
+      back: closeModal,
       title: t(b.id), body: `<svg viewBox="0 0 48 48" width="84" height="84" style="margin:0 auto"><use href="#${b.icon}"/></svg><p>${t('boosterText', { n: BOOSTER_PRICE })}</p>`,
       buttons: [
         { text: icoText('i-video', t('watch')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) { S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); renderBoosters(); SND.coin(); } else toast(t('noReward')); } },
@@ -579,6 +580,7 @@
     const coins = 5 + stars * 5;
     setCoins(S.coins + coins, true);
     save();
+    window.Retention.win();
     SND.win(); confetti(); buddyMood('wow');
     modal({
       title: t('win'), ribbon: 'win', mascot: 'happy',
@@ -648,7 +650,7 @@
     SND.pick();
     if (G.mode === 'classic') { saveClassic(); show('menu'); return; }
     if (G.pieces === 0 || G.over) { show('map'); return; }
-    modal({ title: t('levelN', { n: G.n }), body: `<p>${t('exitQ')}</p>`, buttons: [{ row: [
+    modal({ back: closeModal, title: t('levelN', { n: G.n }), body: `<p>${t('exitQ')}</p>`, buttons: [{ row: [
       { text: t('exit'), cls: 'ghost', fn: () => { closeModal(); show('map'); } },
       { text: t('stay'), cls: 'green', fn: closeModal },
     ] }] });
@@ -679,6 +681,7 @@
   function tip(textKey, id, then) {
     S.tips[id] = true; save();
     modal({
+      back: () => { closeModal(); if (then) then(); },
       title: t('newTip'), body: `<canvas class="tip" width="440" height="240"></canvas><p>${t(textKey)}</p>`,
       buttons: [{ text: t('gotIt'), cls: 'green', fn: () => { closeModal(); if (then) then(); } }],
     });
@@ -709,7 +712,9 @@
 
   // ---------- modal / toast ----------
   function icoText(icon, text) { return `<span class="ico"><svg viewBox="0 0 24 24"><use href="#${icon}"/></svg>${text}</span>`; }
+  let modalBack = null; // what Android Back does while this window is open (null: nothing)
   function modal(o) {
+    modalBack = o.back || null;
     $('modal-title').textContent = o.title;
     $('modal-title').className = 'ribbon' + (o.ribbon ? ' ' + o.ribbon : '');
     $('modal-body').innerHTML = o.body || '';
@@ -757,7 +762,7 @@
     if (ADS.native) buttons.push({ text: t('restore'), cls: 'ghost', fn: () => ADS.restore() });
     if (ADS.hasPrivacySettings()) buttons.push({ text: t('privacy'), cls: 'ghost', fn: () => ADS.privacySettings() });
     buttons.push({ text: t('close'), cls: '', fn: closeModal });
-    modal({ title: t('settings'), body: `<p class="set-note"><a href="https://jufhi.github.io/frostfit/privacy-policy.html" target="_blank" rel="noopener">${t('policy')}</a> · Spinlet Games</p>`, buttons });
+    modal({ back: closeModal, title: t('settings'), body: `<p class="set-note"><a href="https://jufhi.github.io/frostfit/privacy-policy.html" target="_blank" rel="noopener">${t('policy')}</a> · Spinlet Games</p>`, buttons });
   }
   ADS.onChange(() => { if (ADS.noAds) ADS.hideBanner(); });
 
@@ -984,6 +989,22 @@
     drawFx(time);
     requestAnimationFrame(frame);
   }
+
+  // ---------- daily reward, Android Back, Play rating ----------
+  window.Retention.init({
+    key: 'frostfit', lang: RU ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
+    theme: { card: '#f4f9ff', text: '#1f3a63', sub: '#5a7398', accent: '#ffd84a', accentText: '#5a3a00', good: '#3fc46a', tile: 'rgba(40,90,160,.09)' },
+    ready: () => S.unlocked > 1 || S.best > 0,
+    grant: (n) => { setCoins(S.coins + n, true); SND.coin(); },
+    showRewarded: () => ADS.showRewarded(), toast,
+    onBack: () => {
+      if (document.querySelector('.ad-stub')) return true;
+      if (!$('modal').classList.contains('hidden')) { if (modalBack) { SND.pick(); modalBack(); } return true; }
+      if (screen === 'game') { $('game-back').click(); return true; }
+      if (screen === 'map') { $('map-back').click(); return true; }
+      return false;
+    },
+  });
 
   // ---------- start ----------
   setCoins(S.coins);
