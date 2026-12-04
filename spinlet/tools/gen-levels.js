@@ -25,7 +25,7 @@ const CHAPTERS = [
 const PER_CHAPTER = 20;
 
 // When each mechanic first appears (1-based level number) and its tip id.
-const INTRO = { ice: 11, holes: 21, crate: 31, ice2: 46, lock: 56, crate2: 71 };
+const INTRO = { ice: 11, holes: 21, crate: 31, ice2: 46, lock: 56, crate2: 71, honey: 101 };
 
 // Hole shapes ('#' = no cell). Symmetric, every column keeps at least 4 cells.
 const SHAPES = [
@@ -46,11 +46,12 @@ function tierFor(n) {
   const p = (n - 1) % PER_CHAPTER; // 0..19 within chapter
   const ch = Math.floor((n - 1) / PER_CHAPTER);
   const slide = Math.min(0.12, ch * 0.015); // later chapters a bit tougher overall
-  if (p === 19) return { name: 'boss', target: 0.3 };
-  if (p === 9) return { name: 'hard', target: 0.4 };
-  if (p === 0 || p === 10) return { name: 'easy', target: 0.88 - slide / 2 };
+  const slide2 = Math.min(0.16, ch * 0.02);
+  if (p === 19) return { name: 'boss', target: 0.2 };
+  if (p === 9) return { name: 'hard', target: 0.28 };
+  if (p === 0 || p === 10) return { name: 'easy', target: 0.82 - slide2 / 2 };
   const within = (p % 10) / 9; // 0..1 within a half chapter
-  return { name: 'normal', target: 0.8 - within * 0.15 - slide };
+  return { name: 'normal', target: 0.7 - within * 0.18 - slide2 };
 }
 
 function mirrorSet(rand, count, rowsFrom, rowsTo) {
@@ -66,13 +67,14 @@ function mirrorSet(rand, count, rowsFrom, rowsTo) {
   return cells;
 }
 
-function buildLevel(n) {
-  const rand = L.seeded(n * 7919 + 17);
+function buildLevel(n, salt) {
+  const rand = L.seeded(n * 7919 + 17 + (salt || 0) * 100003);
   const tier = Object.values(INTRO).includes(n) ? { name: 'easy', target: 0.85 } : tierFor(n);
   const has = (m) => n >= INTRO[m];
   const isIntro = (m) => n === INTRO[m];
   let colors = 5;
   if (n > 40 && (tier.name === 'hard' || tier.name === 'boss')) colors = 6;
+  if (n > 80 && tier.name === 'normal' && rand() < Math.min(0.6, (n - 80) / 120)) colors = 6;
 
   const rows = [];
   for (let r = 0; r < ROWS; r++) rows.push('.'.repeat(COLS).split(''));
@@ -89,8 +91,9 @@ function buildLevel(n) {
   if (has('ice')) pool.push('ice', 'ice');
   if (has('crate')) pool.push('crate', 'crate');
   if (has('lock')) pool.push('lock');
+  if (has('honey')) pool.push('honey', 'honey');
   let kind = pool[Math.floor(rand() * pool.length)];
-  for (const m of ['ice', 'crate', 'lock']) if (isIntro(m)) kind = m;
+  for (const m of ['ice', 'crate', 'lock', 'honey']) if (isIntro(m)) kind = m;
   if (isIntro('ice2')) kind = 'ice';
   if (isIntro('crate2')) kind = 'crate';
   if (n <= 10) kind = 'collect';
@@ -123,11 +126,21 @@ function buildLevel(n) {
       if (free(r, c)) rows[r][c] = 'l';
     }
   }
+  if (kind === 'honey' || (has('honey') && kind !== 'honey' && rand() < 0.15)) {
+    const count = isIntro('honey') ? 2 : Math.min(8, (kind === 'honey' ? 2 : 2) + Math.floor((n - 100) / 30) + (big ? 2 : 0));
+    const cells = mirrorSet(rand, count, isIntro('honey') ? 6 : 3, 7);
+    for (const k of cells) {
+      const r = Math.floor(k / COLS), c = k % COLS;
+      if (free(r, c)) rows[r][c] = 'h';
+    }
+  }
   const layout = rows.map((r) => r.join(''));
   const iceCount = layout.join('').replace(/[^iI]/g, '').length;
   const crateCount = layout.join('').replace(/[^cC]/g, '').length;
   if (iceCount) goals.ice = iceCount;
   if (crateCount) goals.crate = crateCount;
+  const honeyCount = layout.join('').replace(/[^h]/g, '').length;
+  if (honeyCount) goals.honey = honeyCount;
 
   // color goals: always one on collect levels, sometimes alongside obstacles
   const wantColors = kind === 'lock' ? 1 + (rand() < 0.4 ? 1 : 0) : kind === 'collect' ? (n <= 3 ? 1 : 1 + Math.floor(rand() * Math.min(3, 1 + n / 15)))
@@ -148,6 +161,7 @@ function buildLevel(n) {
 function botRun(lv, cap) {
   const g = L.newBoard(lv.colors, L.seeded(lv.seed), lv.layout);
   const need = Object.assign({}, lv.goals);
+  const rand = Math.random;
   for (let m = 1; m <= cap; m++) {
     let best = null, bestV = -1;
     for (let pr = 1; pr < ROWS; pr++) for (let pc = 1; pc < COLS; pc++) {
@@ -160,8 +174,10 @@ function botRun(lv, cap) {
     for (const k of Object.keys(need)) {
       if (k === 'ice') need.ice -= res.iceCleared;
       else if (k === 'crate') need.crate -= res.cratesBroken;
+      else if (k === 'honey') need.honey -= res.honeyBroken;
       else need[k] -= res.colors[k];
     }
+    if (need.honey > 0 && !res.honeyBroken && L.spreadHoney(g, rand)) need.honey++;
     if (Object.values(need).every((v) => v <= 0)) return m;
   }
   return Infinity;
@@ -190,7 +206,7 @@ function tune(lv, runs) {
   const cap = 60;
   const minMoves = MIN_MOVES[lv.tier] || 16;
   const maxMoves = 32;
-  const colorKeys = () => Object.keys(lv.goals).filter((k) => k !== 'ice' && k !== 'crate');
+  const colorKeys = () => Object.keys(lv.goals).filter((k) => k !== 'ice' && k !== 'crate' && k !== 'honey');
   for (let attempt = 0; attempt < 12; attempt++) {
     const needed = [];
     for (let i = 0; i < runs; i++) needed.push(botRun(lv, cap));
@@ -211,12 +227,14 @@ function tune(lv, runs) {
       continue;
     }
     // too hard: less fruit first, then fewer obstacles, then fewer colors
-    if (colorKeys().length && (attempt < 2 || !(lv.goals.ice || lv.goals.crate))) {
+    if (colorKeys().length && (attempt < 2 || !(lv.goals.ice || lv.goals.crate || lv.goals.honey))) {
       for (const k of colorKeys()) lv.goals[k] = Math.max(6, Math.round(lv.goals[k] * 0.8));
     } else if (!lv.tip && lv.goals.ice && thinOut(lv, 'Ii', 'ice')) {
       // thinned ice
     } else if (!lv.tip && lv.goals.crate && thinOut(lv, 'Cc', 'crate')) {
       // thinned crates
+    } else if (!lv.tip && lv.goals.honey > 2 && thinOut(lv, 'h', 'honey')) {
+      // thinned honey
     } else {
       for (const k of colorKeys()) lv.goals[k] = Math.max(6, Math.round(lv.goals[k] * 0.8));
       if (attempt >= 4 || lv.colors > 5) lv.colors = Math.max(4, lv.colors - 1);
@@ -229,7 +247,12 @@ function tune(lv, runs) {
 
 if (!isMainThread) {
   const { list, runs } = workerData;
-  for (const n of list) parentPort.postMessage(tune(buildLevel(n), runs));
+  for (const n of list) {
+    // a layout the bot can't finish at all gets rebuilt from another seed
+    let lv = tune(buildLevel(n), runs);
+    for (let salt = 1; lv.botWin < 0 && salt <= 3; salt++) lv = tune(buildLevel(n, salt), runs);
+    parentPort.postMessage(lv);
+  }
   parentPort.postMessage(null);
 } else {
   const count = +process.argv[2] || 180;

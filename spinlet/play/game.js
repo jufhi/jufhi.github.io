@@ -31,6 +31,7 @@
       crate: ['Crates', 'Crates do not match. Make a match next to a crate, or hit it with a bonus, to break it.'],
       ice2: ['Thick ice', 'Darker ice has two layers: match on it twice.'],
       lock: ['Vines', 'Fruit tied with vines cannot be twisted. Match it once to cut the vines.'],
+      honey: ['Honey', 'Honey spreads! After every move that pops no honey, it covers one more fruit. Match next to honey to clear it all.'],
       crate2: ['Strong crates', 'Crates with iron bands need two hits.'],
       hammer: ['Hammer', 'Smashes any one cell, even a crate or fruit in vines. Here are 3 hammers to start!'],
       glove: ['Glove', 'Swaps two fruits side by side and does not use a move. Here are 3 gloves!'],
@@ -42,6 +43,7 @@
       crate: ['Ящики', 'Ящики не собираются в ряд. Сделайте совпадение рядом с ящиком или попадите в него бонусом, чтобы разбить.'],
       ice2: ['Толстый лёд', 'Тёмный лёд в два слоя: собирать на нём нужно дважды.'],
       lock: ['Лианы', 'Фрукт в лианах нельзя повернуть. Соберите его один раз в ряд, и лианы исчезнут.'],
+      honey: ['Мёд', 'Мёд растекается! После каждого хода, в котором не лопнул ни один мёд, он заливает ещё один фрукт. Собирайте ряды рядом с мёдом, чтобы убрать его весь.'],
       crate2: ['Крепкие ящики', 'Ящик с железными полосами нужно ударить дважды.'],
       hammer: ['Молоток', 'Разбивает любую клетку, даже ящик или фрукт в лианах. Держите 3 молотка в подарок!'],
       glove: ['Перчатка', 'Меняет местами два соседних фрукта и не тратит ход. Держите 3 перчатки!'],
@@ -190,6 +192,16 @@
     window.SpinletArt.drawCrate(g, px - pad * 2, hp);
     return c;
   }
+  function makeHoney(px) {
+    const c = document.createElement('canvas');
+    c.width = c.height = px;
+    const pad = px * 0.05;
+    const g = c.getContext('2d');
+    g.translate(pad, pad);
+    window.SpinletArt.drawHoney(g, px - pad * 2);
+    return c;
+  }
+  let honeySprite = null;
   function makeIceIcon(px) {
     const c = document.createElement('canvas');
     c.width = c.height = px;
@@ -202,6 +214,7 @@
   const ICON_URLS = COLORS.map((_, i) => makeSprite(i, 96).toDataURL());
   ICON_URLS.ice = makeIceIcon(96).toDataURL();
   ICON_URLS.crate = makeCrate(96, 1).toDataURL();
+  ICON_URLS.honey = makeHoney(96).toDataURL();
 
   // ---------- menu / map ----------
   function show(id) {
@@ -456,7 +469,8 @@
     canvas.height = Math.round(cell * ROWS * dpr);
     sprites = COLORS.map((_, i) => makeSprite(i, Math.round(cell * dpr)));
     crateSprites = [null, makeCrate(Math.round(cell * dpr), 1), makeCrate(Math.round(cell * dpr), 2)];
-    goalSprites = { ice: makeIceIcon(Math.round(cell * dpr)), crate: crateSprites[1] };
+    honeySprite = makeHoney(Math.round(cell * dpr));
+    goalSprites = { ice: makeIceIcon(Math.round(cell * dpr)), crate: crateSprites[1], honey: honeySprite };
     FX.resize();
   }
   window.addEventListener('resize', () => { if (state && $('game').classList.contains('active')) resize(); });
@@ -531,7 +545,7 @@
     const size = cell * s;
     const x = tile.x * cell + cell / 2 - size / 2;
     const y = tile.y * cell + cell / 2 - size / 2;
-    const img = tile.crate != null ? crateSprites[Math.max(1, Math.min(2, tile.crate))] : sprites[tile.color];
+    const img = tile.honey ? honeySprite : tile.crate != null ? crateSprites[Math.max(1, Math.min(2, tile.crate))] : sprites[tile.color];
     ctx.drawImage(img, x, y, size, size);
     if (tile.special) drawSpecial(tile.special, x, y, size);
     if (tile.lock) window.SpinletArt.drawVines(ctx, x, y, size);
@@ -937,6 +951,7 @@
     }
     st.busy = true;
     stopHint();
+    st.honeyHit = false;
     const four = [g[pr - 1][pc - 1], g[pr - 1][pc], g[pr][pc], g[pr][pc - 1]];
     four.forEach((tl) => rotateAround(tl, pc, pr, 240));
     L.rotate(g, pc, pr);
@@ -947,6 +962,21 @@
     if (state !== st) return;
     await resolve(st, new Set([(pr - 1) * COLS + pc - 1, (pr - 1) * COLS + pc, pr * COLS + pc, pr * COLS + pc - 1]));
     if (state !== st) return;
+    // honey spreads after a move that popped none of it
+    if (!st.honeyHit && st.need.honey > 0 && L.countHoney(g)) {
+      const sp = L.spreadHoney(g);
+      if (sp) {
+        sp.tile.x = sp.c; sp.tile.y = sp.r; sp.tile.scale = 1;
+        sp.tile.anim = { type: 'grow', t0: now(), dur: 380 };
+        const p = cellPoint(sp.r, sp.c);
+        FX.burst(p.x, p.y, '#ffb627', 10);
+        Sound.thud();
+        st.need.honey++; st.shown.honey++;
+        renderGoals();
+        await wait(300);
+        if (state !== st) return;
+      }
+    }
     st.busy = false;
     st.lastAct = now();
     checkEnd(st);
@@ -1025,7 +1055,7 @@
       for (const { r, c, tile: tl, broken } of out.crates) {
         const p = cellPoint(r, c);
         FX.burst(p.x, p.y, '#b8702f', broken ? 12 : 6);
-        if (broken) { pop(tl, 230); dying.push(tl); collectGoal(st, 'crate', p); }
+        if (broken) { pop(tl, 230); dying.push(tl); collectGoal(st, tl.honey ? 'honey' : 'crate', p); if (tl.honey) st.honeyHit = true; }
         else tl.anim = { type: 'wiggle', t0: now(), dur: 300 };
         Sound.thud();
       }
@@ -1356,6 +1386,7 @@
     const A = window.SpinletArt;
     const fruit = (x, k) => { g.save(); g.translate(x + 6, 6); A.drawFruit(g, k, S - 12); g.restore(); };
     if (id === 'ice' || id === 'ice2') { A.drawIce(g, 2, 2, S - 4, id === 'ice2' ? 2 : 1); fruit(0, 3); A.drawIce(g, S + 2, 2, S - 4, id === 'ice2' ? 2 : 1); }
+    else if (id === 'honey') { g.save(); g.translate(4, 4); A.drawHoney(g, S - 8); g.restore(); g.save(); g.translate(S + 4, 4); A.drawHoney(g, S - 8); g.restore(); }
     else if (id === 'crate' || id === 'crate2') { g.save(); g.translate(4, 4); A.drawCrate(g, S - 8, 1); g.restore(); if (id === 'crate2') { g.save(); g.translate(S + 4, 4); A.drawCrate(g, S - 8, 2); g.restore(); } else fruit(S, 0); }
     else if (id === 'lock') { fruit(0, 4); A.drawVines(g, 0, 0, S); fruit(S, 4); }
     else { g.fillStyle = '#f6e7c1'; g.fillRect(0, 0, S * 2, S); g.fillStyle = '#b8702f'; g.fillRect(0, 0, S / 2, S / 2); g.fillRect(S * 1.5, 0, S / 2, S / 2); fruit(S / 2, 1); }

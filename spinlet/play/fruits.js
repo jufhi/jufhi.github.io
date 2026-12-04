@@ -261,5 +261,28 @@
     g.restore();
   }
 
-  root.SpinletArt = { drawFruit: drawFruit, drawCrate: drawCrate, drawIce: drawIce, drawVines: drawVines, COLORS: ['#f2304f', '#ffd21f', '#5ccf2e', '#3b6cf2', '#9b45e6', '#ff8a14'] };
+  // Honey: a golden honeycomb block with a drip.
+  function drawHoney(g, S) {
+    g.save();
+    g.scale(S / 100, S / 100);
+    g.fillStyle = 'rgba(90,50,0,.28)';
+    g.beginPath(); g.roundRect ? g.roundRect(8, 12, 86, 86, 20) : g.rect(8, 12, 86, 86); g.fill();
+    const gr = g.createLinearGradient(0, 4, 0, 96);
+    gr.addColorStop(0, '#ffe07a'); gr.addColorStop(0.5, '#ffb627'); gr.addColorStop(1, '#d97a06');
+    g.fillStyle = gr;
+    g.beginPath(); g.roundRect ? g.roundRect(4, 4, 92, 88, 20) : g.rect(4, 4, 92, 88); g.fill();
+    g.lineWidth = 3; g.strokeStyle = '#a85a00'; g.stroke();
+    // honeycomb cells
+    g.strokeStyle = 'rgba(168,90,0,.55)'; g.lineWidth = 2.5;
+    const hex = (cx, cy, r) => { g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); g.stroke(); };
+    [[30, 28], [56, 28], [43, 50], [69, 50], [17, 50], [30, 72], [56, 72], [82, 28], [82, 72]].forEach(([x, y]) => hex(x, y, 13));
+    // drip and shine
+    g.fillStyle = '#ffcf4a';
+    g.beginPath(); g.moveTo(60, 88); g.quadraticCurveTo(62, 98, 66, 100); g.quadraticCurveTo(72, 98, 70, 88); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.55)';
+    g.beginPath(); g.ellipse(26, 16, 14, 5, -0.3, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  root.SpinletArt = { drawHoney: drawHoney, drawFruit: drawFruit, drawCrate: drawCrate, drawIce: drawIce, drawVines: drawVines, COLORS: ['#f2304f', '#ffd21f', '#5ccf2e', '#3b6cf2', '#9b45e6', '#ff8a14'] };
 })(this);
