@@ -16,7 +16,9 @@ const CHAPTERS = [
   { key: 'kelp', from: 41 },
   { key: 'wreck', from: 61 },
   { key: 'deep', from: 81 },
+  { key: 'abyss', from: 101 },
 ];
+const TOTAL = 120;
 
 // Board shapes for 6x6 (indexes of missing cells)
 const idx = (c, r, cols) => r * cols + c;
@@ -51,8 +53,13 @@ function scatter(cols, rows, taken, n) {
   return out;
 }
 
+// Frozen creatures: [cell, tier]
+function iceAt(cols, rows, taken, n, maxTier) {
+  return scatter(cols, rows, taken, n).map((i) => [i, 1 + Math.floor(rand() * maxTier)]);
+}
+
 function design(n) {
-  const ch = n <= 20 ? 0 : n <= 40 ? 1 : n <= 60 ? 2 : n <= 80 ? 3 : 4;
+  const ch = Math.min(5, Math.floor((n - 1) / 20));
   const k = (n - 1) % 20; // 0..19 inside chapter
   const lv = { cols: 6, rows: 6, dist: [70, 24, 6], wild: 0.03, goals: [] };
   const hard = n % 10 === 0 && n > 9;
@@ -77,6 +84,11 @@ function design(n) {
     lv.rocks = scatter(6, 6, taken, 2 + (k % 5));
     lv.goals.push({ type: 'make', tier: 4, n: 1 + (k % 3) });
     if (k % 3 === 1) lv.goals.push({ type: 'rocks', n: lv.rocks.length });
+    if (k >= 10) {
+      lv.rocks = lv.rocks.slice(0, Math.max(1, lv.rocks.length - 2));
+      lv.ice = iceAt(6, 6, taken, 2 + (k % 3), 2);
+      if (k % 2 === 0) lv.goals = [{ type: 'ice', n: lv.ice.length }, { type: 'make', tier: 4, n: 1 }];
+    }
     lv.dist = [66, 26, 8];
   } else if (ch === 2) {
     if (k % 2) { lv.holes = shape6(pick(['corners', 'ring', 'sides', 'notch'])); lv.holes.forEach((h) => taken.add(h)); }
@@ -84,6 +96,7 @@ function design(n) {
     lv.rocks = scatter(6, 6, taken, k % 3);
     lv.goals.push({ type: k % 4 === 3 ? 'rocks' : 'make', tier: 4, n: k % 4 === 3 ? lv.chests.length + lv.rocks.length : 2 + (k % 2) });
     if (k % 5 === 4) lv.goals = [{ type: 'make', tier: 5, n: 1 }];
+    if (k % 3 === 0) { lv.ice = iceAt(6, 6, taken, 3 + (k % 2), 3); lv.goals.push({ type: 'ice', n: lv.ice.length }); }
     lv.dist = [62, 28, 10];
   } else if (ch === 3) {
     lv.holes = shape6(pick(['corners', 'center', 'diag', 'ring']));
@@ -92,14 +105,33 @@ function design(n) {
     lv.rocks = scatter(6, 6, taken, 1 + (k % 3));
     lv.goals.push({ type: 'rocks', n: lv.chests.length + lv.rocks.length });
     lv.goals.push({ type: 'make', tier: k % 3 === 2 ? 5 : 4, n: k % 3 === 2 ? 1 : 2 });
+    if (k % 2 === 0) {
+      // sea urchins arrive
+      lv.chests = lv.chests.slice(0, 2);
+      lv.urchins = scatter(6, 6, taken, k === 0 ? 1 : 1 + (k % 4 === 0 ? 1 : 0));
+      lv.goals = [{ type: 'urchins', n: lv.urchins.length }, lv.goals[1]];
+      lv.goals[0].n = lv.urchins.length;
+    }
     lv.dist = [58, 28, 12, 2];
-  } else {
+  } else if (ch === 4) {
     if (k % 3) { lv.holes = shape6(pick(['corners', 'center', 'diag', 'ring', 'sides'])); lv.holes.forEach((h) => taken.add(h)); }
     lv.chests = scatter(6, 6, taken, 2 + (k % 5));
     lv.rocks = scatter(6, 6, taken, k % 3);
     lv.goals.push({ type: 'make', tier: k % 4 === 3 ? 6 : 5, n: 1 });
     if (k % 2) lv.goals.push({ type: 'rocks', n: lv.chests.length + lv.rocks.length });
+    if (k % 3 === 0) { lv.urchins = scatter(6, 6, taken, 2); lv.goals.push({ type: 'urchins', n: 2 }); }
+    if (k % 3 === 1) { lv.ice = iceAt(6, 6, taken, 3, 4); lv.goals.push({ type: 'ice', n: 3 }); }
     lv.dist = [48, 30, 16, 6];
+    lv.wild = 0.04;
+  } else {
+    // Frozen Abyss: ice everywhere, urchins, big creatures
+    if (k % 2) { lv.holes = shape6(pick(['corners', 'center', 'diag', 'sides'])); lv.holes.forEach((h) => taken.add(h)); }
+    lv.ice = iceAt(6, 6, taken, 3 + (k % 3), 4);
+    lv.goals.push({ type: 'ice', n: lv.ice.length });
+    if (k % 3 !== 1) { lv.urchins = scatter(6, 6, taken, 1 + (k % 2)); lv.goals.push({ type: 'urchins', n: lv.urchins.length }); }
+    else { lv.chests = scatter(6, 6, taken, 2 + (k % 4)); }
+    lv.goals.push({ type: 'make', tier: k % 5 === 4 ? 6 : 5, n: 1 });
+    lv.dist = [46, 30, 17, 7];
     lv.wild = 0.04;
   }
   if (hard) lv.hard = true;
@@ -117,25 +149,33 @@ function botMoves(lv, runs) {
 }
 
 const levels = [];
-for (let n = 1; n <= 100; n++) {
+for (let n = 1; n <= TOTAL; n++) {
   let lv = design(n);
   // target share of bot runs that win within the limit
   const k = (n - 1) % 20;
-  let rate = n <= 7 ? 0.95 : Math.max(0.5, 0.85 - k * 0.012 - Math.floor((n - 1) / 20) * 0.04);
-  if (lv.hard) rate = 0.4;
+  // tighter than before: limits sit near the bot's median, later chapters below it
+  let rate = n <= 7 ? 0.95 : Math.max(0.3, 0.74 - k * 0.012 - Math.floor((n - 1) / 20) * 0.05);
+  if (lv.hard) rate = 0.25;
   // Eases a level one notch: fewer creatures to make, then lower tier, then softer obstacles.
   function ease() {
     const mk = lv.goals.find((g) => g.type === 'make');
     if (mk && mk.n > 1) { mk.n--; return true; }
     if (lv.chests && lv.chests.length) { lv.rocks = (lv.rocks || []).concat(lv.chests.splice(0, 2)); return true; }
     if (mk && mk.tier > 3) { mk.tier--; return true; }
+    if (lv.urchins && lv.urchins.length > 1) { lv.urchins.pop(); return true; }
+    if (lv.ice && lv.ice.length > 2) { lv.ice.pop(); return true; }
     const rk = lv.goals.find((g) => g.type === 'rocks');
     if (rk && lv.rocks && lv.rocks.length > 2) { lv.rocks.splice(0, 2); return true; }
     return false;
   }
-  function sync() { const rk = lv.goals.find((g) => g.type === 'rocks'); if (rk) rk.n = (lv.rocks || []).length + (lv.chests || []).length; }
+  function sync() {
+    const rk = lv.goals.find((g) => g.type === 'rocks'); if (rk) rk.n = (lv.rocks || []).length + (lv.chests || []).length;
+    const ig = lv.goals.find((g) => g.type === 'ice'); if (ig) ig.n = (lv.ice || []).length;
+    const ug = lv.goals.find((g) => g.type === 'urchins'); if (ug) ug.n = (lv.urchins || []).length;
+  }
   const quant = () => res[Math.min(res.length - 1, Math.floor(rate * res.length))];
   let res = botMoves(lv, 40);
+  sync();
   const cap = n <= 20 ? 45 : 60;
   let tries = 0;
   while ((quant() === Infinity || quant() > cap) && tries++ < 8 && ease()) { sync(); res = botMoves(lv, 40); }

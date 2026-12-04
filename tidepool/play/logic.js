@@ -6,6 +6,10 @@
      -1     no cell (board shape gap)
      -2     rock (breaks after 1 nearby merge)
      -3     sunken chest (2 hits: turns into a rock first)
+     -4     sea urchin (1 hit; every second move without breaking an urchin, one spreads
+            into a free cell next to it)
+     21..30 a creature of tier (v - 20) frozen in ice: it can't merge until a merge next
+            to it breaks the ice
    The player places the current piece on an empty cell. If 3 or more equal creatures touch
    (up, down, left, right) including the placed one, they merge into one creature of the next
    tier on the placed cell. The new creature can merge again (chain). A merge of 5 or more
@@ -14,7 +18,9 @@
   'use strict';
 
   const MAX_TIER = 10;
-  const EMPTY = 0, HOLE = -1, ROCK = -2, CHEST = -3;
+  const EMPTY = 0, HOLE = -1, ROCK = -2, CHEST = -3, URCHIN = -4, ICE = 20;
+  const isIce = (v) => v > ICE && v <= ICE + MAX_TIER;
+  const breakable = (v) => v === ROCK || v === CHEST || v === URCHIN || isIce(v);
   const WILD = 99;
 
   function rng(seed) {
@@ -32,6 +38,8 @@
     (level.rocks || []).forEach((i) => { cells[i] = ROCK; });
     (level.chests || []).forEach((i) => { cells[i] = CHEST; });
     (level.start || []).forEach((p) => { cells[p[0]] = p[1]; });
+    (level.urchins || []).forEach((i) => { cells[i] = URCHIN; });
+    (level.ice || []).forEach((p) => { cells[p[0]] = ICE + p[1]; });
     const s = {
       cols, rows, cells,
       seed: (seedOverride != null ? seedOverride : (level.seed || 1)) >>> 0,
@@ -55,7 +63,7 @@
     return {
       cols: s.cols, rows: s.rows, cells: s.cells.slice(), seed: s.seed, dist: s.dist, wildChance: s.wildChance,
       goals: s.goals.map((g) => Object.assign({}, g)), movesLeft: s.movesLeft, moves: s.moves, score: s.score,
-      made: Object.assign({}, s.made), queue: s.queue.slice(), best: s.best, over: s.over,
+      made: Object.assign({}, s.made), queue: s.queue.slice(), best: s.best, over: s.over, calm: s.calm || 0,
     };
   }
 
@@ -114,11 +122,13 @@
       if (g.length < 3) break;
       chain++;
       const hit = new Set();
-      for (const k of g) for (const n of neighbors(s, k)) if (s.cells[n] === ROCK || s.cells[n] === CHEST) hit.add(n);
+      for (const k of g) for (const n of neighbors(s, k)) if (breakable(s.cells[n])) hit.add(n);
       const broken = [];
       for (const k of g) s.cells[k] = EMPTY;
       for (const n of hit) {
         if (s.cells[n] === CHEST) { s.cells[n] = ROCK; broken.push([n, ROCK]); }
+        else if (isIce(s.cells[n])) { s.cells[n] -= ICE; broken.push([n, s.cells[n]]); }
+        else if (s.cells[n] === URCHIN) { s.cells[n] = EMPTY; broken.push([n, EMPTY, URCHIN]); }
         else { s.cells[n] = EMPTY; broken.push([n, EMPTY]); }
       }
       s.cells[i] = tier + 1;
@@ -137,11 +147,30 @@
 
   function emptyCount(s) { let n = 0; for (const v of s.cells) if (v === EMPTY) n++; return n; }
   function rocksLeft(s) { let n = 0; for (const v of s.cells) if (v === ROCK || v === CHEST) n++; return n; }
+  function urchinsLeft(s) { let n = 0; for (const v of s.cells) if (v === URCHIN) n++; return n; }
+  function iceLeft(s) { let n = 0; for (const v of s.cells) if (isIce(v)) n++; return n; }
+
+  // An urchin grows into a free neighbor cell. Returns the new cell or -1.
+  function spreadUrchin(s) {
+    const opts = [];
+    s.cells.forEach((v, i) => {
+      if (v !== URCHIN) return;
+      for (const n of neighbors(s, i)) if (s.cells[n] === EMPTY && opts.indexOf(n) < 0) opts.push(n);
+    });
+    if (!opts.length) return -1;
+    let r;
+    [r, s.seed] = rng(s.seed);
+    const at = opts[Math.floor(r * opts.length)];
+    s.cells[at] = URCHIN;
+    return at;
+  }
 
   function updateGoals(s) {
     for (const g of s.goals) {
       if (g.type === 'make') g.have = Math.min(g.n, s.made[g.tier] || 0);
       else if (g.type === 'rocks') g.have = g.n - rocksLeft(s);
+      else if (g.type === 'ice') g.have = g.n - iceLeft(s);
+      else if (g.type === 'urchins') { const u = urchinsLeft(s); g.left = u; g.have = u ? Math.max(0, Math.min(g.n - 1, g.n - u)) : g.n; }
       else if (g.type === 'score') g.have = Math.min(g.n, s.score);
     }
   }
@@ -158,11 +187,16 @@
     s.moves++;
     if (s.movesLeft !== Infinity) s.movesLeft--;
     s.queue.shift();
+    // urchins spread every second move unless one was broken this move
+    let spread = -1;
+    const brokeUrchin = steps.some((st) => st.broken.some((b) => b[2] === URCHIN));
+    if (brokeUrchin) s.calm = 0;
+    else if (urchinsLeft(s)) { s.calm = (s.calm || 0) + 1; if (s.calm >= 2) { s.calm = 0; spread = spreadUrchin(s); } }
     const bigMerge = steps.some((st) => st.big);
     s.queue.push(bigMerge ? WILD : draw(s));
     updateGoals(s);
     checkOver(s);
-    return { placed: piece, wildAs, steps, bonusWild: bigMerge };
+    return { placed: piece, wildAs, steps, bonusWild: bigMerge, spread };
   }
 
   function checkOver(s) {
@@ -211,7 +245,7 @@
       }
       v += same * Math.pow(2, t) * 0.9 - smaller * 0.4;
       // growing groups next to rocks and chests breaks them sooner
-      if (rocksLeft(sim)) for (const n of neighbors(sim, i)) if (sim.cells[n] === ROCK || sim.cells[n] === CHEST) v += 2.5 * (same + 1);
+      for (const n of neighbors(sim, i)) if (breakable(sim.cells[n])) v += (sim.cells[n] === URCHIN ? 4 : 2.5) * (same + 1);
     }
     // prefer edges for big creatures, keep open space
     const c = i % s.cols, r = (i / s.cols) | 0;
@@ -233,7 +267,7 @@
   }
 
   const api = {
-    MAX_TIER, EMPTY, HOLE, ROCK, CHEST, WILD,
+    MAX_TIER, EMPTY, HOLE, ROCK, CHEST, URCHIN, ICE, WILD, isIce, urchinsLeft, iceLeft,
     newGame, clone, place, canPlace, neighbors, group, emptyCount, rocksLeft, goalsDone, checkOver,
     netRemove, swapQueue, wave, addMoves, bestMove, wildTier,
   };

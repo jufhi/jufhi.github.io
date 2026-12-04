@@ -350,9 +350,56 @@
     g.beginPath(); g.moveTo(x + w * 0.62, y - s * 0.02); g.quadraticCurveTo(x + w * 0.72, y + h * 0.3, x + w * 0.64, y + h * 0.55); g.stroke();
   }
 
+  // Sea urchin: a purple spiky ball with a grumpy face.
+  function drawUrchin(g, s) {
+    const c = s / 2, r = s * 0.24;
+    g.save();
+    g.strokeStyle = '#3d1a63'; g.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const a = i * TAU / 16 + (i % 2) * 0.1, L = i % 2 ? s * 0.4 : s * 0.44;
+      g.lineWidth = s * 0.05;
+      g.beginPath(); g.moveTo(c + Math.cos(a) * r * 0.8, c + Math.sin(a) * r * 0.8); g.lineTo(c + Math.cos(a) * L, c + Math.sin(a) * L); g.stroke();
+      g.strokeStyle = i % 2 ? '#7a3fc0' : '#3d1a63';
+    }
+    g.fillStyle = rg(g, c - r * 0.3, c - r * 0.3, r * 1.3, ['#c08cff', '#8a4fd6', '#4d2290']);
+    g.beginPath(); g.arc(c, c, r, 0, TAU); g.fill(); outline(g, s * 0.03);
+    shine(g, c - r * 0.35, c - r * 0.45, r * 0.3, r * 0.16, 0.8);
+    // grumpy eyes
+    g.fillStyle = '#fff';
+    [-1, 1].forEach((d) => { g.beginPath(); g.arc(c + d * r * 0.38, c - r * 0.02, r * 0.2, 0, TAU); g.fill(); });
+    g.fillStyle = '#1e0b33';
+    [-1, 1].forEach((d) => { g.beginPath(); g.arc(c + d * r * 0.36, c + r * 0.04, r * 0.1, 0, TAU); g.fill(); });
+    g.strokeStyle = '#1e0b33'; g.lineWidth = s * 0.025;
+    [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(c + d * r * 0.62, c - r * 0.3); g.lineTo(c + d * r * 0.18, c - r * 0.18); g.stroke(); });
+    g.beginPath(); g.arc(c, c + r * 0.55, r * 0.22, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+    g.restore();
+  }
+
+  // A creature frozen in a block of ice.
+  function drawIce(g, tier, s) {
+    const f = DRAW[tier];
+    if (f) { g.save(); g.translate(s * 0.1, s * 0.1); g.scale(0.8, 0.8); f(g, s); g.restore(); }
+    const x = s * 0.06, y = s * 0.06, w = s * 0.88, rr = s * 0.14;
+    g.save();
+    g.beginPath(); g.roundRect ? g.roundRect(x, y, w, w, rr) : g.rect(x, y, w, w);
+    const gr = g.createLinearGradient(x, y, x + w, y + w);
+    gr.addColorStop(0, 'rgba(235,250,255,.82)'); gr.addColorStop(0.5, 'rgba(170,225,255,.55)'); gr.addColorStop(1, 'rgba(120,190,240,.75)');
+    g.fillStyle = gr; g.fill();
+    g.lineWidth = s * 0.035; g.strokeStyle = 'rgba(255,255,255,.95)'; g.stroke();
+    g.lineWidth = s * 0.015; g.strokeStyle = 'rgba(60,130,190,.6)'; g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = s * 0.03; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x + w * 0.15, y + w * 0.35); g.lineTo(x + w * 0.35, y + w * 0.15); g.stroke();
+    g.beginPath(); g.moveTo(x + w * 0.15, y + w * 0.55); g.lineTo(x + w * 0.55, y + w * 0.15); g.stroke();
+    g.strokeStyle = 'rgba(90,150,200,.5)'; g.lineWidth = s * 0.015;
+    g.beginPath(); g.moveTo(x + w * 0.7, y + w * 0.95); g.lineTo(x + w * 0.78, y + w * 0.72); g.lineTo(x + w * 0.95, y + w * 0.66); g.stroke();
+    g.restore();
+  }
+
   function drawPiece(g, tier, s, blink) {
     closed = !!blink;
     if (tier === 99) return drawWild(g, s);
+    if (tier === -4) return drawUrchin(g, s);
+    if (tier > 20 && tier <= 30) { closed = true; drawIce(g, tier - 20, s); closed = false; return; }
     if (tier === -2) return drawRock(g, s, false);
     if (tier === -3) return drawRock(g, s, true);
     const f = DRAW[tier];

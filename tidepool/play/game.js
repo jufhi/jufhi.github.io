@@ -31,8 +31,8 @@
   const t = (k) => TEXT[LANG][k];
   const NAMES = ART.NAMES[LANG];
   const CH_NAMES = {
-    en: { shallows: 'Sunny Shallows', coral: 'Coral Garden', kelp: 'Kelp Forest', wreck: 'Shipwreck Bay', deep: 'Deep Blue' },
-    ru: { shallows: 'Солнечная отмель', coral: 'Коралловый сад', kelp: 'Лес водорослей', wreck: 'Бухта корабля', deep: 'Синяя глубина' },
+    en: { shallows: 'Sunny Shallows', coral: 'Coral Garden', kelp: 'Kelp Forest', wreck: 'Shipwreck Bay', deep: 'Deep Blue', abyss: 'Frozen Abyss' },
+    ru: { shallows: 'Солнечная отмель', coral: 'Коралловый сад', kelp: 'Лес водорослей', wreck: 'Бухта корабля', deep: 'Синяя глубина', abyss: 'Ледяная бездна' },
   };
   const TIPS = {
     en: {
@@ -41,6 +41,8 @@
       wild: ['Wild Pearl', 'The rainbow pearl becomes whatever friend merges best where you put it. Merge 5 at once to get one for free!'],
       rocks: ['Rocks', 'Rocks take up space. Make a merge right next to a rock to break it.'],
       chest: ['Sunken chests', 'Chests need two merges next to them: the first one turns a chest into a rock.'],
+      ice: ['Frozen friends', 'Ice holds a friend in place: it can’t merge. Make a merge next to it to melt the ice.'],
+      urchin: ['Sea urchins', 'Urchins grow into a free cell every second move! Merge next to one to pop it and stop them spreading.'],
       undo: ['Undo', 'Takes back your last move. Here are 3 to start!'],
       net: ['Net', 'Scoops up any one creature or rock. Here are 3 nets!'],
       swap: ['Swap', 'Swaps the current piece with the next one. Here are 3 swaps!'],
@@ -52,6 +54,8 @@
       wild: ['Радужная жемчужина', 'Радужная жемчужина превращается в того жителя, который лучше всего сольётся на этом месте. Слейте 5 сразу и получите её в подарок!'],
       rocks: ['Камни', 'Камни занимают место. Сделайте слияние рядом с камнем, чтобы разбить его.'],
       chest: ['Сундуки', 'Сундуку нужно два слияния рядом: после первого он превращается в камень.'],
+      ice: ['Замёрзшие друзья', 'Лёд держит жителя: он не может слиться. Сделайте слияние рядом, чтобы растопить лёд.'],
+      urchin: ['Морские ежи', 'Ежи каждые два хода разрастаются на свободную клетку! Слейте жителей рядом с ежом, чтобы лопнуть его.'],
       undo: ['Отмена', 'Отменяет последний ход. Держите 3 штуки в подарок!'],
       net: ['Сачок', 'Убирает любого жителя или камень. Держите 3 сачка!'],
       swap: ['Обмен', 'Меняет местами текущую фигуру и следующую. Держите 3 штуки!'],
@@ -300,6 +304,8 @@
     if (idx === 3) tips.push('wild');
     if (idx >= 0 && (lv.rocks || []).length) tips.push('rocks');
     if (idx >= 0 && (lv.chests || []).length) tips.push('chest');
+    if (idx >= 0 && (lv.ice || []).length) tips.push('ice');
+    if (idx >= 0 && (lv.urchins || []).length) tips.push('urchin');
     Object.keys(BOOSTERS).forEach((b) => { if (idx + 1 >= BOOSTERS[b].unlock && !save.tips[b]) { tips.push(b); } });
     const queue = tips.filter((k) => !save.tips[k]);
     const nextTip = () => { if (queue.length) showTip(queue.shift(), nextTip); };
@@ -321,9 +327,9 @@
         const d = document.createElement('div');
         d.className = 'goal'; d.dataset.k = k;
         const c = document.createElement('canvas');
-        pieceCanvas(c, g.type === 'rocks' ? -2 : g.tier, 40);
+        pieceCanvas(c, (g.type === 'rocks' ? -2 : g.type === 'ice' ? 22 : g.type === 'urchins' ? -4 : g.tier), 40);
         d.appendChild(c);
-        const left = g.n - g.have;
+        const left = g.type === 'urchins' ? g.left : g.n - g.have;
         if (left <= 0) { const ch = document.createElement('span'); ch.className = 'check'; ch.innerHTML = ICON.check; d.appendChild(ch); }
         else { const b = document.createElement('b'); b.textContent = left; d.appendChild(b); }
         box.appendChild(d);
@@ -458,7 +464,7 @@
         const k = (tnow - p) / 380;
         if (k >= 1) delete G.pops[i]; else sc = Math.max(0.01, easeOutBack(Math.max(0, k)));
       }
-      if (v >= 1) {
+      if (v >= 1 && v <= L.MAX_TIER) {
         // idle bob, and lean toward the hovered cell when it would merge
         dy = Math.sin(tnow / 600 + i * 1.7) * cell * 0.015;
         if (pv && pv.cells.has(i)) {
@@ -474,7 +480,7 @@
         g.fillStyle = bg; g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
       }
       const size = cell * sc;
-      const blink = v >= 1 && ((tnow / 1000 + i * 0.73) % 4.6) < 0.13;
+      const blink = v >= 1 && v <= L.MAX_TIER && ((tnow / 1000 + i * 0.73) % 4.6) < 0.13;
       g.drawImage(sprite(v, cell * dpr, blink), x + (cell - size) / 2 + dx, y + (cell - size) / 2 + dy, size, size);
     }
     // ghost of the current piece
@@ -694,7 +700,7 @@
       if (st.to >= 6) flash();
       for (const [b, v] of st.broken) {
         G.disp[b] = v;
-        if (v === L.ROCK) G.pops[b] = now();
+        if (v !== L.EMPTY) G.pops[b] = now();
         const c = cellCenter(b); FX.chips(c.x, c.y);
       }
       if (st.broken.length) Sound.crack();
@@ -710,6 +716,12 @@
       await wait(260);
     }
     if (G !== sess) return;
+    if (res.spread >= 0) {
+      G.disp[res.spread] = L.URCHIN; G.pops[res.spread] = now();
+      const c = cellCenter(res.spread); FX.chips(c.x, c.y); Sound.nope();
+      await wait(220);
+      if (G !== sess) return;
+    }
     if (res.bonusWild) { toast('★ ' + (LANG === 'ru' ? 'Радужная жемчужина!' : 'Wild Pearl!'), true); Sound.shimmer(); renderQueue(true); }
     G.disp = s.cells.slice();
     s.goals.forEach((g, k) => { if (g.have !== goalBefore[k]) bumpGoal(k); });
@@ -904,8 +916,8 @@
         s.goals.forEach((g) => {
           if (g.have >= g.n) return;
           const d = document.createElement('div'); d.className = 'goal';
-          const c = document.createElement('canvas'); pieceCanvas(c, g.type === 'rocks' ? -2 : g.tier, 48); d.appendChild(c);
-          const b = document.createElement('b'); b.textContent = g.n - g.have; d.appendChild(b);
+          const c = document.createElement('canvas'); pieceCanvas(c, (g.type === 'rocks' ? -2 : g.type === 'ice' ? 22 : g.type === 'urchins' ? -4 : g.tier), 48); d.appendChild(c);
+          const b = document.createElement('b'); b.textContent = g.type === 'urchins' ? g.left : g.n - g.have; d.appendChild(b);
           left.appendChild(d);
         });
         box.appendChild(left);
@@ -971,7 +983,7 @@
       pic.innerHTML = '<div class="tip-booster">' + BOOSTERS[id].svg + '<b>×3</b></div>';
       save.boosters[id] = (save.boosters[id] || 0) + 3;
     } else {
-      const seqs = { how: [1, 1, 1, '→', 2], next: [2, 2, 2, '→', 3], wild: [99, '=', 4], rocks: [-2, '+', 3, 3, 3], chest: [-3, '→', -2], endless: [7, 8, 9] };
+      const seqs = { how: [1, 1, 1, '→', 2], next: [2, 2, 2, '→', 3], wild: [99, '=', 4], rocks: [-2, '+', 3, 3, 3], chest: [-3, '→', -2], ice: [22, '+', 3, 3, 3, '→', 2], urchin: [-4, '→', -4, -4], endless: [7, 8, 9] };
       (seqs[id] || [1]).forEach((p) => {
         if (typeof p === 'string') { const sp = document.createElement('b'); sp.textContent = p; sp.style.cssText = 'align-self:center;color:#0f4566;font-size:1.6rem'; pic.appendChild(sp); return; }
         const c = document.createElement('canvas'); pieceCanvas(c, p, 52); c.style.width = c.style.height = '52px'; pic.appendChild(c);
