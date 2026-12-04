@@ -1380,6 +1380,7 @@
   const isOpen = (id) => !$(id).classList.contains('hidden');
   window.Retention.init({
     key: 'spinlet', lang: LANG, rewards: [20, 25, 30, 40, 50, 60, 120], coinHtml: COIN.replace('<svg ', '<svg class="rt-coin" '),
+    music: { bpm: 104, root: 60, scale: 'major', chords: [0, 4, 5, 3], lead: 'triangle', bright: 3000 },
     theme: { card: '#fffaf0', text: '#4a2e12', sub: '#8a6a45', accent: '#ffcf3a', accentText: '#5a3200', good: '#5cbf3a', tile: 'rgba(120,80,30,.1)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>'; Sound.collect(); },
@@ -1398,6 +1399,11 @@
       }
       return false;
     },
+  });
+  window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
+  // a short vibration with the key sounds (Retention.buzz respects the Vibration setting)
+  [[Sound, 'pop', 'tap'], [Sound, 'rocket', 'good'], [Sound, 'boom', 'good'], [Sound, 'win', 'big'], [Sound, 'lose', 'bad']].forEach(([o, k, kind]) => {
+    const f = o[k]; if (typeof f === 'function') o[k] = function () { window.Retention.buzz(kind); return f.apply(this, arguments); };
   });
 
   // Hooks for taking store screenshots (only with ?shot in the URL).
