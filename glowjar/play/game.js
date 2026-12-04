@@ -917,6 +917,7 @@
   const isOpen = (id) => !$(id).classList.contains('hidden');
   window.Retention.init({
     key: 'glowjar', lang: ru ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
+    music: { bpm: 70, root: 57, scale: 'minor', chords: [0, 5, 2, 6], lead: 'sine', leadVol: 0.05, density: 0.4, bright: 2200 },
     theme: { card: '#2a1f6e', text: '#f4f1ff', sub: '#c4bcff', accent: '#ffe14d', accentText: '#3a2500', good: '#3fcf7a', tile: 'rgba(255,255,255,.1)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); updateCoins(); SFX.coin(); },
@@ -934,6 +935,11 @@
       }
       return false;
     },
+  });
+  window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
+  // a short vibration with the key sounds (Retention.buzz respects the Vibration setting)
+  [[SFX, 'drop', 'tap'], [SFX, 'seal', 'good'], [SFX, 'win', 'big'], [SFX, 'err', 'bad']].forEach(([o, k, kind]) => {
+    const f = o[k]; if (typeof f === 'function') o[k] = function () { window.Retention.buzz(kind); return f.apply(this, arguments); };
   });
 
   // ---------- start ----------
