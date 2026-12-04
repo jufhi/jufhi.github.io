@@ -28,14 +28,14 @@
 
   // ---------- canvas ----------
   const cv = document.getElementById('cv');
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext('2d', { willReadFrequently: true }); // every frame is read back to snap it to the palette
   const light = document.createElement('canvas');
   const lctx = light.getContext('2d', { willReadFrequently: true }); // read back every frame for the dither
   let cssW = 0, cssH = 0, dpr = 1, scale = 1, ps = 1; // ps = device pixels per world pixel
   let sprites = null, spriteKey = '';
 
   // Retro pixel look: the world is drawn into a small canvas at a fixed art scale and blown up with hard pixels.
-  const ART = 0.75; // art pixels per world pixel (a 32-unit tile is 24 art pixels)
+  const ART = 0.5; // art pixels per world pixel (a 32-unit tile is 16 art pixels, like old consoles)
   let px = 3; // screen css px per art pixel
   function resize() {
     cssW = window.innerWidth; cssH = window.innerHeight;
@@ -43,6 +43,7 @@
     dpr = 1 / px; // canvas pixels per css px
     cv.width = Math.ceil(cssW / px); cv.height = Math.ceil(cssH / px);
     cv.style.width = cv.width * px + 'px'; cv.style.height = cv.height * px + 'px';
+    document.documentElement.style.setProperty('--pxs', px + 'px');
     light.width = cv.width; light.height = cv.height;
     scale = ART * px;
     ps = ART;
@@ -50,6 +51,7 @@
     spriteKey = '';
   }
   window.addEventListener('resize', resize);
+  document.body.classList.toggle('crt', save.crt !== false);
   resize();
 
   function ensureSprites(depthIdx) {
@@ -991,13 +993,38 @@
   function ditherLight() {
     const w = light.width, h = light.height;
     const im = lctx.getImageData(0, 0, w, h), d = im.data;
-    const STEP = 255 / 5;
+    const STEP = 255 / 4;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4 + 3;
-      const v = d[i] / STEP, f = Math.floor(v);
-      d[i] = Math.min(255, (f + (v - f > (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? 1 : 0)) * STEP);
+      const v = d[i] / STEP, f = Math.floor(v), e = v - f; // hard bands, a checker only right at each band edge
+      d[i] = Math.min(255, (f + (e > 0.6 || (e > 0.4 && ((x ^ y) & 1)) ? 1 : 0)) * STEP);
     }
     lctx.putImageData(im, 0, 0);
+  }
+
+  // Every finished frame is snapped to a fixed 32-colour palette (Endesga 32).
+  const PALETTE = ['be4a2f', 'd77643', 'ead4aa', 'e4a672', 'b86f50', '733e39', '3e2731', 'a22633', 'e43b44', 'f77622', 'feae34', 'fee761',
+    '63c74d', '3e8948', '265c42', '193c3e', '124e89', '0099db', '2ce8f5', 'ffffff', 'c0cbdc', '8b9bb4', '5a6988', '3a4466', '262b44', '181425',
+    'ff0044', '68386c', 'b55088', 'f6757a', 'e8b796', 'c28569', '0d0705'].map((h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]);
+  const PAL_LUT = (() => { // 15-bit colour -> packed palette colour
+    const lut = new Uint32Array(32768);
+    for (let i = 0; i < 32768; i++) {
+      const r = ((i >> 10) & 31) * 8.23, g = ((i >> 5) & 31) * 8.23, b = (i & 31) * 8.23;
+      let best = 0, bd = 1e9;
+      for (let k = 0; k < PALETTE.length; k++) { const q = PALETTE[k], dr = r - q[0], dg = g - q[1], db = b - q[2], d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11; if (d < bd) { bd = d; best = k; } }
+      const q = PALETTE[best]; lut[i] = (255 << 24) | (q[2] << 16) | (q[1] << 8) | q[0];
+    }
+    return lut;
+  })();
+  function paletteSnap() {
+    if (!(run || menuScene)) return;
+    const w = cv.width, h = cv.height, im = ctx.getImageData(0, 0, w, h), d = im.data, out = new Uint32Array(d.buffer);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, o = i * 4, t = 0;
+      const r = Math.max(0, Math.min(255, d[o] + t)), g = Math.max(0, Math.min(255, d[o + 1] + t)), b = Math.max(0, Math.min(255, d[o + 2] + t));
+      out[i] = PAL_LUT[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)];
+    }
+    ctx.putImageData(im, 0, 0);
   }
 
   function render() {
@@ -1603,6 +1630,7 @@
       '<div class="setrow"><span>' + tr('sound') + '</span><button class="btn dark" id="sndbtn">' + tr(save.sound ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + (lang === 'ru' ? 'Музыка' : 'Music') + '</span><button class="btn dark" id="musbtn">' + tr(window.Retention.music ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + (lang === 'ru' ? 'Вибрация' : 'Vibration') + '</span><button class="btn dark" id="vibbtn">' + tr(window.Retention.vibro ? 'on' : 'off') + '</button></div>' +
+      '<div class="setrow"><span>' + (lang === 'ru' ? 'Кинескоп' : 'CRT lines') + '</span><button class="btn dark" id="crtbtn">' + tr(save.crt !== false ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + tr('language') + '</span><button class="btn dark" id="langbtn">' + (lang === 'ru' ? 'Русский' : 'English') + '</button></div>' +
       '<div class="btns">' + adsLine +
       (Ads.canBuy() ? '<button class="btn dark" id="restorebtn">' + tr('restore') + '</button>' : '') +
@@ -1612,6 +1640,7 @@
     $('sndbtn').onclick = () => { save.sound = !save.sound; S.enabled = save.sound; store(); openSettings(); };
     $('musbtn').onclick = () => { window.Retention.setMusic(!window.Retention.music); openSettings(); };
     $('vibbtn').onclick = () => { window.Retention.setVibro(!window.Retention.vibro); openSettings(); };
+    $('crtbtn').onclick = () => { save.crt = save.crt === false; store(); document.body.classList.toggle('crt', save.crt !== false); openSettings(); };
     $('langbtn').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; save.lang = lang; store(); refreshMenu(); openSettings(); };
     const ba = $('buyads');
     if (ba) ba.onclick = async () => {
@@ -1677,6 +1706,7 @@
     }
     if (mode === 'game' && run) updateHud();
     render();
+    paletteSnap();
     requestAnimationFrame(frame);
   }
 

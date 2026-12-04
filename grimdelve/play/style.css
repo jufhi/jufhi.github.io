@@ -442,3 +442,9 @@ html { font-size: 11px; }
 .timer-wrap { flex: none; display: flex; flex-direction: column; align-items: center; }
 .layerline { white-space: nowrap; }
 .hpbar { min-width: 70px; max-width: 120px; }
+
+/* CRT: thin dark scanlines between the big pixels, a slight curve of shade at the edges */
+#crt { position: fixed; inset: 0; pointer-events: none; display: none;
+  background: repeating-linear-gradient(rgba(0,0,0,.22) 0 1px, rgba(0,0,0,0) 1px var(--pxs, 3px)),
+    radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 60%, rgba(0,0,0,.35) 100%); }
+body.crt #crt { display: block; }
