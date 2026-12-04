@@ -293,7 +293,10 @@
     flights: [], seals: {}, leaves: {}, parts: [], shakes: {}, hint: null, busyUntil: 0, coach: 0, lay: null, born: {}, party: null, selT: 0,
   };
 
+  // Bumped when a level starts or is left, so delayed win steps from an old level do nothing.
+  let session = 0;
   function startLevel(n) {
+    session++;
     G.n = n; G.lv = LEVELS[n - 1];
     G.s = L.parse(G.lv);
     G.hist = []; G.moves = 0; G.sel = -1; G.usedJar = false; G.over = false;
@@ -452,7 +455,8 @@
     updateHud();
     if (L.isWon(G.s)) {
       G.over = true;
-      setTimeout(startParty, (last - t0) * 1000 + 450);
+      const ses = session;
+      setTimeout(() => { if (ses === session) startParty(); }, (last - t0) * 1000 + 450);
     } else {
       const moves = L.legalMoves(G.s).filter((m) => !L.isPointless(G.s, m));
       if (!moves.length) setTimeout(() => { if (!G.over && G.s === r.state) stuck(); }, (last - t0) * 1000 + 450);
@@ -471,7 +475,8 @@
     }));
     G.party = { t0, fl };
     SFX.seal();
-    setTimeout(win, 1300);
+    const ses = session;
+    setTimeout(() => { if (ses === session) win(); }, 1300);
   }
 
   function burst(i, color) {
@@ -650,7 +655,7 @@
     });
   }
 
-  $('back').onclick = () => { SFX.click(); G.over = true; viewChapter = Math.floor((G.n - 1) / PER_CHAPTER); renderMenu(); show('menu'); };
+  $('back').onclick = () => { SFX.click(); G.over = true; session++; viewChapter = Math.floor((G.n - 1) / PER_CHAPTER); renderMenu(); show('menu'); };
   $('restart').onclick = () => { SFX.click(); startLevel(G.n); };
 
   // ---------- tips ----------

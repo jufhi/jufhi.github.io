@@ -82,6 +82,12 @@
       if (info && info.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
     } catch (e) { /* consent or init failed: ads may still work non-personalized */ }
     state.ready = true;
+    // Adaptive banners differ in height (about 50-90 dp); the layout reads it from --banner-h.
+    try {
+      AdMob.addListener('bannerAdSizeChanged', (s) => {
+        if (s && s.height > 0) document.documentElement.style.setProperty('--banner-h', s.height + 'px');
+      });
+    } catch (e) { /* older plugin: keep the default */ }
     prepareInterstitial();
     prepareRewarded();
   }
@@ -144,6 +150,8 @@
     if (AdMob) {
       try {
         await AdMob.showBanner({ adId: CONFIG.android.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: CONFIG.useTestAds });
+        // The real banner floats over the WebView, so reserve room for it like the web stand-in does.
+        document.body.classList.add('has-banner', 'native-banner');
       } catch (e) { state.bannerOn = false; }
     } else {
       document.body.classList.add('has-banner');
