@@ -255,6 +255,7 @@
     end.onclick = () => { Sound.click(); startEndless(); };
     show('menu');
     if (Ads()) Ads().showBanner();
+    setTimeout(() => { if ($('menu').classList.contains('active') && $('tip').classList.contains('hidden') && $('modal').classList.contains('hidden')) window.Retention.daily(); }, 600);
     const map = $('map');
     map.scrollTop = pos[cur].y - map.clientHeight / 2;
   }
@@ -824,6 +825,7 @@
       G.coinsWon = stars * 10;
       save.coins += G.coinsWon;
       persist();
+      window.Retention.win();
       Sound.win();
       FX.confetti();
       const sess = G; // the player may leave for the map before the window opens
@@ -988,6 +990,29 @@
     if (Ads() && sess) await Ads().levelFinished(sess.idx < 0 ? 99 : sess.idx + 1);
   }
   $('back').addEventListener('click', () => { Sound.click(); $('shop').classList.add('hidden'); G = null; renderMenu(); });
+
+  // ---------- daily reward, Android Back, Play rating ----------
+  const isOpen = (id) => !$(id).classList.contains('hidden');
+  window.Retention.init({
+    key: 'tidepool', lang: LANG, rewards: [20, 25, 30, 40, 50, 60, 120], coinHtml: COIN.replace('<svg ', '<svg class="rt-coin" '),
+    theme: { card: '#f2fbff', text: '#0f4566', sub: '#3e7598', accent: '#ffcf3a', accentText: '#5a3a00', good: '#ff5f8f', tile: 'rgba(15,69,102,.08)' },
+    ready: () => save.unlocked > 1,
+    grant: (n) => { save.coins += n; persist(); $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>'; Sound.collect(); },
+    showRewarded: () => (Ads() ? Ads().showRewarded() : Promise.resolve(true)), toast: (m) => toast(m, true),
+    onBack: () => {
+      if (document.querySelector('.ad-stub')) return true;
+      if (isOpen('shop')) { $('shop-close').click(); return true; }
+      if (isOpen('settings-modal')) { $('set-close').click(); return true; }
+      if (isOpen('tip')) { $('tip-ok').click(); return true; }
+      if (isOpen('modal')) return true; // a result window: the player picks a button
+      if ($('game').classList.contains('active')) {
+        if (!G || G.s.over || !G.history.length) $('back').click();
+        else window.Retention.confirm({ onYes: () => $('back').click() });
+        return true;
+      }
+      return false;
+    },
+  });
 
   requestAnimationFrame(frame);
   renderMenu();
