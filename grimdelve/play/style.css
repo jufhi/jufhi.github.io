@@ -228,3 +228,14 @@ body.native-banner #menu, body.native-banner .panel-screen { padding-bottom: cal
 .row img.ic { background: radial-gradient(circle at 40% 35%, #5a4030, #24180f); border-radius: 14px; padding: 5px; }
 .row.sel { box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(245,197,49,.25); }
 .panel-screen { background: radial-gradient(ellipse at 50% 0%, #3a2618, #140e0b 60%); }
+
+/* layers, lift and objective */
+.timer-wrap { text-align: center; }
+.timer.lift { color: #ffcf5a; animation: pulseT .8s ease-in-out infinite; }
+@keyframes pulseT { 50% { transform: scale(1.08); } }
+.layerline { display: inline-flex; align-items: center; gap: 3px; margin-top: 1px; padding: 1px 8px; border-radius: 99px; background: rgba(20,12,8,.7); font-size: .72rem; color: var(--muted); }
+.layerline img { width: 14px; height: 14px; }
+.layerline b { color: #ffb070; }
+.layerline b.done { color: #8fe06a; }
+body.fade::before { content: ''; position: fixed; inset: 0; background: #000; z-index: 30; animation: fadeIO 1.1s ease-in-out forwards; pointer-events: none; }
+@keyframes fadeIO { 0% { opacity: 0; } 40%, 60% { opacity: 1; } 100% { opacity: 0; } }

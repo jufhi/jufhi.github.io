@@ -7,8 +7,10 @@
   // ---------- constants ----------
   const T = 32; // tile size in world pixels
   const MW = 64, MH = 64;
-  const EMPTY = 0, DIRT = 1, STONE = 2, HARD = 3, GOLD = 4, CRYSTAL = 5, BEDROCK = 6, CHEST = 7;
-  const TILE_HP = [0, 10, 22, 45, 22, 22, Infinity, 6];
+  const EMPTY = 0, DIRT = 1, STONE = 2, HARD = 3, GOLD = 4, CRYSTAL = 5, BEDROCK = 6, CHEST = 7, EMBER = 8;
+  const LAYERS = 4, LAYER_TIME = [0, 95, 95, 95, 50], LIFT_TIME = 40, EMBER_GOAL = 5;
+  const sealed = (t) => t === BEDROCK || t === CHEST || t === EMBER; // foes can't chew these
+  const TILE_HP = [0, 10, 22, 45, 22, 22, Infinity, 6, 30];
   const MAX_WEAPONS = 4, MAX_PERKS = 4;
   const PRIVACY_URL = 'https://jufhi.github.io/grimdelve/privacy-policy.html';
 
@@ -89,7 +91,8 @@
   }
 
   // ---------- map ----------
-  function genMap(depth, seed) {
+  function genMap(depth, seed, layer) {
+    layer = layer || 1;
     const r = A.rng(seed);
     const N = MW * MH;
     let g = new Uint8Array(N);
@@ -124,7 +127,7 @@
       const i = y * MW + x;
       if (x === 0 || y === 0 || x === MW - 1 || y === MH - 1) tiles[i] = BEDROCK;
       else if (g[i]) {
-        const h = noise(x, y) * 0.9 + Math.hypot(x - cx, y - cy) / 80 + (r() - 0.5) * 0.12;
+        const h = noise(x, y) * 0.9 + Math.hypot(x - cx, y - cy) / 80 + (r() - 0.5) * 0.12 + (layer - 1) * 0.05;
         tiles[i] = h < 0.5 ? DIRT : h < 0.86 ? STONE : HARD;
       }
     }
@@ -147,6 +150,10 @@
     for (let k = 0, placed = 0; k < 400 && placed < 6; k++) {
       const x = 2 + Math.floor(r() * (MW - 4)), y = 2 + Math.floor(r() * (MH - 4));
       if (isRock(y * MW + x) && Math.hypot(x - cx, y - cy) > 9) { tiles[y * MW + x] = CHEST; placed++; }
+    }
+    for (let k = 0, placed = 0; k < 600 && placed < 10; k++) { // ember crystals for the layer objective
+      const x = 3 + Math.floor(r() * (MW - 6)), y = 3 + Math.floor(r() * (MH - 6)), d = Math.hypot(x - cx, y - cy);
+      if (isRock(y * MW + x) && d > 5 && d < 22) { tiles[y * MW + x] = EMBER; placed++; }
     }
     for (let i = 0; i < N; i++) hp[i] = TILE_HP[tiles[i]];
     return { tiles, hp };
@@ -185,13 +192,95 @@
       tiles: m.tiles, hp: m.hp, flow: new Float32Array(MW * MH), flowT: 0, flowDirty: true, flowTile: -1,
       player: { x: (MW / 2) * T, y: (MH / 2) * T, r: 11, hp: 100, inv: 0, fx: 1, fy: 0, moving: false, mineT: 0, walkT: 0 },
       dwarf: dw.id, weapons: [], perks: {}, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
-      level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [60, 120, 180],
+      level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [60, 140, 220, 300],
+      layer: 1, layerT: LAYER_TIME[1], lift: null, pod: null, podT: 40, embers: 0, objDone: false,
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
     };
     run.stats = calcStats();
     run.player.hp = run.stats.maxHp;
     addWeapon(dw.weapon);
     return run;
+  }
+
+  // ---------- layers, lift, supply drops ----------
+  function enterLayer(n) {
+    const m = genMap(run.depth, (Date.now() ^ (Math.random() * 1e9)) >>> 0, n);
+    const p = run.player;
+    // whatever lay on the floor comes along
+    for (const k of run.pickups) { if (k.kind === 'gem' || k.kind === 'big') gainXp(k.v); else if (k.kind === 'gold') run.gold += k.v * run.stats.greed; }
+    Object.assign(run, { layer: n, layerT: LAYER_TIME[n], tiles: m.tiles, hp: m.hp, flowDirty: true, flowTile: -1, lift: null, pod: null, podT: 25,
+      embers: 0, objDone: false, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], rings: [], lights: [], spawnT: 2.5 });
+    p.x = (MW / 2) * T; p.y = (MH / 2) * T; p.inv = 2;
+    document.body.classList.remove('fade'); void document.body.offsetWidth; document.body.classList.add('fade');
+    setTimeout(() => document.body.classList.remove('fade'), 1200);
+    showBig(tr('layerTitle') + ' ' + n + ' / ' + LAYERS + (n === LAYERS ? ' ☠' : ''), 1800);
+  }
+  function carve(cx, cy, rad) {
+    for (let ty = cy - rad; ty <= cy + rad; ty++) for (let tx = cx - rad; tx <= cx + rad; tx++) {
+      if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) continue;
+      const i = ty * MW + tx;
+      if (run.tiles[i] !== EMPTY && run.tiles[i] !== BEDROCK) breakTile(i, false);
+    }
+  }
+  function findSpot(minT, maxT) {
+    const p = run.player, ptx = Math.floor(p.x / T), pty = Math.floor(p.y / T);
+    for (let k = 0; k < 60; k++) {
+      const a = Math.random() * 6.283, d = minT + Math.random() * (maxT - minT);
+      const tx = Math.round(ptx + Math.cos(a) * d), ty = Math.round(pty + Math.sin(a) * d);
+      if (tx >= 3 && ty >= 3 && tx < MW - 3 && ty < MH - 3) return [tx, ty];
+    }
+    return [Math.max(3, Math.min(MW - 4, ptx + minT)), pty];
+  }
+  function callLift() {
+    const [tx, ty] = findSpot(6, 9);
+    carve(tx, ty, 1);
+    run.lift = { x: tx * T + T / 2, y: ty * T + T / 2, t: LIFT_TIME, board: 0, arrive: 1.4 };
+    showBig(tr('liftArrived'), 2200);
+    S.play('chest');
+  }
+  function updateLayer(dt) {
+    const p = run.player;
+    if (run.layer < LAYERS) {
+      if (!run.lift) { run.layerT -= dt; if (run.layerT <= 0) callLift(); }
+      else {
+        const L2 = run.lift;
+        if (L2.arrive > 0) { L2.arrive -= dt; if (L2.arrive <= 0) { run.shake = 6; ring(L2.x, L2.y, 70, '#ffd35a', 0.5); chips(L2.x, L2.y, STONE, 10); } }
+        L2.t -= dt;
+        const on = L2.arrive <= 0 && Math.hypot(p.x - L2.x, p.y - L2.y) < 30;
+        L2.board = on ? L2.board + dt : Math.max(0, L2.board - dt * 2);
+        if (L2.board >= 1.4) { S.play('level'); run.gold += 10 * run.layer; enterLayer(run.layer + 1); return; }
+        if (L2.t <= 0) { showBig(tr('liftLeft'), 2500); S.play('lose'); run.over = true; setTimeout(() => endRun(false), 1500); return; }
+      }
+    } else if (!run.bossSpawned) {
+      run.layerT -= dt; if (run.layerT <= 0) spawnBoss();
+    }
+    // supply drops
+    if (!run.pod) {
+      run.podT -= dt;
+      if (run.podT <= 0) {
+        const [tx, ty] = findSpot(3, 5);
+        carve(tx, ty, 0);
+        run.pod = { x: tx * T + T / 2, y: ty * T + T / 2, fall: 1.1, life: 30 };
+        toast(tr('supply'));
+      }
+    } else {
+      const q = run.pod;
+      if (q.fall > 0) {
+        q.fall -= dt;
+        if (q.fall <= 0) {
+          run.shake = Math.max(run.shake, 6); S.play('stomp'); ring(q.x, q.y, 80, '#9cff8a', 0.45); flash(q.x, q.y, 140, 0.4);
+          for (const e of run.enemies.slice()) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < 60 + e.r) hurtEnemy(e, 40, ((e.x - q.x) / (d || 1)) * 200, ((e.y - q.y) / (d || 1)) * 200); }
+        }
+      } else {
+        q.life -= dt;
+        if (Math.hypot(p.x - q.x, p.y - q.y) < 26) {
+          const heal = Math.round(run.stats.maxHp * 0.35);
+          p.hp = Math.min(run.stats.maxHp, p.hp + heal); run.gold += 5;
+          text(p.x, p.y - 24, '+' + heal, '#7dff7a', 15); S.play('chest'); ring(q.x, q.y, 60, '#9cff8a', 0.4);
+          run.pod = null; run.podT = 55;
+        } else if (q.life <= 0) { run.pod = null; run.podT = 55; }
+      }
+    }
   }
 
   function xpNeed(l) { return Math.floor(3 + (l - 1) * 3.2 + Math.pow(l - 1, 1.6) * 0.5); }
@@ -222,7 +311,7 @@
     if (i < 0) return;
     const ty = run.tiles[i];
     if (ty === EMPTY || ty === BEDROCK) return;
-    if (src === 'enemy' && ty === CHEST) return;
+    if (src === 'enemy' && (ty === CHEST || ty === EMBER)) return;
     run.hp[i] -= amt;
     if (src === 'player' && Math.random() < 0.5) {
       const x = (i % MW) * T + T / 2, y = Math.floor(i / MW) * T + T / 2;
@@ -233,7 +322,7 @@
 
   function tileColor(ty) {
     const P = D.DEPTHS[run.di];
-    return ty === DIRT ? P.dirt : ty === HARD ? P.hard : ty === GOLD ? '#f2c230' : ty === CRYSTAL ? P.accent : ty === CHEST ? '#9a6233' : P.stone;
+    return ty === DIRT ? P.dirt : ty === HARD ? P.hard : ty === GOLD ? '#f2c230' : ty === CRYSTAL ? P.accent : ty === CHEST ? '#9a6233' : ty === EMBER ? '#ff7a2a' : P.stone;
   }
   function chips(x, y, ty, n) {
     const col = tileColor(ty);
@@ -251,6 +340,16 @@
     if (ty === GOLD) { const n = 2 + (Math.random() < 0.5 ? 1 : 0); for (let k = 0; k < n; k++) drop(x, y, 'gold', gv); }
     else if (ty === CRYSTAL) { drop(x, y, 'big', 6); drop(x, y, 'gem', 1); }
     else if (ty === CHEST) openChest(x, y);
+    else if (ty === EMBER) {
+      run.embers++;
+      flash(x, y, 90, 0.5); ring(x, y, 50, '#ff8a3a', 0.4); S.play('gold');
+      for (let k = 0; k < 14; k++) part(x, y, (Math.random() - 0.5) * 220, (Math.random() - 0.5) * 220, 0.6, k % 2 ? '#ff8a3a' : '#ffe08a', 3, 0, true);
+      text(x, y - 16, run.embers + ' / ' + EMBER_GOAL, '#ffb070', 14);
+      if (run.embers >= EMBER_GOAL && !run.objDone) {
+        run.objDone = true; showBig(tr('objDone'), 2000);
+        run.gold += 15 + 5 * run.di; run.pendingChests = (run.pendingChests || 0) + 1;
+      }
+    }
     else if (Math.random() < (ty === HARD ? 0.12 : 0.04)) drop(x, y, 'gem', 1);
   }
 
@@ -289,7 +388,7 @@
         const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
         if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
         const j = ny * MW + nx, tt = tiles[j];
-        if (tt === BEDROCK || tt === CHEST) continue;
+        if (sealed(tt)) continue;
         const nd = d0 + (tt === EMPTY ? 1 : 1 + hp[j] / 5);
         if (nd < dist[j] && n < heapI.length - 1) { dist[j] = nd; push(j, nd); }
       }
@@ -370,7 +469,7 @@
       if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) continue;
       const i = ty * MW + tx;
       if (run.tiles[i] === EMPTY) return { x: tx * T + T / 2, y: ty * T + T / 2 };
-      if (run.tiles[i] !== BEDROCK && run.tiles[i] !== CHEST && rockFallback < 0) rockFallback = i;
+      if (!sealed(run.tiles[i]) && rockFallback < 0) rockFallback = i;
     }
     if (rockFallback >= 0) { // burst out of the wall
       breakTile(rockFallback, false);
@@ -390,6 +489,7 @@
     if (run.spawnT > 0 || run.enemies.length > 140) return;
     let interval = Math.max(0.22, 1.25 - 0.9 * (t / D.RUN_TIME)) / (1 + 0.12 * run.di);
     if (run.bossSpawned) interval *= 2.2;
+    if (run.lift) interval *= 0.7;
     run.spawnT = interval;
     const weights = [{ id: 'mite', weight: 10 }];
     if (t > 20) weights.push({ id: 'bat', weight: 5 });
@@ -399,7 +499,11 @@
     const group = 1 + Math.floor(t / 55);
     for (let k = 0; k < group; k++) {
       const s = spawnPoint(260, 380);
-      if (s) spawnEnemy(pickWeighted(weights).id, s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10);
+      if (!s) continue;
+      const e = spawnEnemy(pickWeighted(weights).id, s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10);
+      if (t > 50 && e.type !== 'bat' && Math.random() < 0.035 + run.di * 0.005) { // elite
+        e.elite = true; e.hp *= 5; e.max = e.hp; e.r *= 1.3; e.dmg *= 1.4; e.speed *= 0.9; e.xp *= 5;
+      }
     }
   }
   function spawnBoss() {
@@ -429,8 +533,14 @@
     const col = { mite: '#7a4a96', bat: '#5a4248', spit: '#6fae3a', puff: '#d95a48', golem: '#77706a', boss: '#7a4a96' }[e.type];
     for (let k = 0; k < 8; k++) part(e.x, e.y, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160, 0.45, col, 3, 0);
     if (e.type === 'boss') { victoryBlast(e); return; }
+    if (e.elite) {
+      flash(e.x, e.y, 140, 0.5); ring(e.x, e.y, 70, '#ff5d6c', 0.5);
+      for (let k = 0; k < 2; k++) drop(e.x, e.y, 'gold', 1 + Math.floor(run.di / 2));
+      if (Math.random() < 0.3) drop(e.x, e.y, 'meat', 30);
+      if (Math.random() < 0.25) run.pendingChests = (run.pendingChests || 0) + 1;
+    }
     drop(e.x, e.y, e.xp >= 5 ? 'big' : 'gem', e.xp);
-    if (Math.random() < 0.08 + (e.type === 'golem' ? 0.5 : 0)) drop(e.x, e.y, 'gold', 1 + Math.floor(run.di / 2));
+    if (Math.random() < 0.035 + (e.type === 'golem' ? 0.25 : 0)) drop(e.x, e.y, 'gold', 1 + Math.floor(run.di / 2));
     if (Math.random() < 0.015) drop(e.x, e.y, 'meat', 30);
     if (e.type === 'puff') explode(e.x, e.y, 46, 10, 'enemy');
   }
@@ -500,7 +610,7 @@
         // the broodmother bores straight through rock
         const r = e.r * 0.8;
         for (let ty = Math.floor((e.y - r) / T); ty <= Math.floor((e.y + r) / T); ty++) for (let tx = Math.floor((e.x - r) / T); tx <= Math.floor((e.x + r) / T); tx++) {
-          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) { const i = ty * MW + tx; if (run.tiles[i] !== EMPTY && run.tiles[i] !== CHEST) damageTile(i, b.chew * dt, 'enemy'); }
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) { const i = ty * MW + tx; if (run.tiles[i] !== EMPTY && !sealed(run.tiles[i])) damageTile(i, b.chew * dt, 'enemy'); }
         }
       } else {
         if (dist > T * 1.4 || !lineClear(e.x, e.y, p.x, p.y)) {
@@ -798,7 +908,7 @@
     updatePlayer(dt);
     updateWeapons(dt);
     updateShots(dt);
-    if (!run.over) { spawner(dt); if (run.t >= D.RUN_TIME && !run.bossSpawned) spawnBoss(); }
+    if (!run.over) { spawner(dt); updateLayer(dt); }
     updateEnemies(dt);
     updatePickups(dt);
     updateFx(dt);
@@ -851,6 +961,7 @@
           c.drawImage(sprites.cracks[f < 0.34 ? 2 : f < 0.67 ? 1 : 0], sx, sy, ts, ts);
         }
         if (t === CRYSTAL) glow.push([tx * T + 16, ty * T + 16, 38]);
+        else if (t === EMBER) glow.push([tx * T + 16, ty * T + 16, 46 + Math.sin(time * 4 + tx) * 6]);
         else if (t === GOLD) glow.push([tx * T + 16, ty * T + 16, 18]);
       }
     }
@@ -873,6 +984,32 @@
       const bob = Math.sin(time * 5 + k.x) * 1.5;
       draw(k.kind === 'gem' ? B.gem : k.kind === 'big' ? B.bigGem : k.kind === 'gold' ? B.gold : B.meat, k.x, k.y + bob);
     }
+    // lift cage
+    if (R.lift) {
+      const q = R.lift, drop2 = Math.max(0, q.arrive) * 260;
+      const lx = X(q.x), ly = Y(q.y - drop2), u = ps;
+      c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(X(q.x), Y(q.y + 14), 26 * u * (1 - Math.min(1, q.arrive) * 0.5), 9 * u, 0, 0, 7); c.fill();
+      c.strokeStyle = '#3a2a1c'; c.lineWidth = 2 * u;
+      c.beginPath(); c.moveTo(lx - 18 * u, ly - 22 * u); c.lineTo(lx - 18 * u, -10); c.moveTo(lx + 18 * u, ly - 22 * u); c.lineTo(lx + 18 * u, -10); c.stroke();
+      c.fillStyle = '#5a3a20'; c.fillRect(lx - 24 * u, ly - 4 * u, 48 * u, 18 * u);
+      c.fillStyle = '#8a5a30'; for (let k = 0; k < 4; k++) c.fillRect(lx - 23 * u, ly - 3 * u + k * 4.4 * u, 46 * u, 3.4 * u);
+      c.fillStyle = '#4c545b'; c.fillRect(lx - 25 * u, ly - 26 * u, 4 * u, 40 * u); c.fillRect(lx + 21 * u, ly - 26 * u, 4 * u, 40 * u); c.fillRect(lx - 25 * u, ly - 28 * u, 50 * u, 4 * u);
+      c.fillStyle = (time * 3 | 0) % 2 ? '#ffd35a' : '#ff8a3a'; c.beginPath(); c.arc(lx, ly - 30 * u, 3.5 * u, 0, 7); c.fill();
+      if (q.board > 0) {
+        c.strokeStyle = '#8fe06a'; c.lineWidth = 4 * u; c.beginPath(); c.arc(lx, ly + 4 * u, 34 * u, -Math.PI / 2, -Math.PI / 2 + (q.board / 1.4) * 6.283); c.stroke();
+      }
+    }
+    // supply drop
+    if (R.pod) {
+      const q = R.pod, h = Math.max(0, q.fall) * 320, u = ps;
+      c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(X(q.x), Y(q.y + 10), 15 * u * (1 - Math.min(1, q.fall) * 0.6), 5 * u, 0, 0, 7); c.fill();
+      const bx = X(q.x), by = Y(q.y - h);
+      c.fillStyle = '#3c4a3a'; c.fillRect(bx - 12 * u, by - 10 * u, 24 * u, 20 * u);
+      c.fillStyle = '#5c7a54'; c.fillRect(bx - 12 * u, by - 10 * u, 24 * u, 6 * u);
+      c.fillStyle = '#d9b25a'; c.fillRect(bx - 12 * u, by - 1 * u, 24 * u, 2.4 * u);
+      c.fillStyle = '#e8f5e0'; c.fillRect(bx - 1.6 * u, by - 7 * u, 3.2 * u, 10 * u); c.fillRect(bx - 5 * u, by - 3.6 * u, 10 * u, 3.2 * u);
+      if (q.fall <= 0) { c.fillStyle = (time * 4 | 0) % 2 ? '#9cff8a' : '#3a8a30'; c.beginPath(); c.arc(bx, by - 13 * u, 2.6 * u, 0, 7); c.fill(); }
+    }
     // shadows
     c.fillStyle = 'rgba(0,0,0,.35)';
     const shadow = (x, y, r) => { c.beginPath(); c.ellipse(X(x), Y(y + r * 0.8), r * ps, r * 0.38 * ps, 0, 0, 7); c.fill(); };
@@ -881,7 +1018,11 @@
     // enemies
     if (R.enemies) for (const e of R.enemies) {
       const f = ((time * 7 + e.seed) | 0) % 2;
-      let sc = 1 + e.pop * 1.4;
+      let sc = (e.elite ? 1.3 : 1) + e.pop * 1.4;
+      if (e.elite) {
+        c.strokeStyle = 'rgba(255,80,100,' + (0.5 + Math.sin(time * 6) * 0.25) + ')'; c.lineWidth = 2.5 * ps;
+        c.beginPath(); c.ellipse(X(e.x), Y(e.y + e.r * 0.7), e.r * 1.1 * ps, e.r * 0.42 * ps, 0, 0, 7); c.stroke();
+      }
       if (e.fuse >= 0) sc *= 1 + Math.sin(time * 40) * 0.12 + 0.15;
       draw(sprites.actors.enemy[e.type][f], e.x, e.y, e.vx < 0, sc, Math.min(0.85, e.pop * 8));
     }
@@ -941,6 +1082,8 @@
     }
     if (R.shots) for (const s of R.shots) if (s.kind === 'dyna') hole(s.x, s.y, 40, 0.6);
     if (R.foes) for (const f of R.foes) hole(f.x, f.y, 22, 0.6);
+    if (R.lift) hole(R.lift.x, R.lift.y - Math.max(0, R.lift.arrive) * 260, 110, 0.95);
+    if (R.pod) hole(R.pod.x, R.pod.y - Math.max(0, R.pod.fall) * 320, 60, 0.85);
     c.drawImage(light, 0, 0, cv.width, cv.height);
     // ---- glowing things on top of the dark ----
     c.globalCompositeOperation = 'lighter';
@@ -980,7 +1123,7 @@
       if (blinkE) continue;
       c.fillStyle = art.eye;
       for (const [ex, ey] of art.eyes) {
-        const x = X(e.x + (flip ? -ex : ex)), y = Y(e.y + ey);
+        const es = e.elite ? 1.3 : 1, x = X(e.x + (flip ? -ex : ex) * es), y = Y(e.y + ey * es);
         c.globalAlpha = 0.35; c.beginPath(); c.arc(x, y, 4 * ps, 0, 7); c.fill();
         c.globalAlpha = 1; c.beginPath(); c.arc(x, y, 1.4 * ps, 0, 7); c.fill();
       }
@@ -988,6 +1131,23 @@
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
     c.drawImage(sprites.vignette, 0, 0, cv.width, cv.height);
+    // arrows to the lift and supply drop when they are away from the dwarf
+    const arrow = (wx, wy, color, label) => {
+      const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);
+      if (d < 110) return;
+      const a = Math.atan2(dy, dx), R0 = Math.min(cv.width, cv.height) * 0.36;
+      const ax = cv.width / 2 + Math.cos(a) * R0, ay = cv.height / 2 + Math.sin(a) * R0 * 1.25;
+      c.save(); c.translate(ax, ay); c.rotate(a);
+      c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.arc(0, 0, 16 * dpr, 0, 7); c.fill();
+      c.fillStyle = color; c.beginPath(); c.moveTo(13 * dpr, 0); c.lineTo(-6 * dpr, -9 * dpr); c.lineTo(-2 * dpr, 0); c.lineTo(-6 * dpr, 9 * dpr); c.closePath(); c.fill();
+      c.restore();
+      if (label) {
+        c.font = '900 ' + Math.round(11 * dpr) + 'px Nunito, sans-serif'; c.textAlign = 'center';
+        c.lineWidth = 3 * dpr; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(label, ax, ay + 30 * dpr); c.fillStyle = color; c.fillText(label, ax, ay + 30 * dpr);
+      }
+    };
+    if (run && R.lift) arrow(R.lift.x, R.lift.y, '#ffd35a', Math.round(Math.hypot(R.lift.x - p.x, R.lift.y - p.y) / T) + ' m');
+    if (run && R.pod && R.pod.fall <= 0) arrow(R.pod.x, R.pod.y, '#9cff8a', '');
     // floating numbers
     if (R.texts) {
       c.textAlign = 'center'; c.lineJoin = 'round';
@@ -1020,7 +1180,13 @@
     setText('lvl', String(run.level));
     setWidth('hpfill', p.hp / run.stats.maxHp);
     setText('hptext', Math.ceil(p.hp) + ' / ' + run.stats.maxHp);
-    setText('timer', run.bossSpawned ? '☠' : fmtTime(D.RUN_TIME - run.t));
+    setText('timer', run.lift ? '⬆ ' + fmtTime(run.lift.t) : run.bossSpawned ? '☠' : fmtTime(run.layerT));
+    const tc = run.lift ? 'timer lift' : 'timer';
+    if (hudCache.tc !== tc) { hudCache.tc = tc; $('timer').className = tc; }
+    setText('layertext', tr('layer') + ' ' + run.layer + '/' + LAYERS);
+    setText('embertext', Math.min(run.embers, EMBER_GOAL) + '/' + EMBER_GOAL);
+    const ec = run.objDone ? 'done' : '';
+    if (hudCache.ec !== ec) { hudCache.ec = ec; $('embertext').className = ec; }
     setText('goldnow', String(Math.floor(run.gold)));
     if (run.boss) setWidth('bossfill', run.boss.hp / run.boss.max);
     const lk = run.weapons.map((w) => w.id + w.lvl).join() + '|' + Object.keys(run.perks).map((k) => k + run.perks[k]).join();
@@ -1167,7 +1333,7 @@
     if (won && run.depth >= save.unlocked && run.depth < D.DEPTHS.length) { save.unlocked = run.depth + 1; save.depth = run.depth + 1; unlocked = true; }
     store();
     let doubled = false;
-    const html = () => '<h3>' + tr(won ? 'victory' : 'defeat') + '</h3><div class="sub">' + tr('depth') + ' ' + run.depth + ' · ' + esc(L(D.DEPTHS[run.di].name)) + '</div>' +
+    const html = () => '<h3>' + tr(won ? 'victory' : 'defeat') + '</h3><div class="sub">' + tr('depth') + ' ' + run.depth + ' · ' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + tr('layer') + ' ' + run.layer + '/' + LAYERS + '</div>' +
       '<div class="stats"><div><b>' + fmtTime(run.t) + '</b><span>' + tr('time') + '</span></div><div><b>' + run.kills + '</b><span>' + tr('kills') + '</span></div><div><b>' + run.level + '</b><span>' + tr('level') + '</span></div></div>' +
       loadoutHtml() +
       '<div class="goldline"><img src="' + A.icon('gold') + '" alt=""><b>+' + (doubled ? gold * 2 : gold) + '</b></div>' +
@@ -1344,6 +1510,7 @@
   $('forgeicon').src = A.icon('quake');
   document.querySelectorAll('.goldimg').forEach((el) => { el.src = A.icon('gold'); });
   $('goldicon').src = A.icon('gold');
+  $('embericon').src = A.icon('ember');
   $('forgeicon').src = A.icon('hone');
 
   // ---------- loop ----------
@@ -1386,5 +1553,5 @@
   requestAnimationFrame(frame);
 
   // test hooks (used by automated checks; harmless in the app)
-  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed };
+  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed, enterLayer: (n) => enterLayer(n) };
 })();

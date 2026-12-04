@@ -98,7 +98,9 @@
       swarm: 'A swarm is coming!', chest: 'Old chest!', victory: 'Depth cleared!', defeat: 'You fell…', time: 'Time', kills: 'Foes', goldGot: 'Gold',
       double: 'Double gold', watch: 'Watch ad', cont: 'Continue', revive: 'Get back up?', reviveBtn: 'Revive', giveUp: 'No thanks',
       buy: 'Buy', owned: 'Owned', select: 'Choose', selected: 'Chosen', max: 'Max', unlockDepth: 'New depth unlocked!',
-      howto: 'Drag anywhere to walk. Walk into rock to dig. Your dwarf fights on its own.', tutorialOk: 'Got it',
+      howto: 'Drag anywhere to walk. Walk into rock to dig. Your dwarf fights on its own. Survive each layer until the lift arrives, then run to it. Dig out ember crystals for a reward.', tutorialOk: 'Got it',
+      layer: 'Layer', liftArrived: 'The lift is here! Run to it!', liftLeft: 'The lift left without you…', boarding: 'Hold on…',
+      objDone: 'Ember quota met! Reward!', supply: 'Supply drop!', elite: 'Elite', layerTitle: 'Layer', descend: 'Going down…',
       weapons: 'Weapons', perks: 'Perks', best: 'Best', noVideo: 'No video right now. Try again later.', bonus: 'Victory bonus',
     },
     ru: {
@@ -110,10 +112,12 @@
       swarm: 'Идёт рой!', chest: 'Старый сундук!', victory: 'Глубина пройдена!', defeat: 'Гном пал…', time: 'Время', kills: 'Враги', goldGot: 'Золото',
       double: 'Удвоить золото', watch: 'Реклама', cont: 'Дальше', revive: 'Подняться снова?', reviveBtn: 'Воскреснуть', giveUp: 'Нет, спасибо',
       buy: 'Купить', owned: 'Есть', select: 'Выбрать', selected: 'Выбран', max: 'Макс', unlockDepth: 'Открыта новая глубина!',
-      howto: 'Ведите пальцем в любом месте, чтобы идти. Идите в камень, чтобы копать. Гном сражается сам.', tutorialOk: 'Понятно',
+      howto: 'Ведите пальцем в любом месте, чтобы идти. Идите в камень, чтобы копать. Гном сражается сам. Продержитесь на слое, пока не приедет подъёмник, и бегите к нему. Добывайте жар-кристаллы ради награды.', tutorialOk: 'Понятно',
+      layer: 'Слой', liftArrived: 'Подъёмник прибыл! Бегите к нему!', liftLeft: 'Подъёмник ушёл без вас…', boarding: 'Держитесь…',
+      objDone: 'Жар-кристаллы добыты! Награда!', supply: 'Ящик снабжения!', elite: 'Элита', layerTitle: 'Слой', descend: 'Спускаемся…',
       weapons: 'Оружие', perks: 'Умения', best: 'Рекорд', noVideo: 'Видео сейчас нет. Попробуйте позже.', bonus: 'Награда за победу',
     },
   };
 
-  root.GD_DATA = { DEPTHS, DWARVES, WEAPONS, PERKS, ENEMIES, FORGE, forgeCost, TEXT, RUN_TIME: 240 };
+  root.GD_DATA = { DEPTHS, DWARVES, WEAPONS, PERKS, ENEMIES, FORGE, forgeCost, TEXT, RUN_TIME: 360 };
 })(this);

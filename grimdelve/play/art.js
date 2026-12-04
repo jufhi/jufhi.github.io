@@ -125,6 +125,18 @@
         g.fillStyle = '#fff3b0'; g.fillRect(x - r * 0.4, y - r * 0.5, 1.6, 1.6);
       }
     }
+    if (type === 8) { // ember crystal: the layer objective
+      g.fillStyle = 'rgba(255,90,30,.25)'; g.beginPath(); g.arc(16, 18, 13, 0, 7); g.fill();
+      for (const [x, y, h, a] of [[11, 24, 13, -0.35], [17, 25, 17, 0.05], [23, 24, 11, 0.45]]) {
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.fillStyle = '#9a2a10';
+        g.beginPath(); g.moveTo(-4, 2); g.lineTo(-3.4, -h * 0.7); g.lineTo(0, -h); g.lineTo(3.4, -h * 0.7); g.lineTo(4, 2); g.closePath(); g.fill();
+        g.fillStyle = '#ff7a2a';
+        g.beginPath(); g.moveTo(-0.5, 2); g.lineTo(0, -h); g.lineTo(3.4, -h * 0.7); g.lineTo(4, 2); g.closePath(); g.fill();
+        g.fillStyle = '#ffe08a'; g.fillRect(0.6, -h * 0.8, 1.1, h * 0.55);
+        g.restore();
+      }
+    }
     if (type === 5) { // crystal vein
       for (let i = 0; i < 3; i++) {
         const x = 7 + rnd() * 18, y = 10 + rnd() * 16, h = 8 + rnd() * 8, a = (rnd() - 0.5) * 0.9;
@@ -141,7 +153,7 @@
 
   function makeTiles(P, scale, T) {
     const out = {};
-    for (let type = 0; type <= 7; type++) {
+    for (let type = 0; type <= 8; type++) {
       out[type] = [];
       for (let v = 0; v < 8; v++) out[type].push(sprite(T, T, scale, 0, 0, (g) => drawTile(g, type, P, v, T)));
     }
@@ -433,6 +445,8 @@
     greed: (g) => { for (const [x, y] of [[22, 40], [42, 40], [32, 24]]) { g.fillStyle = '#8a5e12'; g.beginPath(); g.arc(x + 1.5, y + 2, 12, 0, 7); g.fill(); g.fillStyle = '#f5c531'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); g.fillStyle = '#fff2a8'; g.beginPath(); g.arc(x - 4, y - 4, 3, 0, 7); g.fill(); } },
     reroll: (g) => { g.fillStyle = '#5c4a7a'; g.beginPath(); g.moveTo(32, 6); g.lineTo(54, 20); g.lineTo(54, 44); g.lineTo(32, 58); g.lineTo(10, 44); g.lineTo(10, 20); g.closePath(); g.fill(); g.strokeStyle = '#d7b8ff'; g.lineWidth = 4; g.beginPath(); g.moveTo(24, 20); g.lineTo(40, 20); g.lineTo(28, 32); g.lineTo(40, 44); g.stroke(); },
     heal: (g) => { g.fillStyle = '#efe6d6'; g.fillRect(34, 26, 18, 8); g.beginPath(); g.arc(52, 26, 5, 0, 7); g.arc(52, 34, 5, 0, 7); g.fill(); g.fillStyle = '#a8442e'; g.beginPath(); g.ellipse(24, 30, 18, 14, 0, 0, 7); g.fill(); g.fillStyle = '#d4664a'; g.beginPath(); g.ellipse(21, 26, 11, 7, 0, 0, 7); g.fill(); },
+    ember: (g) => { g.fillStyle = 'rgba(255,90,30,.3)'; g.beginPath(); g.arc(32, 36, 26, 0, 7); g.fill(); for (const [x, h, a] of [[20, 30, -0.35], [32, 40, 0], [44, 26, 0.4]]) { g.save(); g.translate(x, 54); g.rotate(a); g.fillStyle = '#b8341a'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(-6, -h * 0.7); g.lineTo(0, -h); g.lineTo(6, -h * 0.7); g.lineTo(7, 0); g.closePath(); g.fill(); g.fillStyle = '#ff8a3a'; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -h); g.lineTo(6, -h * 0.7); g.lineTo(7, 0); g.closePath(); g.fill(); g.restore(); } },
+    lift: (g) => { g.fillStyle = '#6b4424'; g.fillRect(12, 8, 6, 50); g.fillRect(46, 8, 6, 50); g.fillStyle = '#9a6233'; g.fillRect(10, 40, 44, 12); g.fillStyle = '#ffd35a'; g.beginPath(); g.moveTo(32, 6); g.lineTo(44, 22); g.lineTo(20, 22); g.closePath(); g.fill(); },
     gold: (g) => { g.fillStyle = '#8a5e12'; g.beginPath(); g.arc(34, 34, 22, 0, 7); g.fill(); g.fillStyle = '#f5c531'; g.beginPath(); g.arc(32, 32, 22, 0, 7); g.fill(); g.fillStyle = '#fff2a8'; g.beginPath(); g.arc(24, 24, 6, 0, 7); g.fill(); },
   };
   const iconCache = {};
