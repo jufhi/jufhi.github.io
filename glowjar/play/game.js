@@ -578,7 +578,7 @@
   };
   $('shop-buy').onclick = () => {
     const p = PACK[shopKind];
-    if (save.coins < p.price) { toast(t('notEnough')); SFX.err(); return; }
+    if (save.coins < p.price) { if (!window.Retention.coinShop()) { toast(t('notEnough')); SFX.err(); } return; }
     save.coins -= p.price;
     save.boost[shopKind] = (save.boost[shopKind] || 0) + p.n;
     persist(); updateCoins(); renderBoosters(); SFX.coin();
@@ -921,6 +921,7 @@
     theme: { card: '#2a1f6e', text: '#f4f1ff', sub: '#c4bcff', accent: '#ffe14d', accentText: '#3a2500', good: '#3fcf7a', tile: 'rgba(255,255,255,.1)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); updateCoins(); SFX.coin(); },
+    store: Ads && { canBuy: () => Ads.canBuy(), packs: () => Ads.coinPacks(), buy: (id) => Ads.buyCoins(id), onCoins: (fn) => Ads.onCoins(fn) },
     showRewarded: () => Ads.showRewarded(), toast,
     onBack: () => {
       if (document.querySelector('.ad-stub')) return true;
@@ -936,6 +937,8 @@
       return false;
     },
   });
+  // tapping the coin counter opens the coin shop (only in the Play Store app)
+  [$('coins')].forEach((el) => el.addEventListener('click', () => { if (window.Retention.coinShop()) el.style.cursor = 'pointer'; }));
   window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
   // a short vibration with the key sounds (Retention.buzz respects the Vibration setting)
   [[SFX, 'drop', 'tap'], [SFX, 'seal', 'good'], [SFX, 'win', 'big'], [SFX, 'err', 'bad']].forEach(([o, k, kind]) => {
