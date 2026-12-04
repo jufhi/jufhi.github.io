@@ -246,6 +246,7 @@
     inner.innerHTML = html;
     inner.querySelectorAll('.node:not(.locked)').forEach((b) => b.addEventListener('click', () => { Sound.click(); startLevel(+b.dataset.i); }));
     $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>';
+    if (window.Retention.state) renderBookBtn();
     window.Retention.starChest((save.stars || []).reduce((a, b) => a + (b || 0), 0), $('coins').parentNode, $('coins'));
     $('play').textContent = t('play') + (cur + 1);
     $('play').onclick = () => { Sound.click(); startLevel(cur); };
@@ -1005,6 +1006,7 @@
     showRewarded: () => (Ads() ? Ads().showRewarded() : Promise.resolve(true)), toast: (m) => toast(m, true),
     onBack: () => {
       if (document.querySelector('.ad-stub')) return true;
+      if (document.querySelector('.book-modal')) { if (bookBack) bookBack(); return true; }
       if (isOpen('shop')) { $('shop-close').click(); return true; }
       if (isOpen('settings-modal')) { $('set-close').click(); return true; }
       if (isOpen('tip')) { $('tip-ok').click(); return true; }
@@ -1017,6 +1019,50 @@
       return false;
     },
   });
+  // ---------- creature book: every friend you have merged, with a coin gift for each new one ----------
+  const BOOK_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z" fill="#fff"/><path d="M6.5 8h2.5M6.5 11h2.5M15 8h2.5M15 11h2.5" stroke="#2a8fc0" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  const BOOK = LANG === 'ru' ? { title: 'Книга существ', sub: 'Сливайте фигурки, чтобы встретить новых друзей.', gift: 'Подарок', unknown: '???', close: 'Закрыть' }
+    : { title: 'Creature book', sub: 'Merge pieces to meet new friends.', gift: 'Gift', unknown: '???', close: 'Close' };
+  const bookGift = (tier) => 20 * tier;
+  const isSeen = (tier) => tier <= 2 || !!save.seen[tier];
+  function bookReady() { save.book = save.book || {}; let n = 0; for (let k = 3; k <= 10; k++) if (isSeen(k) && !save.book[k]) n++; return n; }
+  function renderBookBtn() {
+    let b = $('book-btn');
+    if (!b) {
+      b = document.createElement('button'); b.id = 'book-btn'; b.className = 'round-btn book-btn'; b.setAttribute('aria-label', BOOK.title);
+      b.onclick = () => { Sound.click(); openBook(); };
+      $('menu').appendChild(b);
+    }
+    const n = bookReady();
+    b.innerHTML = BOOK_ICON + (n ? '<i class="book-badge">' + n + '</i>' : '');
+  }
+  function openBook() {
+    save.book = save.book || {};
+    const ov = document.createElement('div');
+    ov.className = 'modal book-modal';
+    let cells = '';
+    for (let k = 1; k <= 10; k++) {
+      const seen = isSeen(k), gift = k >= 3 && seen && !save.book[k];
+      cells += '<div class="book-cell' + (seen ? '' : ' unknown') + '"><canvas data-t="' + k + '"></canvas><span>' + (seen ? NAMES[k] : BOOK.unknown) + '</span>' +
+        (gift ? '<button class="btn gold book-gift" data-k="' + k + '">' + BOOK.gift + ' ' + COIN + bookGift(k) + '</button>' : '') + '</div>';
+    }
+    ov.innerHTML = '<div class="card book-card"><div class="ribbon green-ribbon">' + BOOK.title + '</div><p class="book-sub">' + BOOK.sub + '</p><div class="book-grid">' + cells + '</div>' +
+      '<button class="btn green big book-close">' + BOOK.close + '</button></div>';
+    document.body.appendChild(ov);
+    ov.querySelectorAll('canvas[data-t]').forEach((c) => { pieceCanvas(c, +c.dataset.t, 56); c.style.width = c.style.height = '56px'; });
+    const close = () => { ov.remove(); renderBookBtn(); };
+    ov.querySelector('.book-close').onclick = () => { Sound.click(); close(); };
+    ov.querySelectorAll('.book-gift').forEach((b) => b.onclick = () => {
+      const k = +b.dataset.k; if (save.book[k]) return;
+      save.book[k] = 1; save.coins += bookGift(k); persist();
+      $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>';
+      Sound.collect(); window.Retention.buzz('good');
+      b.remove();
+    });
+    bookBack = close;
+  }
+  let bookBack = null;
+
   // tapping the coin counter opens the coin shop (only in the Play Store app)
   [$('coins')].forEach((el) => el.addEventListener('click', () => { if (window.Retention.coinShop()) el.style.cursor = 'pointer'; }));
   window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
