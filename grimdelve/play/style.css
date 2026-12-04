@@ -154,6 +154,9 @@ body.has-banner #menu, body.has-banner .panel-screen { padding-bottom: calc(70px
 /* ---- web ad stand-ins (browser only) ---- */
 body.has-banner::after { content: 'TEST BANNER'; position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; justify-content: center;
   background: repeating-linear-gradient(45deg, #333, #333 10px, #3a3a3a 10px, #3a3a3a 20px); color: #aaa; font-size: .8rem; letter-spacing: .1em; z-index: 15; }
+/* In the app the real AdMob banner sits here: hide the stand-in, keep the room. */
+body.native-banner::after { display: none; }
+body.native-banner #menu, body.native-banner .panel-screen { padding-bottom: calc(var(--banner-h, 60px) + 12px + var(--safe-bottom)); }
 .ad-stub { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.86); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ad-stub-box { width: 100%; max-width: 340px; text-align: center; color: #fff; padding: 28px 20px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.5); }
 .ad-stub-tag { display: inline-block; padding: 3px 10px; border-radius: 8px; background: #ffcf3a; color: #5a2a00; font-size: .75rem; letter-spacing: .1em; }
