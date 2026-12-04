@@ -244,3 +244,9 @@ body.native-banner .banner-stub { visibility: hidden; height: var(--banner-h, 60
 .btn.big .lbl { display: inline-flex; align-items: center; gap: 10px; }
 .btn.big .lbl svg { width: 26px; height: 26px; }
 .logo { position: relative; display: inline-block; }
+/* ---- daily challenge ---- */
+.menu-buttons { gap: 12px; }
+.daily-btn { width: 100%; min-height: 50px; flex-direction: column; gap: 0; font-size: 1.05rem; }
+.daily-btn .lbl { display: inline-flex; align-items: center; gap: 8px; }
+.daily-btn .lbl svg { width: 20px; height: 20px; }
+.daily-btn small { font-size: .72rem; opacity: .85; }

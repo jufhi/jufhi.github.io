@@ -130,6 +130,7 @@
     const n = Math.min(S.unlocked, LV.LEVELS.length);
     $('menu-level').textContent = t('levelN', { n });
     $('menu-best').textContent = t('best', { n: S.best });
+    renderDaily();
   }
 
   function starRow(n, size) {
@@ -229,8 +230,9 @@
   function newTray(fair) {
     const tier = G.mode === 'level' ? L.levelTier(G.n) : L.classicTier(G.score);
     const help = G.mode === 'level' ? L.levelHelp(G.n) : L.classicHelp(G.score);
-    G.tray = L.makeTray(G.board, Math.random, tier, help, fair);
-    G.trayColors = G.tray.map(() => randColor());
+    const rand = G.rand || Math.random; // the daily challenge deals the same pieces to everyone
+    G.tray = L.makeTray(G.board, rand, tier, help, fair);
+    G.trayColors = G.tray.map(() => 1 + Math.floor(rand() * L.COLORS));
     G.trayT = performance.now();
   }
 
@@ -264,6 +266,38 @@
     if (!S.tips.classic) tip('tipClassic', 'classic');
   }
 
+  // ---------- daily challenge: the same pieces for everyone today, reach the target once for a prize ----------
+  const DAILY_TARGET = 2000, DAILY_PRIZE = 100;
+  const DAILY = RU ? { title: 'Испытание дня', goal: 'Цель', sub: 'Наберите {n} очков · +{c}', done: '✓ Пройдено сегодня', got: 'Испытание пройдено! +{c}' }
+    : { title: 'Daily challenge', goal: 'Goal', sub: 'Score {n} · +{c}', done: '✓ Done today', got: 'Challenge complete! +{c}' };
+  const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  function startDaily() {
+    G = baseGame('classic');
+    G.daily = true;
+    let seed = 7; for (const c of todayKey()) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+    G.rand = L.rng(seed);
+    G.dailyHit = S.dailyDay === todayKey();
+    G.board = L.emptyBoard();
+    newTray(1);
+    show('game');
+    updateHud(); renderBoosters();
+  }
+  function dailyDone() {
+    G.dailyHit = true;
+    if (S.dailyDay === todayKey()) return;
+    S.dailyDay = todayKey();
+    setCoins(S.coins + DAILY_PRIZE, true);
+    save();
+    SND.win(); confetti(); buddyMood('wow', 1500); vibrate([20, 30, 20]);
+    floatText(LY.bx + LY.bs / 2, LY.by + LY.bs / 3, DAILY.got.replace('{c}', DAILY_PRIZE), 26, '#ffe26a');
+  }
+  function renderDaily() {
+    const b = $('btn-daily'); if (!b) return;
+    $('daily-lbl').textContent = DAILY.title;
+    $('menu-daily').textContent = S.dailyDay === todayKey() ? DAILY.done : DAILY.sub.replace('{n}', DAILY_TARGET).replace('{c}', DAILY_PRIZE);
+  }
+  if ($('btn-daily')) $('btn-daily').addEventListener('click', () => { SND.unlock(); SND.pick(); startDaily(); });
+
   function baseGame(mode) {
     drag = null;
     buddyMood(null);
@@ -274,7 +308,7 @@
   }
 
   function saveClassic() {
-    if (!G || G.mode !== 'classic') return;
+    if (!G || G.mode !== 'classic' || G.daily) return;
     // Game over: keep the record even if the app closes before the result window is dismissed.
     if (G.over) { if (G.score > S.best) S.best = G.score; S.classic = null; save(); return; }
     S.classic = { color: Array.from(G.board.color), kind: Array.from(G.board.kind), score: G.score, combo: G.combo, pieces: G.pieces, tray: G.tray, colors: G.trayColors, continued: G.continued };
@@ -295,6 +329,9 @@
         gv.innerHTML = `<span class="${G.score >= G.level.target ? 'done' : ''}">${Math.min(G.score, G.level.target)}/${G.level.target}</span>`;
       }
       $('score-label').textContent = t('levelN', { n: G.n });
+    } else if (G.daily) {
+      gl.textContent = DAILY.goal;
+      gv.innerHTML = `<span class="${G.score >= DAILY_TARGET ? 'done' : ''}">${Math.min(G.score, DAILY_TARGET)}/${DAILY_TARGET}</span>`;
     } else {
       gl.textContent = t('bestShort');
       gv.textContent = Math.max(S.best, G.score);
@@ -303,6 +340,7 @@
     $('score-val').textContent = G.score;
     let prog = 0;
     if (G.mode === 'level') prog = G.level.goal === 'fish' ? (G.fishTotal - G.fishLeft) / Math.max(1, G.fishTotal) : Math.min(1, G.score / G.level.target);
+    else if (G.daily) prog = Math.min(1, G.score / DAILY_TARGET);
     else prog = S.best ? Math.min(1, G.score / S.best) : 0;
     $('goal-bar').style.width = Math.round(prog * 100) + '%';
     if (bump) { gv.classList.remove('bump'); void gv.offsetWidth; gv.classList.add('bump'); }
@@ -506,6 +544,7 @@
     }
     floatText(px, py - LY.cell * 0.3, '+' + res.points, res.lines ? 24 : 18, '#ffffff');
     if (G.mode === 'level') G.fishLeft -= res.fish.length;
+    if (G.daily && !G.dailyHit && G.score >= DAILY_TARGET) dailyDone();
     updateHud(res.fish.length > 0 || (G.mode === 'level' && G.level.goal === 'score'));
     if (G.tray.every((x) => !x)) newTray();
     checkEnd(res.fish.length ? 900 : 450);
@@ -638,7 +677,7 @@
     if (!G.continued) buttons.push({ text: icoText('i-video', t('continueAd')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) meltIce(); else { toast(t('noReward')); classicOver(); } } });
     buttons.push({ row: [
       { text: t('menu'), cls: 'ghost', fn: () => { finish(); closeModal(); afterLevel(99, () => show('menu')); } },
-      { text: t('playAgain'), cls: '', fn: () => { finish(); closeModal(); afterLevel(99, () => startClassic(false)); } },
+      { text: t('playAgain'), cls: '', fn: () => { const d = G.daily; finish(); closeModal(); afterLevel(99, () => (d ? startDaily() : startClassic(false))); } },
     ] });
     modal({
       title: t('gameOver'), ribbon: isBest ? 'win' : 'lose', mascot: isBest ? 'happy' : 'sad',
