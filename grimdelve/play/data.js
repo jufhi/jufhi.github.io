@@ -4,12 +4,12 @@
 
   // Each depth is one run: survive RUN_TIME seconds, then beat the boss.
   const DEPTHS = [
-    { id: 1, name: { en: 'Clay Burrows', ru: 'Глиняные норы' }, floor: '#3e2731', dirt: '#b86f50', stone: '#5a6988', hard: '#3a4466', accent: '#feae34', fog: [10, 6, 4] },
-    { id: 2, name: { en: 'Frost Hollows', ru: 'Ледяные пустоты' }, floor: '#262b44', dirt: '#124e89', stone: '#5a6988', hard: '#3a4466', accent: '#2ce8f5', fog: [3, 6, 12] },
-    { id: 3, name: { en: 'Toadstool Grottos', ru: 'Грибные гроты' }, floor: '#193c3e', dirt: '#3e8948', stone: '#265c42', hard: '#262b44', accent: '#63c74d', fog: [4, 9, 4] },
-    { id: 4, name: { en: 'Magma Veins', ru: 'Магмовые жилы' }, floor: '#3e2731', dirt: '#a22633', stone: '#733e39', hard: '#181425', accent: '#f77622', fog: [14, 4, 2] },
-    { id: 5, name: { en: 'Crystal Halls', ru: 'Кристальные залы' }, floor: '#262b44', dirt: '#68386c', stone: '#3a4466', hard: '#181425', accent: '#b55088', fog: [8, 4, 14] },
-    { id: 6, name: { en: 'The Hollow Heart', ru: 'Пустое Сердце' }, floor: '#181425', dirt: '#5a6988', stone: '#3a4466', hard: '#262b44', accent: '#ff0044', fog: [6, 2, 4] },
+    { id: 1, name: { en: 'Clay Burrows', ru: 'Глиняные норы' }, floor: '#3b2b20', dirt: '#7a5536', stone: '#5e544c', hard: '#3e3934', accent: '#e7a75b', fog: [10, 6, 4] },
+    { id: 2, name: { en: 'Frost Hollows', ru: 'Ледяные пустоты' }, floor: '#1d2a37', dirt: '#55789a', stone: '#43596e', hard: '#2b3848', accent: '#9fe3ff', fog: [3, 6, 12] },
+    { id: 3, name: { en: 'Toadstool Grottos', ru: 'Грибные гроты' }, floor: '#1e2a1c', dirt: '#56692f', stone: '#434e39', hard: '#2c3528', accent: '#b9f06a', fog: [4, 9, 4] },
+    { id: 4, name: { en: 'Magma Veins', ru: 'Магмовые жилы' }, floor: '#2b1612', dirt: '#7a3524', stone: '#56302a', hard: '#361d1a', accent: '#ff8a3d', fog: [14, 4, 2] },
+    { id: 5, name: { en: 'Crystal Halls', ru: 'Кристальные залы' }, floor: '#211a33', dirt: '#594378', stone: '#463c60', hard: '#2c2643', accent: '#e59bff', fog: [8, 4, 14] },
+    { id: 6, name: { en: 'The Hollow Heart', ru: 'Пустое Сердце' }, floor: '#141319', dirt: '#3a3946', stone: '#2c2b35', hard: '#1c1b22', accent: '#ff5d6c', fog: [6, 2, 4] },
   ];
 
   const DWARVES = [

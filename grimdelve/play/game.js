@@ -51,7 +51,7 @@
     spriteKey = '';
   }
   window.addEventListener('resize', resize);
-  document.body.classList.toggle('crt', save.crt !== false);
+  document.body.classList.toggle('crt', save.crt === true);
   resize();
 
   function ensureSprites(depthIdx) {
@@ -1181,7 +1181,7 @@
     const lw = light.width / cv.width;
     const fog = P.fog;
     lctx.globalCompositeOperation = 'source-over';
-    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.7 : 0.74) + ')';
+    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.6 : 0.64) + ')';
     lctx.fillRect(0, 0, light.width, light.height);
     lctx.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r, a) => {
@@ -1630,7 +1630,8 @@
       '<div class="setrow"><span>' + tr('sound') + '</span><button class="btn dark" id="sndbtn">' + tr(save.sound ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + (lang === 'ru' ? 'Музыка' : 'Music') + '</span><button class="btn dark" id="musbtn">' + tr(window.Retention.music ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + (lang === 'ru' ? 'Вибрация' : 'Vibration') + '</span><button class="btn dark" id="vibbtn">' + tr(window.Retention.vibro ? 'on' : 'off') + '</button></div>' +
-      '<div class="setrow"><span>' + (lang === 'ru' ? 'Кинескоп' : 'CRT lines') + '</span><button class="btn dark" id="crtbtn">' + tr(save.crt !== false ? 'on' : 'off') + '</button></div>' +
+      '<div class="setrow"><span>' + (lang === 'ru' ? '32 цвета' : '32 colours') + '</span><button class="btn dark" id="palbtn">' + tr(save.palette ? 'on' : 'off') + '</button></div>' +
+      '<div class="setrow"><span>' + (lang === 'ru' ? 'Кинескоп' : 'CRT lines') + '</span><button class="btn dark" id="crtbtn">' + tr(save.crt === true ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + tr('language') + '</span><button class="btn dark" id="langbtn">' + (lang === 'ru' ? 'Русский' : 'English') + '</button></div>' +
       '<div class="btns">' + adsLine +
       (Ads.canBuy() ? '<button class="btn dark" id="restorebtn">' + tr('restore') + '</button>' : '') +
@@ -1640,7 +1641,8 @@
     $('sndbtn').onclick = () => { save.sound = !save.sound; S.enabled = save.sound; store(); openSettings(); };
     $('musbtn').onclick = () => { window.Retention.setMusic(!window.Retention.music); openSettings(); };
     $('vibbtn').onclick = () => { window.Retention.setVibro(!window.Retention.vibro); openSettings(); };
-    $('crtbtn').onclick = () => { save.crt = save.crt === false; store(); document.body.classList.toggle('crt', save.crt !== false); openSettings(); };
+    $('palbtn').onclick = () => { save.palette = !save.palette; store(); openSettings(); };
+    $('crtbtn').onclick = () => { save.crt = !save.crt; store(); document.body.classList.toggle('crt', save.crt === true); openSettings(); };
     $('langbtn').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; save.lang = lang; store(); refreshMenu(); openSettings(); };
     const ba = $('buyads');
     if (ba) ba.onclick = async () => {
@@ -1706,7 +1708,7 @@
     }
     if (mode === 'game' && run) updateHud();
     render();
-    paletteSnap();
+    if (save.palette) paletteSnap(); // 32-colour mode, off by default: it made the mine dark and muddy
     requestAnimationFrame(frame);
   }
 
