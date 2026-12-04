@@ -104,7 +104,8 @@
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) S = Object.assign(defaults(), JSON.parse(raw)); } catch (e) { /* fresh start */ }
   function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
   SND.enabled = S.sound;
-  function vibrate(ms) { if (S.vibro && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* ignore */ } } }
+  // Native haptics in the app (navigator.vibrate needs a permission the WebView may not have).
+  function vibrate(ms) { if (S.vibro) window.Retention.buzz(Array.isArray(ms) ? ms.reduce((a, b) => a + b, 0) : ms, true); }
 
   function setCoins(v, bump) {
     S.coins = Math.max(0, v); save();
@@ -753,6 +754,8 @@
       { text: t(S.sound ? 'soundOn' : 'soundOff'), cls: 'ghost', fn: (el) => { S.sound = !S.sound; SND.enabled = S.sound; save(); el.innerHTML = t(S.sound ? 'soundOn' : 'soundOff'); } },
       { text: t(S.vibro ? 'vibroOn' : 'vibroOff'), cls: 'ghost', fn: (el) => { S.vibro = !S.vibro; save(); el.innerHTML = t(S.vibro ? 'vibroOn' : 'vibroOff'); vibrate(20); } },
     ];
+    const musicLabel = () => (RU ? 'Музыка: ' + (window.Retention.music ? 'вкл' : 'выкл') : 'Music: ' + (window.Retention.music ? 'on' : 'off'));
+    buttons.splice(1, 0, { text: musicLabel(), cls: 'ghost', fn: (el) => { window.Retention.setMusic(!window.Retention.music); el.innerHTML = musicLabel(); } });
     if (ADS.noAds) buttons.push({ text: t('adsRemoved'), cls: 'green', fn: () => {} });
     else buttons.push({ text: t('removeAds') + price, cls: 'gold', fn: async () => {
       if (!ADS.canBuy()) { toast(t('buyWeb')); return; }
@@ -993,6 +996,8 @@
   // ---------- daily reward, Android Back, Play rating ----------
   window.Retention.init({
     key: 'frostfit', lang: RU ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
+    music: { bpm: 88, root: 64, scale: 'lydian', chords: [0, 1, 0, 4], lead: 'sine', pad: 'sine', leadVol: 0.05, density: 0.45, bright: 4000 },
+    ownVibration: true,
     theme: { card: '#f4f9ff', text: '#1f3a63', sub: '#5a7398', accent: '#ffd84a', accentText: '#5a3a00', good: '#3fc46a', tile: 'rgba(40,90,160,.09)' },
     ready: () => S.unlocked > 1 || S.best > 0,
     grant: (n) => { setCoins(S.coins + n, true); SND.coin(); },
