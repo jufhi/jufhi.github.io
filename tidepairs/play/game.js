@@ -208,6 +208,7 @@
   }
   function renderMenu() {
     renderCoins();
+    window.Retention.starChest((save.stars || []).reduce((a, b) => a + (b || 0), 0), $('coins').parentNode, $('coins'));
     const inner = $('map-inner');
     inner.innerHTML = '';
     const chapters = Math.ceil(LEVELS.length / CH_SIZE);
