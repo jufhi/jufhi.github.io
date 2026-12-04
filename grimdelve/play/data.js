@@ -53,6 +53,14 @@
       desc: { en: 'Stomp! A shockwave hurts and shoves foes back.', ru: 'Топ! Ударная волна ранит и отбрасывает врагов.' },
       up: { en: ['', '+Damage', '+Range', 'Faster', '+Damage'], ru: ['', '+урон', '+радиус', 'чаще', '+урон'] },
       lv: (l) => ({ cd: [3.8, 3.8, 3.8, 2.9, 2.9][l - 1], dmg: [18, 27, 27, 27, 40][l - 1], radius: [105, 105, 135, 135, 145][l - 1] }) },
+    bolt: { icon: 'bolt', name: { en: 'Thunder Rune', ru: 'Громовая руна' },
+      desc: { en: 'Lightning jumps from foe to foe.', ru: 'Молния перескакивает с врага на врага.' },
+      up: { en: ['', '+1 jump', '+Damage', '+1 jump', 'Faster'], ru: ['', '+1 прыжок', '+урон', '+1 прыжок', 'чаще'] },
+      lv: (l) => ({ cd: [1.9, 1.9, 1.9, 1.9, 1.4][l - 1], dmg: [16, 16, 24, 24, 26][l - 1], jumps: [3, 4, 4, 6, 6][l - 1] }) },
+    spikes: { icon: 'spikes', name: { en: 'Crystal Spikes', ru: 'Кристальные шипы' },
+      desc: { en: 'Leaves sharp crystals behind you. Foes that step on them bleed.', ru: 'Оставляет за спиной острые кристаллы. Наступившие враги истекают кровью.' },
+      up: { en: ['', '+Damage', 'Bigger', '+Damage', 'Last longer'], ru: ['', '+урон', 'крупнее', '+урон', 'дольше'] },
+      lv: (l) => ({ cd: 0.7, dmg: [8, 12, 12, 17, 18][l - 1], radius: [26, 26, 34, 34, 38][l - 1], life: [4, 4, 4, 4, 6.5][l - 1] }) },
   };
 
   const PERKS = {
@@ -63,6 +71,8 @@
     might: { base: 12, fx: { en: '+{v}% damage', ru: '+{v}% к урону' }, icon: 'might', name: { en: 'Battle Song', ru: 'Боевая песня' }, desc: { en: '+12% damage.', ru: '+12% к урону.' } },
     gear: { base: 8, fx: { en: 'Weapons fire {v}% more often', ru: 'Оружие бьёт на {v}% чаще' }, icon: 'gear', name: { en: 'Brass Gears', ru: 'Латунные шестерни' }, desc: { en: 'Weapons fire 8% more often.', ru: 'Оружие срабатывает на 8% чаще.' } },
     regen: { base: 0.6, fx: { en: 'Regain {v} health per second', ru: '+{v} здоровья в секунду' }, icon: 'regen', name: { en: 'Mushroom Stew', ru: 'Грибная похлёбка' }, desc: { en: 'Slowly regain health.', ru: 'Здоровье понемногу восстанавливается.' } },
+    crit: { base: 8, fx: { en: '+{v}% chance of a triple hit', ru: '+{v}% шанс тройного удара' }, icon: 'crit', name: { en: 'Keen Eye', ru: 'Зоркий глаз' }, desc: { en: 'Some hits deal triple damage.', ru: 'Иногда удар наносит тройной урон.' } },
+    armor: { base: 7, fx: { en: '-{v}% damage taken', ru: '-{v}% входящего урона' }, icon: 'armor', name: { en: 'Mithril Mail', ru: 'Мифриловая кольчуга' }, desc: { en: 'Take less damage.', ru: 'Получаете меньше урона.' } },
     greed: { base: 15, fx: { en: '+{v}% gold', ru: '+{v}% золота' }, icon: 'greed', name: { en: 'Gold Nose', ru: 'Нюх на золото' }, desc: { en: '+15% gold.', ru: '+15% золота.' } },
   };
 
@@ -78,6 +88,7 @@
     pick: { en: 'Tempered Pick', ru: 'Закалённая кирка' }, rivet: { en: 'Twin Barrels', ru: 'Двойной ствол' },
     flame: { en: 'Blue Flame', ru: 'Синее пламя' }, wisp: { en: 'Moth Queen', ru: 'Королева мотыльков' },
     dyna: { en: 'Blasting Gel', ru: 'Гремучий студень' }, quake: { en: 'Mountain Stomp', ru: 'Горный топот' },
+    bolt: { en: 'Storm Anvil', ru: 'Грозовая наковальня' }, spikes: { en: 'Crystal Garden', ru: 'Кристальный сад' },
   };
 
   // hp, speed (px/s), dmg on touch, xp gem value, radius, chew = rock damage per second
@@ -87,6 +98,10 @@
     spit: { hp: 20, speed: 38, dmg: 8, xp: 3, r: 12, chew: 5, ranged: true },
     puff: { hp: 14, speed: 52, dmg: 0, xp: 2, r: 12, chew: 6, boom: true },
     golem: { hp: 75, speed: 30, dmg: 18, xp: 7, r: 17, chew: 40 },
+    tusk: { hp: 34, speed: 40, dmg: 12, xp: 4, r: 13, chew: 10, charge: true },
+    worm: { hp: 22, speed: 40, dmg: 8, xp: 3, r: 12, burrow: true },
+    shroom: { hp: 30, speed: 30, dmg: 6, xp: 4, r: 12, chew: 5, healer: true },
+    gloom: { hp: 9, speed: 60, dmg: 7, xp: 2, r: 10, fly: true, split: true },
     boss: { hp: 1600, speed: 34, dmg: 24, xp: 0, r: 36, chew: 999 },
   };
 
@@ -116,6 +131,7 @@
       mastery: 'Mastery', masteryDesc: 'x1.6 damage and fires 20% more often.', moreCards: 'More cards', maxed: 'Max',
       layer: 'Layer', liftArrived: 'The lift is here! Run to it!', liftLeft: 'The lift left without you…', boarding: 'Hold on…',
       objDone: 'Ember quota met! Reward!', supply: 'Supply drop!', elite: 'Elite', layerTitle: 'Layer', descend: 'Going down…',
+      cavein: 'Cave-in! Watch the ceiling!', goldrush: 'Gold vein! Grab it fast!', dark: 'The lamps flicker…', horde: 'A horde is coming!', hunt: 'Elites are hunting you!',
       weapons: 'Weapons', perks: 'Perks', best: 'Best', noVideo: 'No video right now. Try again later.', bonus: 'Victory bonus',
     },
     ru: {
@@ -131,6 +147,7 @@
       mastery: 'Мастерство', masteryDesc: 'Урон x1.6 и срабатывает на 20% чаще.', moreCards: 'Ещё карты', maxed: 'Макс',
       layer: 'Слой', liftArrived: 'Подъёмник прибыл! Бегите к нему!', liftLeft: 'Подъёмник ушёл без вас…', boarding: 'Держитесь…',
       objDone: 'Жар-кристаллы добыты! Награда!', supply: 'Ящик снабжения!', elite: 'Элита', layerTitle: 'Слой', descend: 'Спускаемся…',
+      cavein: 'Обвал! Берегись камней!', goldrush: 'Золотая жила! Хватай скорее!', dark: 'Лампы гаснут…', horde: 'Идёт орда!', hunt: 'На вас охотится элита!',
       weapons: 'Оружие', perks: 'Умения', best: 'Рекорд', noVideo: 'Видео сейчас нет. Попробуйте позже.', bonus: 'Награда за победу',
     },
   };
