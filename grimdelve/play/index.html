@@ -76,6 +76,18 @@
 <div id="modal" class="modal hidden"><div class="card" id="modalcard"></div></div>
 <div id="toast" class="toast"></div>
 
+<script>
+// Startup guard: if something breaks while the game loads, show the error instead of a blank screen.
+(function () {
+  var t0 = Date.now();
+  window.addEventListener('error', function (e) {
+    if (Date.now() - t0 > 15000) return;
+    var d = document.getElementById('booterr') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'booterr' }));
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#400;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap';
+    d.textContent += 'Error: ' + e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')\n';
+  });
+})();
+</script>
 <script src="data.js"></script>
 <script src="art.js"></script>
 <script src="audio.js"></script>

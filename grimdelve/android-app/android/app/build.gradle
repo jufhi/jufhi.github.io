@@ -25,6 +25,14 @@ android {
         }
     }
     signingConfigs {
+        // Fixed key for test APKs, so a new test build installs over the previous one
+        // (CI runners otherwise make a fresh debug key every run and Android refuses the update).
+        test {
+            storeFile file("test.keystore")
+            storePassword "android"
+            keyAlias "test"
+            keyPassword "android"
+        }
         release {
             // Upload key from environment variables (set as GitHub secrets in CI).
             def ks = System.getenv("TWISTY_KEYSTORE_FILE")
@@ -37,6 +45,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.test
+        }
         release {
             if (System.getenv("TWISTY_KEYSTORE_FILE")) signingConfig signingConfigs.release
             minifyEnabled false
