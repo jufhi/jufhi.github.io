@@ -12,7 +12,7 @@
   const RU = (navigator.language || '').toLowerCase().startsWith('ru');
   const T = RU ? {
     subtitle: 'Морские пары', play: 'Играть', level: 'Уровень', pairs: 'Пары', map: 'Карта', next: 'Дальше', retry: 'Ещё раз',
-    won: 'Уровень пройден!', lost: 'Время вышло!', lostText: 'Осталось пар: ', addTime: '+30 секунд за видео',
+    won: 'Уровень пройден!', lost: 'Время вышло!', popped: 'Рыба-ёж лопнула!', calmPuffers: '+5 рыбам-ежам за видео', tideTurned: 'Течение сменилось!', pairsLeftFor: 'пар до взрыва', lostText: 'Осталось пар: ', addTime: '+30 секунд за видео',
     doubleCoins: 'Удвоить монеты за видео', gotIt: 'Понятно!', settings: 'Настройки', close: 'Закрыть',
     soundOn: 'Звук: вкл', soundOff: 'Звук: выкл', noAds: 'Убрать рекламу', noAdsDone: 'Реклама отключена', restore: 'Восстановить покупки',
     privacy: 'Настройки рекламы', policy: 'Политика конфиденциальности', noTimer: 'без времени', noMoves: 'Нет ходов! Перемешиваем',
@@ -28,6 +28,8 @@
       side: ['Новые течения', 'Течение бывает вверх, влево и вправо. Смотрите на стрелку в углу.'],
       shell: ['Ракушки', 'Под закрытой ракушкой прячется плитка. Уберите пару рядом с ракушкой, и она откроется.'],
       split: ['Водовороты', 'Теперь поле делится пополам: половинки разъезжаются в стороны или съезжаются к середине.'],
+      puffer: ['Рыба-ёж', 'Число на рыбе-еже уменьшается с каждой убранной парой. Уберите её пару, пока число не дошло до нуля, иначе она лопнет!'],
+      tide: ['Смена течения', 'Течение меняет направление каждые несколько пар. Следите за стрелкой: плитки поплывут по-новому.'],
     },
     boosters: {
       hint: ['Подсказка', 'Показывает одну пару, которую можно убрать.'],
@@ -36,7 +38,7 @@
     },
   } : {
     subtitle: 'Ocean match puzzle', play: 'Play', level: 'Level', pairs: 'Pairs', map: 'Map', next: 'Next', retry: 'Retry',
-    won: 'Level complete!', lost: "Time's up!", lostText: 'Pairs left: ', addTime: '+30 seconds for a video',
+    won: 'Level complete!', lost: "Time's up!", popped: 'A puffer popped!', calmPuffers: '+5 to puffers for a video', tideTurned: 'The tide turned!', pairsLeftFor: 'pairs before it pops', lostText: 'Pairs left: ', addTime: '+30 seconds for a video',
     doubleCoins: 'Double coins for a video', gotIt: 'Got it!', settings: 'Settings', close: 'Close',
     soundOn: 'Sound: on', soundOff: 'Sound: off', noAds: 'Remove ads', noAdsDone: 'Ads removed', restore: 'Restore purchases',
     privacy: 'Ad privacy settings', policy: 'Privacy policy', noTimer: 'no timer', noMoves: 'No moves! Shuffling',
@@ -52,6 +54,8 @@
       side: ['New currents', 'Currents can also flow up, left and right. Watch the arrow in the corner.'],
       shell: ['Shells', 'A closed shell hides a tile. Clear a pair next to it and the shell opens.'],
       split: ['Whirlpools', 'Now the board splits in two: the halves drift apart or toward the middle.'],
+      puffer: ['Puffers', 'The number on a puffer drops with every pair you clear. Match its pair before it reaches zero, or it pops!'],
+      tide: ['Changing tide', 'The current turns every few pairs. Watch the arrow: the tiles will drift a new way.'],
     },
     boosters: {
       hint: ['Hint', 'Shows one pair you can clear.'],
@@ -282,7 +286,7 @@
 
   function startLevel(idx) {
     const lv = LEVELS[idx];
-    const spec = { rows: lv.r, cols: lv.c, shape: lv.sh, gravity: lv.g, rocks: lv.rk, shells: lv.sl, types: lv.t, palette: 20, seed: lv.seed };
+    const spec = L.specOf(lv);
     const board = L.buildLevel(spec);
     st = {
       idx, lv, board, total: L.tilesLeft(board) / 2,
@@ -320,6 +324,8 @@
     if (['up', 'left', 'right'].includes(lv.g) && !save.tips.side) return 'side';
     if (lv.sl && !save.tips.shell) return 'shell';
     if (/apart|center/.test(lv.g) && !save.tips.split) return 'split';
+    if (lv.pf && !save.tips.puffer) return 'puffer';
+    if (lv.td && !save.tips.tide) return 'tide';
     const b = BOOSTERS.find((x) => x.unlock <= n && !save.tips['b_' + x.id]);
     if (b) return 'b_' + b.id;
     return null;
@@ -498,6 +504,7 @@
       }
       const w = TW * scale, h = TH * scale;
       g.drawImage(spr, x + (TW - w) / 2, y + (TH - h) / 2 + lift, w, h);
+      if (b.fuse[i] > 0 && !b.cover[i]) drawPuffer(g, x + (TW - w) / 2, y + (TH - h) / 2 + lift, w, h, b.fuse[i], t);
       if (i === st.sel) {
         g.strokeStyle = '#ffd34a'; g.lineWidth = 3;
         rr(g, x + (TW - w) / 2 + 2, y + (TH - h) / 2 + lift + 2, w - 4, h - TH * 0.09 - 4, TW * 0.18); g.stroke();
@@ -676,6 +683,11 @@
     // remember where tiles were drawn before gravity moves them
     const res = L.removePair(b, a, b2);
     for (const j of res.opened) st.opened[j] = t;
+    if (res.turned) {
+      const gb = $('gravity'); gb.className = 'gravity-badge turned'; gb.innerHTML = GRAV_ICON(b.gravity);
+      toast(T.tideTurned, true);
+    }
+    if (res.popped >= 0) st.popAt = res.popped;
     if (res.moves.length) {
       st.busy = true;
       for (const [from, to] of res.moves) {
@@ -691,6 +703,7 @@
   function afterMatch() {
     if (!st || st.over) return;
     if (L.tilesLeft(st.board) === 0) { win(); return; }
+    if (st.popAt != null) { puffPop(); return; }
     if (st.hint && (!L.selectable(st.board, st.hint[0]) || !L.canMatch(st.board, st.hint[0], st.hint[1]))) st.hint = null;
     if (!L.findPair(st.board)) {
       toast(T.noMoves, true);
@@ -706,6 +719,25 @@
     for (let i = 0; i < b.cells.length; i++) if (b.cells[i] >= 0) st.slides[i] = { fx: OX + (i % C) * TW, fy: OY + Math.floor(i / C) * TH - TH * 0.3, t0: t + Math.random() * 120, dur: 300 };
     st.sel = -1; st.hint = null;
     SFX.shuffle();
+  }
+
+  // Puffer overlay: spikes round the tile and a countdown badge.
+  function drawPuffer(g, x, y, w, h, n, t) {
+    const urgent = n <= 2;
+    const cx = x + w / 2, cy = y + h * 0.46, pulse = urgent ? 1 + 0.06 * Math.sin(t / 90) : 1;
+    g.save();
+    g.strokeStyle = urgent ? '#ff4d5e' : '#ff9f1c'; g.lineWidth = Math.max(2, w * 0.05); g.lineCap = 'round';
+    for (let k = 0; k < 12; k++) {
+      const a = k * Math.PI / 6, r0 = w * 0.47 * pulse, r1 = w * 0.56 * pulse;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 * (h / w)); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * (h / w)); g.stroke();
+    }
+    const br = Math.max(8, w * 0.24), bx = x + w - br * 0.6, by = y + br * 0.6;
+    g.beginPath(); g.arc(bx, by, br * pulse, 0, Math.PI * 2);
+    g.fillStyle = urgent ? '#ff3b4e' : '#ff9f1c'; g.fill();
+    g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+    g.fillStyle = '#fff'; g.font = '900 ' + Math.round(br * 1.25) + 'px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(n), bx, by + 1);
+    g.restore();
   }
 
   // ---------- end of level ----------
@@ -735,6 +767,16 @@
     const s = st; // the player may leave for the map before the window opens
     setTimeout(() => { if (st === s) showModal(true, stars, coins); }, 900);
   }
+  function puffPop() {
+    if (st.over) return;
+    const i = st.popAt, C = st.board.cols;
+    const [ax, ay] = boardToApp(OX + (i % C) * TW + TW / 2, OY + Math.floor(i / C) * TH + TH / 2);
+    burst(ax, ay, '#ff9f1c', 30); shake();
+    st.over = true; st.lostBy = 'puff';
+    SFX.lose();
+    const s = st;
+    setTimeout(() => { if (st === s) showModal(false, 0, 0); }, 600);
+  }
   function timeUp() {
     if (st.over) return;
     st.over = true;
@@ -746,7 +788,8 @@
   function showModal(won, stars, coins) {
     const card = $('modal').querySelector('.card');
     card.className = 'card ' + (won ? 'won' : 'lost');
-    $('modal-title').textContent = won ? T.won : T.lost;
+    const puff = !won && st.lostBy === 'puff';
+    $('modal-title').textContent = won ? T.won : puff ? T.popped : T.lost;
     const sEl = $('modal-stars');
     sEl.innerHTML = '';
     if (won) {
@@ -774,11 +817,17 @@
         else extra.disabled = false;
       };
     } else if (st.continues < 2) {
-      extra.innerHTML = ICONS.video + T.addTime;
+      extra.innerHTML = ICONS.video + (puff ? T.calmPuffers : T.addTime);
       extra.onclick = async () => {
         extra.disabled = true;
         const ok = await Ads.showRewarded();
-        if (ok) { st.continues++; st.timeLeft = Math.min(st.time, 30); st.over = false; st.lastTick = now(); hideModal(); renderHud(); }
+        if (ok && puff) {
+          const fb = st.board.fuse;
+          for (let k = 0; k < fb.length; k++) if (fb[k] > 0) fb[k] += 5;
+          st.popAt = null; st.lostBy = null;
+          st.continues++; st.over = false; st.lastTick = now(); hideModal(); renderHud();
+          if (!L.findPair(st.board)) afterMatch();
+        } else if (ok) { st.continues++; st.timeLeft = Math.min(st.time, 30); st.over = false; st.lastTick = now(); hideModal(); renderHud(); }
         else extra.disabled = false;
       };
     } else extra.classList.add('hidden');
@@ -830,6 +879,17 @@
     } else if (key === 'rock') {
       tile(3, 40, 60); x.drawImage(sprites.rock, 98, 35, tw * 1.1, th); tile(3, 200, 60);
       line([[40, 60], [40, 14], [200, 14], [200, 60]], '#ffc928');
+    } else if (key === 'puffer') {
+      tile(4, 70, 60); drawPuffer(x, 70 - tw / 2, 60 - th / 2, tw, th, 3, now());
+      x.fillStyle = '#0b4d84'; x.font = '900 26px Nunito'; x.textAlign = 'center'; x.fillText('→', 120, 68);
+      tile(4, 170, 60); drawPuffer(x, 170 - tw / 2, 60 - th / 2, tw, th, 1, now());
+    } else if (key === 'tide') {
+      ['down', 'left', 'up'].forEach((gv, k) => {
+        const img = new Image();
+        img.onload = () => x.drawImage(img, 20 + k * 75, 30, 50, 50);
+        img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(GRAV_ICON(gv).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
+      });
+      x.fillStyle = '#0b4d84'; x.font = '900 22px Nunito'; x.textAlign = 'center'; x.fillText('→', 82, 62); x.fillText('→', 157, 62);
     } else if (key === 'shell') {
       tile(5, 60, 60); tile(5, 120, 60); tile(-1, 180, 60, true);
       x.fillStyle = '#0b4d84'; x.font = '900 26px Nunito'; x.textAlign = 'center'; x.fillText('→', 150, 104);

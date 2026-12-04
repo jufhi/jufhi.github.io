@@ -269,3 +269,5 @@ body.native-banner #menu { padding-bottom: calc(var(--banner-h, 60px) + 8px); }
 .timer-fill { overflow: hidden; }
 .timer-fill::after { content: ''; position: absolute; inset: 3px 6px auto 6px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.55); }
 .timer-bg { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; }
+.gravity-badge.turned { animation: tideturn .7s ease-out; }
+@keyframes tideturn { 0% { transform: scale(1.6) rotate(-90deg); } 100% { transform: none; } }

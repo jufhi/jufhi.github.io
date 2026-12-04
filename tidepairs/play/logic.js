@@ -1,7 +1,10 @@
 /* Tide Pairs: pure game logic (no DOM). Works in the browser and in Node.
    Board cells: EMPTY (-1), ROCK (-2) or a tile type (0..N-1).
    A pair can be removed when both tiles show the same creature and a line with at most
-   two turns joins them through empty cells (the line may go round the outside of the board). */
+   two turns joins them through empty cells (the line may go round the outside of the board).
+   Puffers: fuse[i] > 0 is a tile with a countdown. Every cleared pair counts it down; clear the
+   puffer before it reaches 0 or it pops and the level is lost.
+   Changing tide: with tideEvery = N the current turns to the next direction every N pairs. */
 (function (root) {
   'use strict';
 
@@ -31,11 +34,13 @@
   // b = { rows, cols, cells: Int16Array-like array, cover: array of 0/1, gravity }
   function makeBoard(rows, cols, gravity) {
     const n = rows * cols;
-    return { rows, cols, gravity: gravity || 'none', cells: new Array(n).fill(EMPTY), cover: new Array(n).fill(0) };
+    return { rows, cols, gravity: gravity || 'none', cells: new Array(n).fill(EMPTY), cover: new Array(n).fill(0), fuse: new Array(n).fill(0), tideEvery: 0, pairs: 0 };
   }
   function clone(b) {
-    return { rows: b.rows, cols: b.cols, gravity: b.gravity, cells: b.cells.slice(), cover: b.cover.slice() };
+    return { rows: b.rows, cols: b.cols, gravity: b.gravity, cells: b.cells.slice(), cover: b.cover.slice(), fuse: b.fuse.slice(), tideEvery: b.tideEvery, pairs: b.pairs };
   }
+  const TIDE = ['down', 'left', 'up', 'right'];
+  function nextTide(g) { const k = TIDE.indexOf(g); return TIDE[(k + 1) % 4]; }
   function at(b, r, c) {
     if (r < 0 || c < 0 || r >= b.rows || c >= b.cols) return EMPTY; // the outside lane is open
     return b.cells[r * b.cols + c];
@@ -143,10 +148,16 @@
   function findPair(b) { const p = allPairs(b, 1); return p.length ? p[0] : null; }
 
   // ---- remove a pair: clear, open neighbouring shells, then apply gravity ----
-  // Returns { opened: [cells], moves: [[from,to], ...] }
+  // Returns { opened: [cells], moves: [[from,to], ...], popped: cell or -1, turned: bool }
   function removePair(b, i1, i2) {
     b.cells[i1] = EMPTY; b.cells[i2] = EMPTY;
     b.cover[i1] = 0; b.cover[i2] = 0;
+    b.fuse[i1] = 0; b.fuse[i2] = 0;
+    b.pairs++;
+    let popped = -1;
+    for (let i = 0; i < b.fuse.length; i++) if (b.fuse[i] > 0) { b.fuse[i]--; if (b.fuse[i] === 0) { b.fuse[i] = -1; popped = 1; } }
+    let turned = false;
+    if (b.tideEvery && b.pairs % b.tideEvery === 0) { b.gravity = nextTide(b.gravity); turned = true; }
     const opened = [];
     for (const i of [i1, i2]) {
       const r = Math.floor(i / b.cols), c = i % b.cols;
@@ -158,7 +169,11 @@
       }
     }
     const moves = applyGravity(b);
-    return { opened, moves };
+    if (popped >= 0) { // a popped puffer is marked -1 so we can find it after the tiles drift
+      popped = -1;
+      for (let i = 0; i < b.fuse.length; i++) if (b.fuse[i] < 0) { if (popped < 0) popped = i; b.fuse[i] = 0; }
+    }
+    return { opened, moves, popped, turned };
   }
 
   // Slide tiles toward the gravity direction. Rocks stay and split lines into segments.
@@ -175,8 +190,8 @@
           if (b.cells[i] >= 0) {
             const to = seg[k++];
             if (to !== i) {
-              b.cells[to] = b.cells[i]; b.cover[to] = b.cover[i];
-              b.cells[i] = EMPTY; b.cover[i] = 0;
+              b.cells[to] = b.cells[i]; b.cover[to] = b.cover[i]; b.fuse[to] = b.fuse[i];
+              b.cells[i] = EMPTY; b.cover[i] = 0; b.fuse[i] = 0;
               moves.push([i, to]);
             }
           }
@@ -286,7 +301,20 @@
       if (shells <= 0) break;
       b.cover[i] = 1; shells--;
     }
+    // puffers on open tiles, each with its own countdown
+    let puffers = spec.puffers || 0, k = 0;
+    for (const i of shuffleArr(cells.filter((j) => !b.cover[j]), rand)) {
+      if (puffers <= 0) break;
+      b.fuse[i] = (spec.fuse || 10) + k * (spec.fuseStep || 4); puffers--; k++;
+    }
+    if (spec.tide) { b.tideEvery = spec.tide; if (b.gravity === 'none' || TIDE.indexOf(b.gravity) < 0) b.gravity = 'down'; }
     return b;
+  }
+
+  // Turns a compact entry of levels.js into a buildLevel spec.
+  function specOf(lv) {
+    return { rows: lv.r, cols: lv.c, shape: lv.sh, gravity: lv.g, rocks: lv.rk, shells: lv.sl, types: lv.t, palette: 20, seed: lv.seed,
+      puffers: lv.pf || 0, fuse: lv.fu || 0, fuseStep: 4, tide: lv.td || 0 };
   }
 
   // Randomized greedy play-through. Returns true if the board can be cleared without a shuffle.
@@ -294,18 +322,23 @@
     for (let t = 0; t < (tries || 20); t++) {
       const b = clone(b0);
       let guard = 0;
+      let popped = false;
       while (tilesLeft(b) > 0 && guard++ < 1000) {
         const p = allPairs(b);
         if (!p.length) break;
-        const [x, y] = p[Math.floor(rand() * p.length)];
-        removePair(b, x, y);
+        // a careful player clears an urgent puffer as soon as it can
+        const urgent = p.filter(([x, y]) => (b.fuse[x] > 0 && b.fuse[x] <= 3) || (b.fuse[y] > 0 && b.fuse[y] <= 3));
+        const pool = urgent.length ? urgent : p;
+        const [x, y] = pool[Math.floor(rand() * pool.length)];
+        if (removePair(b, x, y).popped >= 0) { popped = true; break; }
       }
+      if (popped) continue;
       if (tilesLeft(b) === 0) return true;
     }
     return false;
   }
 
-  const api = { EMPTY, ROCK, rng, shuffleArr, makeBoard, clone, at, isTile, tilesLeft, selectable, findPath, canMatch, allPairs, findPair, removePair, applyGravity, shuffleBoard, maskFor, buildLevel, solve };
+  const api = { specOf, TIDE, nextTide, EMPTY, ROCK, rng, shuffleArr, makeBoard, clone, at, isTile, tilesLeft, selectable, findPath, canMatch, allPairs, findPair, removePair, applyGravity, shuffleBoard, maskFor, buildLevel, solve };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TideLogic = api;
 })(this);
