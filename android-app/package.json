@@ -5,7 +5,8 @@
   "description": "Android build of Twisty Orchard (Capacitor wrapper around ../spinlet/play)",
   "scripts": {
     "sync": "cap sync android",
-    "open": "cap open android"
+    "open": "cap open android",
+    "postinstall": "node -e \"const f='node_modules/@capacitor-community/in-app-review/android/build.gradle',fs=require('fs');if(fs.existsSync(f))fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace(\\\"'proguard-android.txt'\\\",\\\"'proguard-android-optimize.txt'\\\"))\""
   },
   "dependencies": {
     "@capacitor-community/admob": "^9.0.0",
