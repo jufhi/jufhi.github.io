@@ -578,7 +578,7 @@
     const prev = S.stars[n - 1] || 0;
     S.stars[n - 1] = Math.max(prev, stars);
     if (n === S.unlocked && n < LV.LEVELS.length) S.unlocked = n + 1;
-    const coins = 5 + stars * 5;
+    const coins = (prev ? 0 : 5) + Math.max(0, stars - prev) * 5; // replays pay only for new stars
     setCoins(S.coins + coins, true);
     save();
     window.Retention.win();
@@ -600,6 +600,7 @@
         ] },
       ],
     });
+    if (!coins && $('btn-double')) $('btn-double').remove(); // nothing to double on a replay
   }
   function afterLevel(n, go) { Promise.resolve(ADS.levelFinished(n)).then(go, go); }
 
