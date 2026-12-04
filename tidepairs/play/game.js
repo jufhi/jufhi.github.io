@@ -174,7 +174,7 @@
   // ---------- screens and map ----------
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
-    if (id === 'menu') Ads.showBanner(); else Ads.hideBanner();
+    if (id === 'menu') { Ads.showBanner(); setTimeout(() => { if ($('menu').classList.contains('active')) window.Retention.daily(); }, 500); } else Ads.hideBanner();
   }
   function starsHtml(n) { let h = ''; for (let i = 0; i < 3; i++) h += i < n ? ICONS.star : ICONS.starOff; return h; }
   // chapter looks: water colours (top, bottom), accent, decoration creatures
@@ -548,7 +548,7 @@
   function tickTimer(t) {
     const dt = Math.min(0.25, (t - st.lastTick) / 1000);
     st.lastTick = t;
-    if (!st.time || st.over || !st.started || document.hidden || !$('modal').classList.contains('hidden') || !$('tip').classList.contains('hidden') || !$('shop').classList.contains('hidden') || !$('settings-modal').classList.contains('hidden')) return;
+    if (!st.time || st.over || !st.started || document.hidden || !$('modal').classList.contains('hidden') || !$('tip').classList.contains('hidden') || !$('shop').classList.contains('hidden') || !$('settings-modal').classList.contains('hidden') || window.Retention.isOpen()) return;
     if (t < st.frozenUntil) { renderHud(); return; }
     const before = Math.ceil(st.timeLeft);
     st.timeLeft -= dt;
@@ -724,6 +724,7 @@
     const coins = stars * 10;
     save.coins += coins;
     persist();
+    window.Retention.win();
     SFX.win();
     toast(T.great[Math.floor(Math.random() * T.great.length)]);
     const r = $('app').getBoundingClientRect();
@@ -923,6 +924,30 @@
   function closeShop() { $('shop').classList.add('hidden'); renderBoosters(); if (st) st.lastTick = now(); }
 
   document.addEventListener('visibilitychange', () => { if (st) st.lastTick = now(); });
+
+  // ---------- daily reward, Android Back, Play rating ----------
+  const isOpen = (id) => !$(id).classList.contains('hidden');
+  window.Retention.init({
+    key: 'tide', lang: RU ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
+    coinHtml: ICONS.coin.replace('<svg ', '<svg class="rt-coin" '),
+    theme: { card: '#f2fbff', text: '#0b4d84', sub: '#3f78a6', accent: '#ffd34a', accentText: '#5a3a00', good: '#21b8a6', tile: 'rgba(11,77,132,.08)' },
+    ready: () => save.unlocked > 1,
+    grant: (n) => { save.coins += n; persist(); renderCoins(); SFX.coin(); },
+    showRewarded: () => Ads.showRewarded(), toast: (m) => toast(m, true),
+    onBack: () => {
+      if (document.querySelector('.ad-stub')) return true;
+      if (isOpen('shop')) { $('shop-close').click(); return true; }
+      if (isOpen('settings-modal')) { $('set-close').click(); return true; }
+      if (isOpen('tip')) { $('tip-ok').click(); return true; }
+      if (isOpen('modal')) return true; // a result window: the player picks a button
+      if ($('game').classList.contains('active')) {
+        if (!st || st.over || L.tilesLeft(st.board) / 2 === st.total) $('back').click();
+        else window.Retention.confirm({ onYes: () => $('back').click(), onNo: () => { if (st) st.lastTick = now(); } });
+        return true;
+      }
+      return false;
+    },
+  });
 
   // ---------- start ----------
   show('menu');
