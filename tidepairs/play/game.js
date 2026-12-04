@@ -929,6 +929,7 @@
   const isOpen = (id) => !$(id).classList.contains('hidden');
   window.Retention.init({
     key: 'tide', lang: RU ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
+    music: { bpm: 92, root: 62, scale: 'dorian', chords: [0, 3, 6, 4], lead: 'sine', leadVol: 0.05, density: 0.5 },
     coinHtml: ICONS.coin.replace('<svg ', '<svg class="rt-coin" '),
     theme: { card: '#f2fbff', text: '#0b4d84', sub: '#3f78a6', accent: '#ffd34a', accentText: '#5a3a00', good: '#21b8a6', tile: 'rgba(11,77,132,.08)' },
     ready: () => save.unlocked > 1,
@@ -947,6 +948,11 @@
       }
       return false;
     },
+  });
+  window.Retention.settingsButtons($('set-sound').parentNode, 'btn ghost set-row', { before: $('set-noads') });
+  // a short vibration with the key sounds (Retention.buzz respects the Vibration setting)
+  [[SFX, 'match', 'tap'], [SFX, 'win', 'big'], [SFX, 'lose', 'bad'], [SFX, 'fail', 'tap']].forEach(([o, k, kind]) => {
+    const f = o[k]; if (typeof f === 'function') o[k] = function () { window.Retention.buzz(kind); return f.apply(this, arguments); };
   });
 
   // ---------- start ----------
