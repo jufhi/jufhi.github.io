@@ -70,7 +70,7 @@
       vignette: (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
         const gr = g.createRadialGradient(128, 128, 60, 128, 128, 182); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.55)');
         g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return c; })(),
-      cracks: [1, 2, 3].map((n) => sh((g) => {
+      cracks: [1, 2, 3].map((n) => A.pixelate(sh((g) => {
         const r = A.rng(n * 31);
         g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.6;
         for (let k = 0; k < n * 2; k++) {
@@ -79,7 +79,7 @@
           for (let s = 0; s < 3; s++) { x += Math.cos(a + (r() - 0.5)) * 6; y += Math.sin(a + (r() - 0.5)) * 6; g.lineTo(x, y); }
           g.stroke();
         }
-      })),
+      }))),
     };
   }
 
@@ -1016,6 +1016,16 @@
     if (R.shake) { camX += (Math.random() - 0.5) * R.shake; camY += (Math.random() - 0.5) * R.shake; }
     camX = Math.round(camX * ps) / ps; camY = Math.round(camY * ps) / ps;
     const X = (wx) => (wx - camX) * ps, Y = (wy) => (wy - camY) * ps;
+    // hard-edged shapes (no anti-aliasing) so everything sits on the pixel grid
+    const pxEll = (cx, cy, rx, ry) => {
+      cx = Math.round(cx); cy = Math.round(cy); ry = Math.max(1, Math.round(ry));
+      for (let y = -ry; y <= ry; y++) { const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y / (ry + 0.5)) ** 2))); if (hw > 0) c.fillRect(cx - hw, cy + y, hw * 2, 1); }
+    };
+    const pxRing = (cx, cy, rx, ry, t, a0, a1) => {
+      if (a0 === undefined) { a0 = 0; a1 = Math.PI * 2; }
+      const n = Math.max(12, Math.ceil((a1 - a0) * Math.max(rx, ry) * 1.2)), sz = Math.max(1, Math.round(t));
+      for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * (i / n); c.fillRect(Math.round(cx + Math.cos(a) * rx - sz / 2), Math.round(cy + Math.sin(a) * ry - sz / 2), sz, sz); }
+    };
     const ts = Math.round(T * ps);
     const tx0 = Math.max(0, Math.floor(camX / T)), tx1 = Math.min(MW - 1, Math.floor((camX + vw) / T));
     const ty0 = Math.max(0, Math.floor(camY / T)), ty1 = Math.min(MH - 1, Math.floor((camY + vh) / T));
@@ -1023,7 +1033,7 @@
     const glow = [];
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const i = ty * MW + tx, t = tiles[i];
-      const sx = Math.floor(X(tx * T)), sy = Math.floor(Y(ty * T));
+      const sx = Math.round(X(tx * T)), sy = Math.round(Y(ty * T)); // round, not floor: float error left 1px gaps
       let v = (tx * 73856093) ^ (ty * 19349663); v = Math.imul(v ^ (v >>> 16), 0x45d9f3b); v = Math.imul(v ^ (v >>> 16), 0x45d9f3b); v = ((v ^ (v >>> 16)) >>> 0) % 14;
       if (v > 7) v = v === 8 ? 1 : 4 + (v & 3); // plain floor most often, mushrooms a bit more than bones
       if (t === EMPTY || t === CHEST) {
@@ -1073,56 +1083,53 @@
     // lift cage
     if (R.lift) {
       const q = R.lift, drop2 = Math.max(0, q.arrive) * 260;
-      const lx = X(q.x), ly = Y(q.y - drop2), u = ps;
-      c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(X(q.x), Y(q.y + 14), 26 * u * (1 - Math.min(1, q.arrive) * 0.5), 9 * u, 0, 0, 7); c.fill();
-      c.strokeStyle = '#3a2a1c'; c.lineWidth = 2 * u;
-      c.beginPath(); c.moveTo(lx - 18 * u, ly - 22 * u); c.lineTo(lx - 18 * u, -10); c.moveTo(lx + 18 * u, ly - 22 * u); c.lineTo(lx + 18 * u, -10); c.stroke();
+      const lx = Math.round(X(q.x)), ly = Math.round(Y(q.y - drop2)), u = ps;
+      c.fillStyle = 'rgba(0,0,0,.4)'; pxEll(X(q.x), Y(q.y + 14), 26 * u * (1 - Math.min(1, q.arrive) * 0.5), 9 * u);
+      c.fillStyle = '#3a2a1c'; c.fillRect(Math.round(lx - 18 * u), -10, 1, Math.max(0, Math.round(ly - 22 * u) + 10)); c.fillRect(Math.round(lx + 18 * u), -10, 1, Math.max(0, Math.round(ly - 22 * u) + 10));
       c.fillStyle = '#5a3a20'; c.fillRect(lx - 24 * u, ly - 4 * u, 48 * u, 18 * u);
       c.fillStyle = '#8a5a30'; for (let k = 0; k < 4; k++) c.fillRect(lx - 23 * u, ly - 3 * u + k * 4.4 * u, 46 * u, 3.4 * u);
       c.fillStyle = '#4c545b'; c.fillRect(lx - 25 * u, ly - 26 * u, 4 * u, 40 * u); c.fillRect(lx + 21 * u, ly - 26 * u, 4 * u, 40 * u); c.fillRect(lx - 25 * u, ly - 28 * u, 50 * u, 4 * u);
-      c.fillStyle = (time * 3 | 0) % 2 ? '#ffd35a' : '#ff8a3a'; c.beginPath(); c.arc(lx, ly - 30 * u, 3.5 * u, 0, 7); c.fill();
+      c.fillStyle = (time * 3 | 0) % 2 ? '#ffd35a' : '#ff8a3a'; pxEll(lx, ly - 30 * u, 3.5 * u, 3.5 * u);
       if (q.board > 0) {
-        c.strokeStyle = '#8fe06a'; c.lineWidth = 4 * u; c.beginPath(); c.arc(lx, ly + 4 * u, 34 * u, -Math.PI / 2, -Math.PI / 2 + (q.board / 1.4) * 6.283); c.stroke();
+        c.fillStyle = '#8fe06a'; pxRing(lx, ly + 4 * u, 34 * u, 34 * u, 3, -Math.PI / 2, -Math.PI / 2 + (q.board / 1.4) * 6.283);
       }
     }
     // supply drop
     if (R.pod) {
       const q = R.pod, h = Math.max(0, q.fall) * 320, u = ps;
-      c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(X(q.x), Y(q.y + 10), 15 * u * (1 - Math.min(1, q.fall) * 0.6), 5 * u, 0, 0, 7); c.fill();
-      const bx = X(q.x), by = Y(q.y - h);
+      c.fillStyle = 'rgba(0,0,0,.4)'; pxEll(X(q.x), Y(q.y + 10), 15 * u * (1 - Math.min(1, q.fall) * 0.6), 5 * u);
+      const bx = Math.round(X(q.x)), by = Math.round(Y(q.y - h));
       c.fillStyle = '#3c4a3a'; c.fillRect(bx - 12 * u, by - 10 * u, 24 * u, 20 * u);
       c.fillStyle = '#5c7a54'; c.fillRect(bx - 12 * u, by - 10 * u, 24 * u, 6 * u);
       c.fillStyle = '#d9b25a'; c.fillRect(bx - 12 * u, by - 1 * u, 24 * u, 2.4 * u);
       c.fillStyle = '#e8f5e0'; c.fillRect(bx - 1.6 * u, by - 7 * u, 3.2 * u, 10 * u); c.fillRect(bx - 5 * u, by - 3.6 * u, 10 * u, 3.2 * u);
-      if (q.fall <= 0) { c.fillStyle = (time * 4 | 0) % 2 ? '#9cff8a' : '#3a8a30'; c.beginPath(); c.arc(bx, by - 13 * u, 2.6 * u, 0, 7); c.fill(); }
+      if (q.fall <= 0) { c.fillStyle = (time * 4 | 0) % 2 ? '#9cff8a' : '#3a8a30'; pxEll(bx, by - 13 * u, 2.6 * u, 2.6 * u); }
     }
     // shadows
     c.fillStyle = 'rgba(0,0,0,.35)';
-    const shadow = (x, y, r) => { c.beginPath(); c.ellipse(X(x), Y(y + r * 0.8), r * ps, r * 0.38 * ps, 0, 0, 7); c.fill(); };
+    const shadow = (x, y, r) => pxEll(X(x), Y(y + r * 0.8), r * ps, r * 0.38 * ps);
     if (R.enemies) for (const e of R.enemies) if (e.type !== 'bat') shadow(e.x, e.y, e.r);
     shadow(p.x, p.y + 2, 11);
     // enemies
     if (R.enemies) for (const e of R.enemies) {
       const f = ((time * 7 + e.seed) | 0) % 2;
-      let sc = (e.elite ? 1.3 : 1) + e.pop * 1.4;
-      if (e.elite) {
-        c.strokeStyle = 'rgba(255,80,100,' + (0.5 + Math.sin(time * 6) * 0.25) + ')'; c.lineWidth = 2.5 * ps;
-        c.beginPath(); c.ellipse(X(e.x), Y(e.y + e.r * 0.7), e.r * 1.1 * ps, e.r * 0.42 * ps, 0, 0, 7); c.stroke();
-      }
-      if (e.fuse >= 0) sc *= 1 + Math.sin(time * 40) * 0.12 + 0.15;
-      draw(sprites.actors.enemy[e.type][f], e.x, e.y, e.vx < 0, sc, Math.min(0.85, e.pop * 8));
+      if (e.elite && ((time * 4) | 0) % 2) { c.fillStyle = '#ff3a50'; pxRing(X(e.x), Y(e.y + e.r * 0.7), e.r * 1.1 * ps, e.r * 0.42 * ps, 1); }
+      const flash = Math.max(Math.min(0.85, e.pop * 8), e.fuse >= 0 && ((time * 14) | 0) % 2 ? 0.7 : 0);
+      const spr = (e.elite ? sprites.actors.elite : sprites.actors.enemy)[e.type][f];
+      draw(spr, e.x, e.y + (e.pop > 0 ? -1 / ps : 0), e.vx < 0, 1, flash);
     }
     // player
     const blink = p.inv > 0 && ((time * 20) | 0) % 2 === 0;
     if (!blink) draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y - (p.moving ? Math.abs(Math.sin(p.walkT * 1.57)) * 1.5 : Math.sin(time * 2.5) * 0.6), p.fx < 0, 1, p.inv > 0.5 && p.inv < 0.7 ? 0.7 : 0);
     // shots
+    const turn = (a) => ((Math.round(a / (Math.PI / 8)) % 16) + 16) % 16;
     if (R.shots) for (const s of R.shots) {
-      if (s.kind === 'pick') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.spin); c.drawImage(B.pick, -B.pick.ox * ps, -B.pick.oy * ps); c.restore(); }
-      else if (s.kind === 'rivet') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.ang); c.drawImage(B.rivet, -B.rivet.ox * ps, -B.rivet.oy * ps); c.restore(); }
-      else if (s.kind === 'dyna') { c.save(); c.translate(X(s.x), Y(s.y)); c.rotate(s.t < s.dur ? s.t * 12 : 0); c.drawImage(B.dyna, -B.dyna.ox * ps, -B.dyna.oy * ps); c.restore(); }
+      if (s.kind === 'pick') draw(B.pick[turn(s.spin)], s.x, s.y);
+      else if (s.kind === 'rivet') draw(B.rivet[turn(s.ang)], s.x, s.y);
+      else if (s.kind === 'dyna') draw(B.dyna[turn(s.t < s.dur ? s.t * 12 : 0)], s.x, s.y);
       else if (s.kind === 'ring') {
-        c.strokeStyle = 'rgba(255,220,140,' + (s.life / 0.35) * 0.8 + ')'; c.lineWidth = 5 * ps;
-        c.beginPath(); c.ellipse(X(s.x), Y(s.y), s.r * ps, s.r * 0.8 * ps, 0, 0, 7); c.stroke();
+        c.fillStyle = 'rgba(255,220,140,' + (s.life / 0.35) * 0.8 + ')';
+        pxRing(X(s.x), Y(s.y), s.r * ps, s.r * 0.8 * ps, 3);
       }
     }
     if (R.foes) for (const f of R.foes) draw(B.acid, f.x, f.y);
@@ -1130,8 +1137,8 @@
     // rings (kills, level ups, chests)
     if (R.rings) for (const q of R.rings) {
       const k = 1 - q.life / q.max;
-      c.globalAlpha = (1 - k) * 0.9; c.strokeStyle = q.color; c.lineWidth = Math.max(1, (1 - k) * 4 * ps);
-      c.beginPath(); c.ellipse(X(q.x), Y(q.y), q.r * k * ps, q.r * k * 0.8 * ps, 0, 0, 7); c.stroke();
+      c.globalAlpha = (1 - k) * 0.9; c.fillStyle = q.color;
+      pxRing(X(q.x), Y(q.y), q.r * k * ps, q.r * k * 0.8 * ps, (1 - k) * 3 * ps);
     }
     c.globalAlpha = 1;
     // particles
@@ -1139,7 +1146,7 @@
       for (const q of R.parts) {
         if (q.add) continue;
         c.globalAlpha = Math.min(1, q.life / q.max * 1.5); c.fillStyle = q.color;
-        const s = q.size * ps; c.fillRect(X(q.x) - s / 2, Y(q.y) - s / 2, s, s);
+        const s = Math.max(1, Math.round(q.size * ps)); c.fillRect(Math.round(X(q.x) - s / 2), Math.round(Y(q.y) - s / 2), s, s);
       }
       c.globalAlpha = 1;
     }
@@ -1185,7 +1192,7 @@
         const a = k * 2.399 + time * 0.07 * (1 + (k % 3)), rr = (0.15 + ((k * 0.618) % 1) * 0.8) * lampR;
         const mx = p.x + Math.cos(a) * rr + Math.sin(time * 0.6 + k) * 8, my = p.y + Math.sin(a) * rr * 0.8 + Math.cos(time * 0.4 + k * 2) * 8;
         c.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(time * 1.3 + k));
-        c.beginPath(); c.arc(X(mx), Y(my), (0.6 + (k % 3) * 0.35) * ps, 0, 7); c.fill();
+        c.fillRect(Math.round(X(mx)), Math.round(Y(my)), 1, 1);
       }
       c.globalAlpha = 1;
     }
@@ -1194,25 +1201,29 @@
       const gx = X(k.x), gy = Y(k.y);
       if (gx < -20 || gy < -20 || gx > cv.width + 20 || gy > cv.height + 20) continue;
       c.fillStyle = k.kind === 'gold' ? 'rgba(255,200,60,.22)' : k.kind === 'big' ? 'rgba(230,160,255,.28)' : 'rgba(80,170,255,.22)';
-      c.beginPath(); c.arc(gx, gy, (k.kind === 'big' ? 11 : 7) * ps, 0, 7); c.fill();
+      pxEll(gx, gy, (k.kind === 'big' ? 11 : 7) * ps, (k.kind === 'big' ? 11 : 7) * ps);
     }
     if (R.parts) for (const q of R.parts) {
       if (!q.add) continue;
       c.globalAlpha = Math.min(1, q.life / q.max * 1.4); c.fillStyle = q.color;
-      c.beginPath(); c.arc(X(q.x), Y(q.y), q.size * ps * 0.6, 0, 7); c.fill();
+      { const r = Math.max(1, Math.round(q.size * ps * 0.6)); c.fillRect(Math.round(X(q.x)) - r, Math.round(Y(q.y)) - r, r * 2, r * 2); }
     }
     c.globalAlpha = 1;
-    // eyes in the dark
+    // eyes in the dark: the sprite's own eye pixels glow
     if (R.enemies) for (const e of R.enemies) {
-      const art = A.ENEMY_ART[e.type];
-      const flip = e.vx < 0;
       const blinkE = ((time * 0.7 + e.seed) % 3) < 0.08;
       if (blinkE) continue;
+      const art = A.ENEMY_ART[e.type], flip = e.vx < 0;
+      const spr = sprites.actors.enemy[e.type][((time * 7 + e.seed) | 0) % 2];
+      let pts;
+      if (spr.eyes) {
+        const w = spr.width, left = flip ? Math.round(X(e.x) + spr.ox * ps - w) : Math.round(X(e.x) - spr.ox * ps), top = Math.round(Y(e.y + (e.pop > 0 ? -1 / ps : 0)) - spr.oy * ps);
+        pts = spr.eyes.map(([x, y]) => [left + (flip ? w - 1 - x : x), top + y]);
+      } else pts = art.eyes.map(([ex, ey]) => [Math.round(X(e.x + (flip ? -ex : ex))), Math.round(Y(e.y + ey))]);
       c.fillStyle = art.eye;
-      for (const [ex, ey] of art.eyes) {
-        const es = e.elite ? 1.3 : 1, x = X(e.x + (flip ? -ex : ex) * es), y = Y(e.y + ey * es);
-        c.globalAlpha = 0.35; c.beginPath(); c.arc(x, y, 4 * ps, 0, 7); c.fill();
-        c.globalAlpha = 1; c.beginPath(); c.arc(x, y, 1.4 * ps, 0, 7); c.fill();
+      for (const [x, y] of pts) {
+        c.globalAlpha = 0.3; c.fillRect(x - 1, y - 1, 3, 3); c.fillRect(x - 2, y, 5, 1); c.fillRect(x, y - 2, 1, 5);
+        c.globalAlpha = 1; c.fillRect(x, y, 1, 1);
       }
     }
     c.globalAlpha = 1;
@@ -1224,10 +1235,14 @@
       if (d < 110) return;
       const a = Math.atan2(dy, dx), R0 = Math.min(cv.width, cv.height) * 0.36;
       const ax = cv.width / 2 + Math.cos(a) * R0, ay = cv.height / 2 + Math.sin(a) * R0 * 1.25;
-      c.save(); c.translate(ax, ay); c.rotate(a);
-      c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.arc(0, 0, 16 * dpr, 0, 7); c.fill();
-      c.fillStyle = color; c.beginPath(); c.moveTo(13 * dpr, 0); c.lineTo(-6 * dpr, -9 * dpr); c.lineTo(-2 * dpr, 0); c.lineTo(-6 * dpr, 9 * dpr); c.closePath(); c.fill();
-      c.restore();
+      c.fillStyle = 'rgba(0,0,0,.55)'; pxEll(ax, ay, 16 * dpr, 16 * dpr);
+      { // arrowhead plotted pixel by pixel
+        c.fillStyle = color; const k = 1 / dpr, cx = Math.round(ax), cy = Math.round(ay), ca = Math.cos(a), sa = Math.sin(a), R = Math.ceil(14 * dpr);
+        for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+          const u = (x * ca + y * sa) * k, v = Math.abs(-x * sa + y * ca) * k;
+          if (u <= 13 && v <= (13 - u) * 9 / 19 && u >= -2 - v * 4 / 9) c.fillRect(cx + x, cy + y, 1, 1);
+        }
+      }
       if (label) {
         c.font = '8px Pixel, monospace'; c.textAlign = 'center';
         pxText(label, Math.round(ax), Math.round(ay + 14), color);
@@ -1245,7 +1260,7 @@
       c.textAlign = 'center'; c.lineJoin = 'round';
       for (const q of R.texts) {
         c.globalAlpha = Math.min(1, q.life * 3);
-        c.font = (q.size >= 18 || q.life > 0.6 ? 16 : 8) + 'px Pixel, monospace';
+        c.font = (q.size >= 18 ? 16 : 8) + 'px Pixel, monospace';
         pxText(q.s, Math.round(X(q.x)), Math.round(Y(q.y)), q.color);
       }
       c.globalAlpha = 1;

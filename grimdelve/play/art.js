@@ -281,6 +281,163 @@
     return out;
   }
 
+  // A spinning thing: 16 pre-drawn turns, each pixelated on its own, so it never smears when rotated.
+  function rotSet(w, h, scale, draw) {
+    const S = Math.ceil(Math.hypot(w, h)) + 2, out = [];
+    for (let i = 0; i < 16; i++) {
+      out.push(pixelate(sprite(S, S, scale, S / 2, S / 2, (g) => { g.rotate((i / 16) * Math.PI * 2); draw(g); }), '#140a05'));
+    }
+    return out;
+  }
+
+  // ---------- hand-placed pixel enemies, all facing right ----------
+  const ENEMY_PX = {
+    mite: { pal: { o: '#160a1c', S: '#6e4a86', s: '#a780c2', L: '#3a2148', H: '#35203f', E: '#ff5a5a', M: '#d8c49a' },
+      f: [[
+        '.o...o...o.......',
+        '..o..o..o........',
+        '...ooooooo.......',
+        '..oSsSSSSSooo....',
+        '.oSsSSSSSSSoHHo..',
+        'oSsSSSSSSSSoHEHoM',
+        'oLLLLLLLLLLoHHHo.',
+        'oSSSSSSSSSSoHEHoM',
+        '.oSSSSSSSSSoHHo..',
+        '..oSSSSSSSooo....',
+        '...ooooooo.......',
+        '..o..o..o........',
+        '.o...o...o.......',
+      ], [
+        '..o...o...o......',
+        '..o..o..o........',
+        '...ooooooo.......',
+        '..oSsSSSSSooo....',
+        '.oSsSSSSSSSoHHo..',
+        'oSsSSSSSSSSoHEHo.',
+        'oLLLLLLLLLLoHHHoM',
+        'oSSSSSSSSSSoHEHo.',
+        '.oSSSSSSSSSoHHo..',
+        '..oSSSSSSSooo....',
+        '...ooooooo.......',
+        '..o..o..o........',
+        '..o...o...o......',
+      ]] },
+    bat: { pal: { o: '#120a0c', B: '#5a444a', b: '#7a6066', W: '#3a2a2e', E: '#ffd24a', T: '#f0e6d8' },
+      f: [[
+        '.......o...o.......',
+        '......obo.obo......',
+        '.oo..oBBBBBBBo..oo.',
+        'oWWo.oBEBBBEBo.oWWo',
+        'oWWWooBBBBBBBooWWWo',
+        '.oWWWWBBBTBBBWWWWo.',
+        '..oWWoWBBBBBWoWWo..',
+        '...oo.oWBBBWo.oo...',
+        '.......ooooo.......',
+      ], [
+        '.......o...o.......',
+        '......obo.obo......',
+        '.....oBBBBBBBo.....',
+        '.....oBEBBBEBo.....',
+        '..ooooBBBBBBBoooo..',
+        '.oWWWWBBBTBBBWWWWo.',
+        'oWWWWoWBBBBBWoWWWWo',
+        'oWWo..oWBBBWo..oWWo',
+        '.oo....ooooo....oo.',
+      ]] },
+    spit: { pal: { o: '#0c1a08', G: '#4f8a3a', g: '#8bc34a', D: '#2f5a2a', Y: '#d8ff6a', K: '#1a2e14' },
+      f: [[
+        '...........oo.oo...',
+        '..........oYYoYYo..',
+        '..........oYYoYYo..',
+        '...........oGooGo..',
+        '....ooooooooGooGoo.',
+        '...oGGgGGGGGGGGGGGo',
+        '..oGgGGGGgGGGGGGGKo',
+        '..oGGGGGGGGGGGGGGGo',
+        '.oDGGgGGGGGgGGGGGo.',
+        '.oDDDDDDDDDDDDDDDo.',
+        '..ooooooooooooooo..',
+      ], [
+        '...........oo.oo...',
+        '..........oYYoYYo..',
+        '..........oYYoYYo..',
+        '...........oGooGo..',
+        '...ooooooooGooGoo..',
+        '..oGGgGGGGGGGGGGGo.',
+        '.oGgGGGGgGGGGGGGKKo',
+        '.oGGGGGGGGGGGGGGKKo',
+        '.oDGGgGGGGGgGGGGGGo',
+        '.oDDDDDDDDDDDDDDDo.',
+        '..ooooooooooooooo..',
+      ]] },
+    puff: { pal: { o: '#1e0806', R: '#c94a3c', r: '#e8705a', W: '#fff4dc', d: '#7a2a20', C: '#e9dcc3', c: '#b8a88e', E: '#3a1a14' },
+      f: [[
+        '.....oooooo.....',
+        '...ooRRrrRRoo...',
+        '..oRRWWrRRRRRo..',
+        '.oRRrWWRRRRWWRo.',
+        '.oRRRRRRRRRWWRo.',
+        'oRRWWRRRRRRRRRRo',
+        'oRRWWRRRRWRRRRRo',
+        'oddddddddddddddo',
+        '.ooCCCCCCCCCCoo.',
+        '...oCCECCECCco..',
+        '...oCCCCCCCCco..',
+        '...oCCCCCCCCco..',
+        '....oooooooooo..',
+      ], [
+        '.....oooooo.....',
+        '...ooRRrrRRoo...',
+        '..oRRWWrRRRRRo..',
+        '.oRRrWWRRRRWWRo.',
+        '.oRRRRRRRRRWWRo.',
+        'oRRWWRRRRRRRRRRo',
+        'oRRWWRRRRWRRRRRo',
+        'oddddddddddddddo',
+        '.ooCCCCCCCCCCoo.',
+        '...oCCECCECCco..',
+        '...oCCCEECCCco..',
+        '...oCCCCCCCCco..',
+        '....oooooooooo..',
+      ]] },
+    golem: { pal: { o: '#100e0c', R: '#6a6560', r: '#8f8a84', M: '#5d7a3a', D: '#4a4744', F: '#ff8a3d', E: '#ffb35a', K: '#2e2c2a' },
+      f: [[
+        '.....oooooooo.......',
+        '...ooRRrrRRRRoo.....',
+        '..oRRrMMrRRRRRRoo...',
+        '.oRRrMMMRRRRRRRRRo..',
+        '.oRRRRMRRRRRRRRRRRo.',
+        'oRRRRRRRRRRREoREoRo.',
+        'oRRRRRRRRRRRRRRRRRRo',
+        'oRRRRFRRRRRRRRRRRRRo',
+        'oDRRRRFFRRRRRFRRRRDo',
+        'oDRRRRRRFFRFFRRRRRDo',
+        '.oDRRRRRRRFRRRRRRDo.',
+        '.oDDRRRRRRFRRRRRDDo.',
+        '..ooDDDDDDDDDDDDoo..',
+        '.oKKKo.......oKKKo..',
+        '..ooo.........ooo...',
+      ], [
+        '.....oooooooo.......',
+        '...ooRRrrRRRRoo.....',
+        '..oRRrMMrRRRRRRoo...',
+        '.oRRrMMMRRRRRRRRRo..',
+        '.oRRRRMRRRRRRRRRRRo.',
+        'oRRRRRRRRRRREoREoRo.',
+        'oRRRRRRRRRRRRRRRRRRo',
+        'oRRRRFRRRRRRRRRRRRRo',
+        'oDRRRRFFRRRRRFRRRRDo',
+        'oDRRRRRRFFRFFRRRRRDo',
+        '.oDRRRRRRRFRRRRRRDo.',
+        '.oDDRRRRRRFRRRRRDDo.',
+        '..ooDDDDDDDDDDDDoo..',
+        '...oKKKo...oKKKo....',
+        '....ooo.....ooo.....',
+      ]] },
+  };
+  function eyesOf(rows) { const out = []; rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] === 'E' || r[x] === 'Y') out.push([x, y]); }); return out; }
+  function padRows(rows) { const w = Math.max(...rows.map((r) => r.length)); return rows.map((r) => r.padEnd(w, '.')); }
+
   // ---------- hand-placed pixel dwarf (16x20), faces right ----------
   const DWARF_PX = [
     '.....oooooo.....',
@@ -530,13 +687,20 @@
   };
 
   function makeActors(dwarves, scale) {
-    const out = { dwarf: {}, enemy: {} };
+    const out = { dwarf: {}, enemy: {}, elite: {} };
     for (const d of dwarves) {
       out.dwarf[d.id] = [0, 1].map((f) => withWhite(pixelDwarf(d, f), 8 / scale, 12 / scale));
     }
     for (const k in ENEMY_ART) {
-      const a = ENEMY_ART[k];
-      out.enemy[k] = [0, 1].map((f) => finish(sprite(a.w, a.h, scale, a.ox, a.oy, (g) => a.draw(g, f)), scale, '#0c0608', 1.2));
+      const a = ENEMY_ART[k], px = ENEMY_PX[k];
+      if (px) { // hand-placed pixels; elites get a red outline
+        const mk = (rows, pal) => { rows = padRows(rows); const c = withWhite(pixelMap(rows, pal), (rows[0].length / 2) / scale, (rows.length / 2) / scale); c.eyes = eyesOf(rows); return c; };
+        out.enemy[k] = px.f.map((rows) => mk(rows, px.pal));
+        out.elite[k] = px.f.map((rows) => mk(rows, Object.assign({}, px.pal, { o: '#ff3a50' })));
+      } else {
+        out.enemy[k] = [0, 1].map((f) => finish(sprite(a.w, a.h, scale, a.ox, a.oy, (g) => a.draw(g, f)), scale, '#0c0608'));
+        out.elite[k] = out.enemy[k];
+      }
     }
     return out;
   }
@@ -544,16 +708,16 @@
   // ---------- small things: projectiles and pickups ----------
   function makeBits(scale, P) {
     const bits = {
-      pick: sprite(24, 24, scale, 12, 12, (g) => {
+      pick: rotSet(24, 24, scale, (g) => {
         g.strokeStyle = '#7a4c28'; g.lineWidth = 3; g.beginPath(); g.moveTo(-6, 8); g.lineTo(5, -5); g.stroke();
         g.strokeStyle = '#c4ccd4'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(-3, -10); g.quadraticCurveTo(5, -8, 9, 1); g.stroke();
         g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(-1, -9); g.quadraticCurveTo(4, -7, 7, -2); g.stroke();
       }),
-      rivet: sprite(14, 8, scale, 7, 4, (g) => {
+      rivet: rotSet(14, 8, scale, (g) => {
         g.fillStyle = '#ffd35a'; g.beginPath(); g.ellipse(0, 0, 6, 2.4, 0, 0, 7); g.fill();
         g.fillStyle = '#fff6c8'; g.beginPath(); g.ellipse(2, -0.5, 3, 1, 0, 0, 7); g.fill();
       }),
-      dyna: sprite(16, 22, scale, 8, 11, (g) => {
+      dyna: rotSet(16, 22, scale, (g) => {
         g.fillStyle = '#c8322a'; g.fillRect(-4, -6, 8, 14);
         g.fillStyle = '#e8574a'; g.fillRect(-4, -6, 3, 14);
         g.fillStyle = '#3a2a20'; g.fillRect(-4, -2, 8, 2);
@@ -588,7 +752,7 @@
         g.fillStyle = '#fffbe0'; g.beginPath(); g.ellipse(0, 0, 1.8, 4.5, 0, 0, 7); g.fill();
       }),
     };
-    for (const k in bits) pixelate(bits[k], k === 'rivet' || k === 'acid' ? null : '#140a05');
+    for (const k in bits) if (!Array.isArray(bits[k])) pixelate(bits[k], k === 'acid' ? null : '#140a05');
     return bits;
   }
 
