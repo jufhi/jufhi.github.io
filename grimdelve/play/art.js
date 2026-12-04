@@ -19,6 +19,32 @@
     return 'rgb(' + (r | 0) + ',' + (g | 0) + ',' + (b | 0) + ')';
   }
 
+  // Retro look: hard alpha edges, colours snapped to a coarse ramp, optional 1px outline around the silhouette.
+  function pixelate(c, outline, pad) {
+    const w = c.width, h = c.height;
+    if (!w || !h) return c;
+    const g = c.getContext('2d');
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    const q = (x) => Math.min(255, Math.round(x / 17) * 17);
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 120) { d[i + 3] = 0; continue; }
+      d[i] = q(d[i]); d[i + 1] = q(d[i + 1]); d[i + 2] = q(d[i + 2]); d[i + 3] = 255;
+    }
+    if (outline) {
+      const n = parseInt(outline.slice(1), 16), or = (n >> 16) & 255, og = (n >> 8) & 255, ob = n & 255;
+      const src = new Uint8ClampedArray(d);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (src[i + 3]) continue;
+        if ((x > 0 && src[i - 1]) || (x < w - 1 && src[i + 7]) || (y > 0 && src[i - w * 4 + 3]) || (y < h - 1 && src[i + w * 4 + 3])) {
+          d[i] = or; d[i + 1] = og; d[i + 2] = ob; d[i + 3] = 255;
+        }
+      }
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+
   // Makes a canvas of w x h world units at the given pixel scale, origin at (ox, oy).
   function sprite(w, h, scale, ox, oy, draw) {
     const c = document.createElement('canvas');
@@ -48,11 +74,12 @@
   function rockBase(g, col, rnd, T) {
     g.fillStyle = col; g.fillRect(0, 0, T, T);
     for (let i = 0; i < 7; i++) {
-      g.fillStyle = shade(col, rnd() < 0.5 ? -0.18 : 0.1);
-      blob(g, rnd() * T, rnd() * T, 3 + rnd() * 6, rnd, 7); g.fill();
+      g.fillStyle = shade(col, rnd() < 0.5 ? -0.14 : 0.08);
+      const r = 3 + rnd() * 5; // kept inside the tile so neighbours join without seams
+      blob(g, r * 1.2 + rnd() * (T - r * 2.4), r * 1.2 + rnd() * (T - r * 2.4), r, rnd, 7); g.fill();
     }
     for (let i = 0; i < 4; i++) { // embedded stones with a lit upper edge
-      const x = rnd() * T, y = rnd() * T, r = 2 + rnd() * 3;
+      const r = 2 + rnd() * 3, x = r + 1.5 + rnd() * (T - r * 2 - 3), y = r + 1.5 + rnd() * (T - r * 2 - 3);
       g.fillStyle = shade(col, -0.3); blob(g, x + 0.6, y + 0.9, r, rnd, 7); g.fill();
       g.fillStyle = shade(col, 0.08); blob(g, x, y, r, rnd, 7); g.fill();
       g.fillStyle = shade(col, 0.3); g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.45, r * 0.55, r * 0.22, 0, 0, 7); g.fill();
@@ -78,7 +105,7 @@
         g.fillStyle = shade(P.floor, -0.35); g.beginPath(); g.ellipse(x + 0.4, y + 0.6, r, r * 0.75, 0, 0, 7); g.fill();
         g.fillStyle = shade(P.floor, 0.22); g.beginPath(); g.ellipse(x, y, r, r * 0.7, 0, 0, 7); g.fill();
       }
-      if (type === 0 && (v === 1 || v === 5)) { // glowing cave mushrooms
+      if (type === 0 && v === 1) { // glowing cave mushrooms
         for (const [x, y, r] of [[9, 22, 3], [13, 24, 2.2], [6, 25, 1.8]]) {
           g.fillStyle = '#e9dcc3'; g.fillRect(x - 0.6, y, 1.2, 3);
           g.fillStyle = P.accent; g.beginPath(); g.arc(x, y, r, Math.PI, 0); g.fill();
@@ -151,13 +178,157 @@
     }
   }
 
+  // Tiles are drawn pixel by pixel on a small grid (20x20 at the default art scale).
+  function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function tint(c, f) { return f < 0 ? c.map((x) => x * (1 + f)) : c.map((x) => x + (255 - x) * f); }
+  function pixelTile(type, P, v, N) {
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), im = g.createImageData(N, N), d = im.data;
+    const rnd = rng(type * 977 + v * 131 + 7);
+    const k = N / 20; // design grid is 20px
+    const put = (x, y, col) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= N || y >= N) return; const i = (y * N + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255; };
+    const get = (x, y) => { const i = (y * N + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+    const fill = (col) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(x, y, col); };
+    const blob = (cx, cy, r, base, hi, lo) => { // a lumpy stone: lit top-left rim, dark bottom-right rim
+      for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) {
+        const dd = Math.hypot(x - cx, (y - cy) * 1.15);
+        if (dd > r || x < 0 || y < 0 || x >= N || y >= N) continue;
+        const edge = dd > r - 1.2, nx = (x - cx) / r, ny = (y - cy) / r;
+        put(x, y, edge ? (nx + ny < -0.2 ? hi : nx + ny > 0.3 ? lo : base) : (nx + ny < -0.7 ? hi : base));
+      }
+    };
+    if (type === 0 || type === 7) {
+      const F = rgbOf(P.floor);
+      fill(F);
+      for (let i = 0; i < N * N * 0.14; i++) put(rnd() * N, rnd() * N, tint(F, rnd() < 0.5 ? -0.12 : 0.06));
+      for (let i = 0; i < 3; i++) { // pebbles
+        const x = 1 + rnd() * (N - 3), y = 1 + rnd() * (N - 3);
+        put(x, y, tint(F, 0.28)); put(x + 1, y, tint(F, 0.18)); put(x, y + 1, tint(F, -0.35)); put(x + 1, y + 1, tint(F, -0.35));
+      }
+      if (type === 0 && v === 1) { // glowing cave mushrooms
+        const A = rgbOf(P.accent), stem = [233, 220, 195];
+        for (const [x, y, w] of [[5, 13, 2], [9, 15, 1]]) {
+          const X = x * k, Y = y * k;
+          for (let s = 1; s <= 2; s++) put(X, Y + s, stem);
+          for (let dx = -w; dx <= w; dx++) put(X + dx, Y, A);
+          for (let dx = -w + 1; dx <= w - 1; dx++) put(X + dx, Y - 1, tint(A, 0.3));
+          if (w === 1) put(X, Y - 1, tint(A, 0.3));
+        }
+      } else if (type === 0 && v === 2) { // old bone
+        const B = [216, 204, 180];
+        for (let s = 0; s < 6; s++) put((11 + s) * k, (5 + s * 0.6) * k, B);
+        put(10 * k, 4 * k, B); put(10 * k, 6 * k, B); put(17 * k, 8 * k, B); put(17 * k, 10 * k, B);
+      } else if (type === 0 && v === 3) { // crack
+        const C = tint(F, -0.45); let x = 3 * k, y = 4 * k;
+        for (let s = 0; s < 8; s++) { put(x, y, C); x += 1; y += rnd() < 0.5 ? 1 : 0; }
+      }
+      if (type === 7) { // chest in a pocket
+        const o = (x, y, w, h, col) => { for (let yy = 0; yy < h * k; yy++) for (let xx = 0; xx < w * k; xx++) put(x * k + xx, y * k + yy, col); };
+        o(3, 16, 14, 2, tint(F, -0.4));
+        o(3, 8, 14, 9, [122, 74, 36]); o(4, 6, 12, 3, [154, 98, 51]); o(3, 9, 14, 1, [216, 168, 60]); o(9, 8, 2, 4, [216, 168, 60]);
+        o(4, 6, 12, 1, [190, 128, 70]); o(9.5, 10, 1, 1, [58, 34, 16]);
+        o(3, 8, 1, 9, [70, 40, 20]); o(16, 8, 1, 9, [70, 40, 20]);
+      }
+    } else if (type === 6) { // bedrock
+      fill([16, 14, 15]);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if ((x + y) % 6 === 0) put(x, y, [30, 27, 29]);
+    } else {
+      const col = rgbOf(type === 1 ? P.dirt : type === 3 ? P.hard : P.stone);
+      const dark = tint(col, -0.22);
+      fill(dark);
+      const n = type === 1 ? 5 : 4;
+      for (let i = 0; i < n; i++) { // stones packed in, kept inside so tiles join without seams
+        const r = (type === 1 ? 2.6 : 3.4 + rnd() * 1.6) * k;
+        const cx = r + 0.5 + rnd() * (N - 2 * r - 1), cy = r + 0.5 + rnd() * (N - 2 * r - 1);
+        const b = tint(col, (rnd() - 0.5) * 0.12);
+        blob(cx, cy, r, b, tint(b, 0.22), tint(b, -0.35));
+      }
+      for (let i = 0; i < N * 1.2; i++) { const x = Math.floor(rnd() * N), y = Math.floor(rnd() * N); put(x, y, tint(get(x, y), rnd() < 0.5 ? -0.15 : 0.12)); }
+      if (type === 3) { // hard rock cracks
+        const C = tint(col, -0.55);
+        for (let j = 0; j < 2; j++) { let x = rnd() * N, y = rnd() * N; for (let s = 0; s < 9; s++) { put(x, y, C); x += rnd() < 0.5 ? 1 : 0; y += rnd() < 0.6 ? 1 : -1; } }
+      }
+      if (type === 4) { // gold nuggets
+        for (let i = 0; i < 4; i++) {
+          const x = 2 + rnd() * (N - 5), y = 2 + rnd() * (N - 5);
+          put(x, y, [242, 194, 48]); put(x + 1, y, [242, 194, 48]); put(x, y + 1, [200, 140, 20]); put(x + 1, y + 1, [150, 100, 16]); put(x - 1, y + 1, [200, 140, 20]);
+          put(x, y - 1, [255, 243, 176]);
+        }
+      }
+      if (type === 5 || type === 8) { // crystals (accent) or ember crystals (orange)
+        const lit = type === 8 ? [255, 122, 42] : rgbOf(P.accent), dk = tint(lit, -0.45), hi = type === 8 ? [255, 224, 138] : tint(lit, 0.6);
+        const spots = type === 8 ? [[6, 16, 7], [10, 17, 10], [14, 16, 6]] : [[5 + rnd() * 3, 15, 5 + rnd() * 3], [11 + rnd() * 3, 16, 6 + rnd() * 4]];
+        if (type === 8) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dd = Math.hypot(x - 10 * k, y - 12 * k); if (dd < 8 * k && (x + y) % 2 === 0) put(x, y, tint(get(x, y), 0.18)); }
+        for (const [sx, sy, h] of spots) {
+          const X = Math.round(sx * k), Y = Math.round(sy * k), H = Math.round(h * k);
+          for (let y = 0; y < H; y++) {
+            const w = y > H - 2 ? 0 : 1;
+            for (let dx = -w - (y < H * 0.6 ? 1 : 0); dx <= w; dx++) put(X + dx, Y - y, dx < 0 ? dk : lit);
+          }
+          put(X, Y - H, hi); put(X, Y - H + 2, hi); put(X + 1, Y - H + 3, hi);
+        }
+      }
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
   function makeTiles(P, scale, T) {
-    const out = {};
+    const out = {}, N = Math.round(T * scale);
     for (let type = 0; type <= 8; type++) {
       out[type] = [];
-      for (let v = 0; v < 8; v++) out[type].push(sprite(T, T, scale, 0, 0, (g) => drawTile(g, type, P, v, T)));
+      for (let v = 0; v < 8; v++) out[type].push(pixelTile(type, P, v, N));
     }
     return out;
+  }
+
+  // ---------- hand-placed pixel dwarf (16x20), faces right ----------
+  const DWARF_PX = [
+    '.....oooooo.....',
+    '...ooHHHHHHoo...',
+    '..oHHHWHHHHHHo..',
+    '.oHHHWHHHHHHLLo.',
+    '.ohhhhhhhhhhLLo.',
+    'oohhhhhhhhhhhhoo',
+    '.oSSSSSSSSSSSSo.',
+    '.oSSSSESSSSESSo.',
+    '.osSSSSSSSSsSSo.',
+    'oBBBBBBSSBBBBBBo',
+    'oBbBBBBBBBBBBbBo',
+    'oSBBBBBBBBBBBBTo',
+    'oSTBBBBbBBBBBTTo',
+    'osTTBBBBBBBBTTSo',
+    '.oTTTBBbBBBTTTso',
+    '.oRRRRRBBRRRRRo.',
+    '.oTTTTTTTTTTTto.',
+  ];
+  const DWARF_LEGS = [
+    ['.oPPPPPoPPPPPPo.', '.oKKKKo..oKKKKo.', '..oooo....oooo..'],
+    ['..oPPPPPoPPPPo..', '..oKKKKo.oKKKo..', '...oooo...ooo...'],
+  ];
+  function pixelMap(rows, pal) {
+    const h = rows.length, w = rows[0].length;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = rows[y][x];
+      if (k === '.' || !pal[k]) continue;
+      g.fillStyle = pal[k]; g.fillRect(x, y, 1, 1);
+    }
+    return c;
+  }
+  function withWhite(c, ox, oy) {
+    c.ox = ox; c.oy = oy;
+    const white = document.createElement('canvas'); white.width = c.width; white.height = c.height;
+    const wg = white.getContext('2d'); wg.drawImage(c, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, white.width, white.height);
+    c.white = white; white.ox = ox; white.oy = oy;
+    return c;
+  }
+  function dwarfPal(d) {
+    return { o: '#140a05', H: '#c9ced6', W: '#f4f6f8', h: '#7d8590', L: '#ffe98a', S: '#f0b48a', s: '#c4845e', E: '#1a0f08',
+      B: d.beard, b: shade(d.beard, -0.3), T: d.tunic, t: shade(d.tunic, -0.35), R: d.trim, P: '#4a3428', K: '#2b1d14' };
+  }
+  function pixelDwarf(d, f) {
+    return pixelMap(DWARF_PX.concat(DWARF_LEGS[f]), dwarfPal(d));
   }
 
   // ---------- dwarves ----------
@@ -249,26 +420,18 @@
   }
 
   // Wraps a sprite with a dark outline, a soft top-light shading pass, and a white copy for hit flashes.
-  function finish(src, scale, color, width) {
-    const pad = Math.ceil(width * scale) + 1;
+  function finish(src, scale, color) {
+    const pad = 1;
     const out = document.createElement('canvas');
     out.width = src.width + pad * 2; out.height = src.height + pad * 2;
     const g = out.getContext('2d');
-    // shading on the source first
-    const sh = document.createElement('canvas'); sh.width = src.width; sh.height = src.height;
-    const sg = sh.getContext('2d');
-    sg.drawImage(src, 0, 0);
-    sg.globalCompositeOperation = 'source-atop';
-    const gr = sg.createLinearGradient(0, 0, 0, src.height);
-    gr.addColorStop(0, 'rgba(255,245,220,.16)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.3)');
-    sg.fillStyle = gr; sg.fillRect(0, 0, src.width, src.height);
-    // silhouette for the outline
-    const sil = document.createElement('canvas'); sil.width = src.width; sil.height = src.height;
-    const lg = sil.getContext('2d');
-    lg.drawImage(src, 0, 0); lg.globalCompositeOperation = 'source-in'; lg.fillStyle = color; lg.fillRect(0, 0, sil.width, sil.height);
-    const w = width * scale;
-    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; g.drawImage(sil, pad + Math.cos(a) * w, pad + Math.sin(a) * w); }
-    g.drawImage(sh, pad, pad);
+    g.drawImage(src, pad, pad);
+    g.globalCompositeOperation = 'source-atop'; // light from above, shadow below
+    const gr = g.createLinearGradient(0, 0, 0, out.height);
+    gr.addColorStop(0, 'rgba(255,245,220,.14)'); gr.addColorStop(0.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.28)');
+    g.fillStyle = gr; g.fillRect(0, 0, out.width, out.height);
+    g.globalCompositeOperation = 'source-over';
+    pixelate(out, color);
     out.ox = src.ox + pad / scale; out.oy = src.oy + pad / scale; out.w = src.w; out.h = src.h;
     const white = document.createElement('canvas'); white.width = out.width; white.height = out.height;
     const wg = white.getContext('2d'); wg.drawImage(out, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, white.width, white.height);
@@ -369,7 +532,7 @@
   function makeActors(dwarves, scale) {
     const out = { dwarf: {}, enemy: {} };
     for (const d of dwarves) {
-      out.dwarf[d.id] = [0, 1].map((f) => finish(sprite(38, 44, scale, 19, 23, (g) => drawDwarf(g, d, f)), scale, '#140a05', 1.3));
+      out.dwarf[d.id] = [0, 1].map((f) => withWhite(pixelDwarf(d, f), 8 / scale, 12 / scale));
     }
     for (const k in ENEMY_ART) {
       const a = ENEMY_ART[k];
@@ -380,7 +543,7 @@
 
   // ---------- small things: projectiles and pickups ----------
   function makeBits(scale, P) {
-    return {
+    const bits = {
       pick: sprite(24, 24, scale, 12, 12, (g) => {
         g.strokeStyle = '#7a4c28'; g.lineWidth = 3; g.beginPath(); g.moveTo(-6, 8); g.lineTo(5, -5); g.stroke();
         g.strokeStyle = '#c4ccd4'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(-3, -10); g.quadraticCurveTo(5, -8, 9, 1); g.stroke();
@@ -425,6 +588,8 @@
         g.fillStyle = '#fffbe0'; g.beginPath(); g.ellipse(0, 0, 1.8, 4.5, 0, 0, 7); g.fill();
       }),
     };
+    for (const k in bits) pixelate(bits[k], k === 'rivet' || k === 'acid' ? null : '#140a05');
+    return bits;
   }
 
   // ---------- icons for upgrade cards (drawn at 64 x 64) ----------
@@ -452,16 +617,16 @@
   const iconCache = {};
   function icon(name) {
     if (iconCache[name]) return iconCache[name];
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'); g.scale(2, 2); g.lineCap = 'round'; g.lineJoin = 'round';
+    const c = document.createElement('canvas'); c.width = c.height = 26; // tiny on purpose: shown pixelated
+    const g = c.getContext('2d'); g.translate(1, 1); g.scale(0.375, 0.375); g.lineCap = 'round'; g.lineJoin = 'round';
     (ICONS[name] || ICONS.gold)(g);
+    pixelate(c, '#140a05');
     iconCache[name] = c.toDataURL();
     return iconCache[name];
   }
   function dwarfPortrait(d, size) {
-    const c = sprite(40, 40, size / 40, 19, 22, (g) => drawDwarf(g, d, 0));
-    return c.toDataURL();
+    return pixelDwarf(d, 0).toDataURL();
   }
 
-  root.GD_ART = { rng, shade, sprite, finish, makeTiles, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawDwarf };
+  root.GD_ART = { rng, shade, sprite, pixelate, pixelDwarf, finish, makeTiles, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawDwarf };
 })(this);
