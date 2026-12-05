@@ -22,6 +22,7 @@
       chestTitle: 'Звёздный сундук', chestMore: 'Ещё {n}★ до сундука', chestText: 'Вы собрали {n}★! Внутри:', open: 'Открыть',
       shop: 'Монеты', best: 'Выгодно', thanks: 'Спасибо! +{n}', buyFail: 'Покупка не прошла', close: 'Закрыть', loading: '…',
       musicOn: 'Музыка: вкл', musicOff: 'Музыка: выкл', vibroOn: 'Вибрация: вкл', vibroOff: 'Вибрация: выкл',
+      sound: 'Звук', music: 'Музыка', vibro: 'Вибрация', chestLeft: 'до сундука',
     },
     en: {
       title: 'Daily reward', day: 'Day {n}', claim: 'Claim', double: '×2 with a video',
@@ -31,6 +32,7 @@
       chestTitle: 'Star chest', chestMore: '{n} more ★ to the chest', chestText: 'You collected {n}★! Inside:', open: 'Open',
       shop: 'Coins', best: 'Best value', thanks: 'Thank you! +{n}', buyFail: 'The purchase didn’t go through', close: 'Close', loading: '…',
       musicOn: 'Music: on', musicOff: 'Music: off', vibroOn: 'Vibration: on', vibroOff: 'Vibration: off',
+      sound: 'Sound', music: 'Music', vibro: 'Vibration', chestLeft: 'to the chest',
     },
   };
   const COIN = '<svg viewBox="0 0 24 24" class="rt-coin"><circle cx="12" cy="12" r="10" fill="#f4b528"/><circle cx="12" cy="12" r="7.2" fill="#ffd44a"/><path d="M12 7.5v9M9.5 9.5h4a1.6 1.6 0 010 3.2h-3a1.6 1.6 0 000 3.2h4" fill="none" stroke="#c98a0c" stroke-width="1.7" stroke-linecap="round"/></svg>';
@@ -52,7 +54,10 @@
     const s = document.createElement('style');
     s.textContent = `
 .rt-ov{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:16px;background:${th.back};animation:rt-fade .2s ease}
-.rt-card{width:100%;max-width:360px;background:${th.card};color:${th.text};border-radius:24px;padding:22px 18px 18px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35);animation:rt-pop .32s cubic-bezier(.2,1.4,.4,1)}
+.rt-card{width:100%;max-width:360px;color:${th.text};text-align:center}
+.rt-card:not(.rt-game){background:${th.card};border-radius:24px;padding:22px 18px 18px;box-shadow:0 18px 50px rgba(0,0,0,.35);animation:rt-pop .32s cubic-bezier(.2,1.4,.4,1)}
+.rt-game .rt-sub{margin-top:4px}
+.rt-game .rt-ribbon{z-index:2}
 .rt-card h3{margin:0 0 4px;font-size:1.45rem;font-weight:900}
 .rt-sub{color:${th.sub};font-size:.92rem;margin:0 0 14px;line-height:1.3}
 .rt-days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
@@ -87,16 +92,45 @@
 .rt-pack b{flex:1;text-align:left;font-size:1.25rem;font-weight:900}
 .rt-pack .rt-btn{min-width:104px;padding:10px 12px;font-size:1rem}
 .rt-tag{position:absolute;left:10px;top:-8px;background:${th.good};color:${th.goodText};font-size:.68rem;font-weight:900;padding:2px 8px;border-radius:8px}
+.rt-day{box-shadow:inset 0 -3px 0 rgba(0,0,0,.08)}
+.rt-dn{opacity:.85}
+.rt-day.done{opacity:.6}
+.rt-day.done::after{content:'✓';position:absolute;right:-4px;top:-5px;width:20px;height:20px;line-height:20px;border-radius:50%;background:${th.good};color:${th.goodText};font-size:.75rem;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.rt-day.today{overflow:hidden}
+.rt-day.today::before{content:'';position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);animation:rt-shine 2.4s ease-in-out infinite}
+.rt-day.big{flex-direction:row;justify-content:center;gap:8px;flex-wrap:wrap}
+.rt-day.big .rt-dn{width:100%}
+.rt-day7 svg{width:40px;height:40px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.2))}
+.rt-day.big b{font-size:1.15rem}
+.rt-btn{box-shadow:0 4px 0 rgba(0,0,0,.2),inset 0 2px 0 rgba(255,255,255,.3)}
+.rt-plain{box-shadow:inset 0 -3px 0 rgba(0,0,0,.08)}
+.rt-trow{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:10px;text-align:left;min-height:0}
+.rt-trow>span{margin:0!important}
+.rt-trow .rt-ti{width:26px;height:26px;flex:none;display:flex}.rt-trow .rt-ti svg{width:100%;height:100%}
+.rt-trow .rt-tl{flex:1}
+.rt-sw{position:relative;flex:none;width:50px;height:28px;border-radius:14px;background:rgba(0,0,0,.28);box-shadow:inset 0 2px 4px rgba(0,0,0,.3);transition:background .2s}
+.rt-sw i{position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 3px rgba(0,0,0,.3);transition:transform .2s cubic-bezier(.3,1.5,.6,1)}
+.rt-sw.on{background:${th.on || '#3fcf5a'}}.rt-sw.on i{transform:translateX(22px)}
+.rt-tipb{position:fixed;z-index:46;width:200px;padding:10px 12px;border-radius:14px;background:${th.card};color:${th.text};font-weight:800;font-size:.85rem;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:auto;opacity:0;transform:translateY(-6px) scale(.9);transition:opacity .18s,transform .22s cubic-bezier(.3,1.5,.6,1);visibility:hidden}
+.rt-tipb.on{opacity:1;transform:none;visibility:visible}
+.rt-tipb::before{content:'';position:absolute;top:-7px;left:calc(var(--ax) - 8px);border:8px solid transparent;border-top:0;border-bottom-color:${th.card}}
+.rt-tipb p{margin:6px 0 0;line-height:1.2}
+.rt-tipbar{position:relative;height:18px;border-radius:9px;background:${th.tile};overflow:hidden}
+.rt-tipbar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px;background:${th.accent}}
+.rt-tipbar span{position:relative;font-size:.72rem;line-height:18px;color:${th.accentText}}
+@keyframes rt-shine{60%,100%{left:120%}}
 @keyframes rt-fade{from{opacity:0}}
 @keyframes rt-pop{from{transform:scale(.7);opacity:0}}
 @keyframes rt-pulse{50%{transform:scale(1.06)}}`;
     document.head.appendChild(s);
   }
 
+  // Window title: the game's own ribbon when cfg.ribbonClass is set, otherwise a plain heading.
+  function head(title) { return cfg.ribbonClass ? '<div class="rt-ribbon ' + cfg.ribbonClass + '">' + title + '</div>' : '<h3>' + title + '</h3>'; }
   function open(html, onBack) {
     const el = document.createElement('div');
     el.className = 'rt-ov';
-    el.innerHTML = '<div class="rt-card">' + html + '</div>';
+    el.innerHTML = '<div class="rt-card' + (cfg.cardClass ? ' rt-game ' + cfg.cardClass : '') + '">' + html + '</div>';
     document.body.appendChild(el);
     const w = { el, onBack };
     stack.push(w);
@@ -125,11 +159,12 @@
     let tiles = '';
     for (let d = 1; d <= 7; d++) {
       const cls = d < day ? ' done' : d === day ? ' today' : '';
-      tiles += '<div class="rt-day' + cls + (d === 7 ? ' big' : '') + '">' + tx('day', { n: d }) + coin + '<b>' + rewardFor(d) + '</b></div>';
+      const pic = d === 7 && cfg.cardClass ? '<span class="rt-day7">' + CHEST_SVG + '</span>' : coin;
+      tiles += '<div class="rt-day' + cls + (d === 7 ? ' big' : '') + '"><span class="rt-dn">' + tx('day', { n: d }) + '</span>' + pic + '<b>' + rewardFor(d) + '</b></div>';
     }
     const amount = rewardFor(day);
     const canVideo = !!cfg.showRewarded;
-    const w = open('<h3>' + tx('title') + '</h3><p class="rt-sub">' + (broke ? tx('restart') : tx('note')) + '</p>' +
+    const w = open(head(tx('title')) + '<p class="rt-sub">' + (broke ? tx('restart') : tx('note')) + '</p>' +
       '<div class="rt-days">' + tiles + '</div><div class="rt-btns">' +
       (canVideo ? '<button class="rt-btn rt-good" data-a="double">' + VIDEO + tx('double') + ' · ' + coin + (amount * 2) + '</button>' : '') +
       '<button class="rt-btn ' + (canVideo ? 'rt-plain' : 'rt-main') + '" data-a="claim">' + tx('claim') + ' · ' + coin + amount + '</button></div>', () => finish(1));
@@ -158,7 +193,7 @@
   // ---------- confirm window (used for "leave the level?") ----------
   function confirm(o) {
     o = o || {};
-    const w = open('<h3>' + (o.title || tx('exitTitle')) + '</h3><p class="rt-sub">' + (o.text || tx('exitText')) + '</p>' +
+    const w = open(head((o.title || tx('exitTitle'))) + '<p class="rt-sub">' + (o.text || tx('exitText')) + '</p>' +
       '<div class="rt-row"><button class="rt-btn rt-plain" data-a="yes">' + (o.yes || tx('exitYes')) + '</button>' +
       '<button class="rt-btn rt-good" data-a="no">' + (o.no || tx('exitNo')) + '</button></div>', () => { close(w); if (o.onNo) o.onNo(); });
     w.el.querySelector('[data-a="yes"]').onclick = () => { close(w); if (o.onYes) o.onYes(); };
@@ -217,13 +252,27 @@
     chestEl.classList.toggle('ready', ready);
     chestEl.innerHTML = CHEST_SVG + '<i>' + (ready ? '!' : (total - got * chestEvery()) + '/' + chestEvery() + '★') + '</i>';
   }
+  // A small bubble under the chest button with a progress bar (instead of a toast over the menu).
+  let tipEl = null, tipTimer = 0;
+  function chestTip(have, left) {
+    if (!chestEl) return;
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'rt-tipb'; tipEl.onclick = () => tipEl.classList.remove('on'); document.body.appendChild(tipEl); }
+    const r = chestEl.getBoundingClientRect();
+    tipEl.innerHTML = '<div class="rt-tipbar"><i style="width:' + Math.round(100 * have / chestEvery()) + '%"></i><span>' + have + ' / ' + chestEvery() + ' ★</span></div><p>' +
+      tx('chestMore', { n: left }) + '</p>';
+    const w = 200, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    tipEl.style.left = x + 'px'; tipEl.style.top = (r.bottom + 12) + 'px';
+    tipEl.style.setProperty('--ax', (r.left + r.width / 2 - x) + 'px');
+    tipEl.classList.remove('on'); void tipEl.offsetWidth; tipEl.classList.add('on');
+    clearTimeout(tipTimer); tipTimer = setTimeout(() => tipEl.classList.remove('on'), 2600);
+  }
   function openChest() {
     if (stack.length) return;
     const got = st.chests || 0, need = (got + 1) * chestEvery();
-    if (chestTotal < need) { if (cfg.toast) cfg.toast(tx('chestMore', { n: need - chestTotal })); buzz('tap'); return; }
+    if (chestTotal < need) { chestTip(chestTotal - got * chestEvery(), need - chestTotal); buzz('tap'); return; }
     const amount = chestReward(got), coin = cfg.coinHtml || COIN, canVideo = !!cfg.showRewarded;
     buzz('good');
-    const w = open('<h3>' + tx('chestTitle') + '</h3><p class="rt-sub">' + tx('chestText', { n: need }) + '</p>' + CHEST_SVG.replace('<svg ', '<svg class="rt-bigchest" ') +
+    const w = open(head(tx('chestTitle')) + '<p class="rt-sub">' + tx('chestText', { n: need }) + '</p>' + CHEST_SVG.replace('<svg ', '<svg class="rt-bigchest" ') +
       '<div class="rt-gain">' + coin + '+' + amount + '</div><div class="rt-btns">' +
       (canVideo ? '<button class="rt-btn rt-good" data-a="double">' + VIDEO + tx('double') + ' · ' + coin + (amount * 2) + '</button>' : '') +
       '<button class="rt-btn ' + (canVideo ? 'rt-plain' : 'rt-main') + '" data-a="open">' + tx('open') + '</button></div>', () => take(1));
@@ -261,7 +310,7 @@
         '<span class="rt-stack">' + coin.repeat(i + 1) + '</span><b>' + p.coins.toLocaleString() + '</b>' +
         '<button class="rt-btn rt-main" data-id="' + p.id + '"' + (p.price ? '' : ' disabled') + '>' + (p.price || tx('loading')) + '</button></div>';
     });
-    const w = open('<h3>' + (cfg.shopTitle || tx('shop')) + '</h3><div class="rt-packs">' + rows + '</div>' +
+    const w = open(head((cfg.shopTitle || tx('shop'))) + '<div class="rt-packs">' + rows + '</div>' +
       '<button class="rt-btn rt-plain" data-a="close" style="width:100%">' + tx('close') + '</button>');
     w.el.querySelector('[data-a="close"]').onclick = () => close(w);
     w.el.querySelectorAll('[data-id]').forEach((b) => {
@@ -371,12 +420,28 @@
   function setMusic(on) { st.music = !!on; persist(); if (on) musicStart(); else musicStop(); }
   function setVibro(on) { st.vibro = !!on; persist(); if (on) buzz('good'); }
   // Adds "Music" and "Vibration" switches to a settings window (box), styled like its buttons (cls).
+  const TICON = {
+    sound: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    music: '<svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2.5v11.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><ellipse cx="6.6" cy="17.6" rx="3" ry="2.4" fill="currentColor"/><ellipse cx="16.6" cy="15.1" rx="3" ry="2.4" fill="currentColor"/></svg>',
+    vibro: '<svg viewBox="0 0 24 24"><rect x="7.5" y="3.5" width="9" height="17" rx="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 8.5v7M20 8.5v7M1.5 10.5v3M22.5 10.5v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  };
+  // Paints a settings button as  [icon] Label ........ (switch)  — kind: sound | music | vibro.
+  function toggle(btn, kind, on) {
+    btn.classList.add('rt-trow');
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.innerHTML = toggleHtml(kind, on);
+  }
+  function toggleHtml(kind, on) {
+    return '<span class="rt-ti">' + (TICON[kind] || '') + '</span><span class="rt-tl">' + (T[kind] || kind) + '</span><span class="rt-sw' + (on ? ' on' : '') + '"><i></i></span>';
+  }
   function settingsButtons(box, cls, opts) {
     opts = opts || {};
     const mk = (getOn, set, on, off) => {
       const b = document.createElement('button');
       b.className = cls || '';
-      const paint = () => { b.textContent = getOn() ? T[on] : T[off]; };
+      const kind = on === 'musicOn' ? 'music' : 'vibro';
+      const paint = () => { if (cfg.toggles) toggle(b, kind, getOn()); else b.textContent = getOn() ? T[on] : T[off]; };
       b.onclick = () => { set(!getOn()); paint(); if (opts.click) opts.click(); };
       paint();
       return b;
@@ -412,7 +477,7 @@
   }
 
   root.Retention = {
-    init, daily, dailyDue, confirm, back, win, review, buzz, coinShop, canShop, starChest, duck, setMusic, setVibro, settingsButtons,
+    init, daily, dailyDue, confirm, toggle, toggleHtml, back, win, review, buzz, coinShop, canShop, starChest, duck, setMusic, setVibro, settingsButtons,
     get music() { return st.music; }, get vibro() { return st.vibro; },
     isOpen: () => stack.length > 0,
     get state() { return st; },

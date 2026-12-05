@@ -152,11 +152,11 @@
   document.addEventListener('pointerdown', () => Sound.unlock(), { capture: true });
 
   // ---------- settings ----------
-  const GEAR = '<svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 4.6l1.6 1.3-1.8 3.1-2-.7a7.6 7.6 0 0 1-2 1.2l-.3 2.1h-3.6l-.3-2.1a7.6 7.6 0 0 1-2-1.2l-2 .7-1.8-3.1 1.6-1.3a7.8 7.8 0 0 1 0-2.2L2 9.6l1.8-3.1 2 .7a7.6 7.6 0 0 1 2-1.2l.3-2.1h3.6l.3 2.1a7.6 7.6 0 0 1 2 1.2l2-.7 1.8 3.1-1.6 1.3a7.8 7.8 0 0 1 0 2.2z" fill="currentColor"/></svg>';
+  const GEAR = '<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M19.38 10.19 L22.09 10.48 L22.09 13.52 L19.38 13.81 L18.50 15.94 L20.21 18.05 L18.05 20.21 L15.94 18.50 L13.81 19.38 L13.52 22.09 L10.48 22.09 L10.19 19.38 L8.06 18.50 L5.95 20.21 L3.79 18.05 L5.50 15.94 L4.62 13.81 L1.91 13.52 L1.91 10.48 L4.62 10.19 L5.50 8.06 L3.79 5.95 L5.95 3.79 L8.06 5.50 L10.19 4.62 L10.48 1.91 L13.52 1.91 L13.81 4.62 L15.94 5.50 L18.05 3.79 L20.21 5.95 L18.50 8.06Z M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z" fill="currentColor"/></svg>';
   $('settings').innerHTML = GEAR;
   function renderSettings() {
     const A = Ads();
-    $('set-sound').innerHTML = (save.sound ? ICON.soundOn : ICON.soundOff) + '<span>' + (save.sound ? t('soundOn') : t('soundOff')) + '</span>';
+    window.Retention.toggle($('set-sound'), 'sound', save.sound);
     const buy = $('set-noads');
     if (A && A.noAds) { buy.disabled = true; buy.innerHTML = '<span>' + t('noAdsOwned') + '</span>'; }
     else if (A && A.canBuy()) { buy.disabled = false; buy.innerHTML = '<span>' + t('removeAds') + (A.price ? ' · ' + A.price : '') + '</span>'; }
@@ -1011,6 +1011,7 @@
   window.Retention.init({
     key: 'tidepool', lang: LANG, rewards: [20, 25, 30, 40, 50, 60, 120], coinHtml: COIN.replace('<svg ', '<svg class="rt-coin" '),
     music: { bpm: 98, root: 65, scale: 'major', chords: [0, 5, 3, 4], lead: 'triangle' },
+    cardClass: 'card', ribbonClass: 'ribbon green-ribbon', toggles: true,
     theme: { card: '#f2fbff', text: '#0f4566', sub: '#3e7598', accent: '#ffcf3a', accentText: '#5a3a00', good: '#ff5f8f', tile: 'rgba(15,69,102,.08)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); $('coins').innerHTML = COIN + '<b>' + save.coins + '</b>'; Sound.collect(); },
