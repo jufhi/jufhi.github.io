@@ -448,3 +448,10 @@ body.in-game #bg .vignette { opacity: 1; }
 body.shot .banner-stub { display: none !important; }
 body.shot #menu { padding-bottom: 16px !important; }
 .rays { width: 560px; height: 560px; margin-left: -280px; margin-top: -230px; background: repeating-conic-gradient(rgba(255,236,140,.45) 0 9deg, transparent 9deg 20deg); }
+.tag { white-space: nowrap; }
+.brand { gap: 8px; min-width: 0; }
+.menu-right { gap: 6px; flex: none; }
+@media (max-width: 420px) {
+  .logo { width: 54px; height: 54px; border-radius: 16px; }
+  .title { font-size: 1.7rem; }
+}
