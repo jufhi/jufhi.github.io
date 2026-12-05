@@ -1,0 +1,68 @@
+name: Hollowstrike Android build
+
+on:
+  push:
+    paths:
+      - 'hollowstrike/android-app/**'
+      - 'hollowstrike/play/**'
+      - '.github/workflows/hollowstrike-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor and plugins
+        working-directory: hollowstrike/android-app
+        run: npm ci
+
+      - name: Patch plugins for the current Android Gradle plugin
+        working-directory: hollowstrike/android-app
+        # The in-app review plugin still asks for proguard-android.txt, which new AGP versions reject.
+        run: sed -i "s/proguard-android.txt/proguard-android-optimize.txt/" node_modules/@capacitor-community/in-app-review/android/build.gradle
+
+      - name: Copy the game into the Android project
+        working-directory: hollowstrike/android-app
+        run: npx cap sync android
+
+      - name: Restore the upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TWISTY_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "TWISTY_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No TWISTY_KEYSTORE_BASE64 secret: the .aab will be unsigned (the test APK still works)."
+          fi
+
+      - name: Build test APK and Play bundle
+        working-directory: hollowstrike/android-app/android
+        env:
+          TWISTY_KEYSTORE_PASSWORD: ${{ secrets.TWISTY_KEYSTORE_PASSWORD }}
+          TWISTY_KEY_ALIAS: ${{ secrets.TWISTY_KEY_ALIAS }}
+          TWISTY_KEY_PASSWORD: ${{ secrets.TWISTY_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug bundleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hollowstrike-test-apk
+          path: hollowstrike/android-app/android/app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hollowstrike-play-bundle
+          path: hollowstrike/android-app/android/app/build/outputs/bundle/release/*.aab

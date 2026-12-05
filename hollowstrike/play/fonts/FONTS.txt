@@ -1,0 +1,1 @@
+Oswald by Vernon Adams and contributors, SIL Open Font License 1.1. Variable weight, latin + cyrillic subsets from Google Fonts.

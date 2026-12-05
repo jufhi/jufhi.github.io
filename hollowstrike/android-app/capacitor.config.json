@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.hollowstrike",
+  "appName": "Hollowstrike",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#0b0f14"
+  }
+}
