@@ -487,6 +487,28 @@
     return s;
   }
 
+  // True if turning this pivot makes at least one match (a real move).
+  function isMatchMove(g, pc, pr) {
+    if (!canRotate(g, pc, pr)) return false;
+    const n = clone(g);
+    rotate(n, pc, pr);
+    return !!resolveStep(n, null);
+  }
+  function hasMove(g) {
+    for (let pr = 1; pr < ROWS; pr++) for (let pc = 1; pc < COLS; pc++) if (isMatchMove(g, pc, pr)) return true;
+    return false;
+  }
+  // Shuffles a stuck board until some turn makes a match. Returns the moved tiles or null.
+  function ensureMove(g, rand) {
+    if (hasMove(g)) return null;
+    let moved = null;
+    for (let i = 0; i < 30; i++) {
+      moved = shuffle(g, rand);
+      if (hasMove(g)) break;
+    }
+    return moved;
+  }
+
   // 1 to 3 stars from the share of moves left when the goals are met.
   function starsFor(movesLeft, moves) {
     if (movesLeft >= moves * 0.3) return 3;
@@ -496,7 +518,7 @@
 
   const api = {
     COLS, ROWS, seeded, newBoard, findMatches, findRuns, resolveStep, applyStep, specialTargets,
-    canRotate, rotate, collapse, hammerStep, canSwap, swap, shuffle, clone, simulateMove, moveValue, countIce, countCrates, countHoney, spreadHoney, starsFor,
+    canRotate, rotate, collapse, hammerStep, canSwap, swap, shuffle, clone, simulateMove, moveValue, countIce, countCrates, countHoney, spreadHoney, starsFor, isMatchMove, hasMove, ensureMove,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpinletLogic = api;

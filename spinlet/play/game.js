@@ -341,6 +341,7 @@
   function startLevel(idx) {
     const lv = LEVELS[idx];
     const grid = L.newBoard(lv.colors, L.seeded(lv.seed || idx + 1), lv.layout);
+    L.ensureMove(grid);
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const tl = grid[r][c];
       if (!tl) continue;
@@ -422,9 +423,9 @@
   function moveTo(tile, x, y, dur, ease) {
     tile.anim = { type: 'move', fx: tile.x, fy: tile.y, tx: x, ty: y, t0: now(), dur, ease: ease || easeInOut };
   }
-  function rotateAround(tile, px, py, dur) {
+  function rotateAround(tile, px, py, dur, dir) {
     const cx = tile.x + 0.5 - px, cy = tile.y + 0.5 - py;
-    tile.anim = { type: 'rot', px, py, a0: Math.atan2(cy, cx), rad: Math.hypot(cx, cy), t0: now(), dur };
+    tile.anim = { type: 'rot', px, py, a0: Math.atan2(cy, cx), rad: Math.hypot(cx, cy), t0: now(), dur, dir: dir || 1 };
   }
   function pop(tile, dur) { tile.anim = { type: 'pop', t0: now(), dur }; }
   function stepAnim(tile, tnow) {
@@ -436,7 +437,7 @@
       tile.x = a.fx + (a.tx - a.fx) * e;
       tile.y = a.fy + (a.ty - a.fy) * e;
     } else if (a.type === 'rot') {
-      const ang = a.a0 + (Math.PI / 2) * easeInOut(p);
+      const ang = a.a0 + a.dir * (Math.PI / 2) * easeInOut(p);
       tile.x = a.px + a.rad * Math.cos(ang) - 0.5;
       tile.y = a.py + a.rad * Math.sin(ang) - 0.5;
       tile.scale = 1 + 0.12 * Math.sin(Math.PI * p);
@@ -677,7 +678,7 @@
     if (state.mode && idle) { drawModeOverlay(tnow); return; }
     if (hover && idle) drawHighlight(hover.pc, hover.pr, 1, !L.canRotate(G, hover.pc, hover.pr));
     else if (idle && !hover) {
-      if (!state.hint && tnow - state.lastAct > 6000) state.hint = findHint();
+      if (!state.hint && tnow - state.lastAct > (state.idx < 10 ? 3000 : 6000)) state.hint = findHint();
       if (state.hint) drawHighlight(state.hint.pc, state.hint.pr, 0.45 + 0.4 * Math.sin(tnow / 220));
     }
   }
@@ -953,6 +954,23 @@
     stopHint();
     st.honeyHit = false;
     const four = [g[pr - 1][pc - 1], g[pr - 1][pc], g[pr][pc], g[pr][pc - 1]];
+    if (!L.isMatchMove(g, pc, pr)) {
+      // no match: the fruit turn and spring back, and no move is spent
+      four.forEach((tl) => rotateAround(tl, pc, pr, 200));
+      L.rotate(g, pc, pr);
+      Sound.twist();
+      await wait(210);
+      if (state !== st) return;
+      const back = [g[pr - 1][pc - 1], g[pr - 1][pc], g[pr][pc], g[pr][pc - 1]];
+      back.forEach((tl) => rotateAround(tl, pc, pr, 200, -1));
+      L.rotate(g, pc, pr); L.rotate(g, pc, pr); L.rotate(g, pc, pr);
+      Sound.nope();
+      await wait(210);
+      if (state !== st) return;
+      st.busy = false;
+      st.lastAct = now();
+      return;
+    }
     four.forEach((tl) => rotateAround(tl, pc, pr, 240));
     L.rotate(g, pc, pr);
     Sound.twist();
@@ -1134,7 +1152,30 @@
     } else if (st.movesLeft <= 0) {
       st.over = true;
       setTimeout(() => { if (state === st) { Sound.lose(); showModal(false, 0); } }, 700);
+    } else if (!L.hasMove(st.grid) && (st.autoShuffles || 0) < 5) {
+      st.autoShuffles = (st.autoShuffles || 0) + 1;
+      autoShuffle(st);
     }
+  }
+  // A board with no turn that makes a match gets mixed for free.
+  async function autoShuffle(st) {
+    st.busy = true;
+    stopHint();
+    await wait(350);
+    if (state !== st) return;
+    const moved = L.ensureMove(st.grid);
+    if (moved) {
+      if (L.hasMove(st.grid)) st.autoShuffles = 0;
+      for (const m of moved) moveTo(m.tile, m.c, m.r, 420, easeInOut);
+      Sound.shimmer();
+      await wait(440);
+      if (state !== st) return;
+      await resolve(st, null);
+      if (state !== st) return;
+    }
+    st.busy = false;
+    st.lastAct = now();
+    checkEnd(st);
   }
 
   // ---------- booster use ----------
