@@ -359,3 +359,9 @@ body.native-banner #menu { padding-bottom: calc(var(--banner-h, 60px) + 8px); }
 .book-cell.unknown span { color: #7aa3bf; }
 .book-gift { padding: 3px 4px; font-size: .62rem; border-radius: 8px; display: flex; align-items: center; gap: 2px; }
 .book-gift svg { width: 11px; height: 11px; }
+/* three goals (ice + urchins + a creature) must not push the moves badge off screen */
+.goals-panel { min-width: 0; }
+.moves-badge { flex-shrink: 0; }
+.goals:has(.goal:nth-child(3)) { gap: 8px; }
+.goals:has(.goal:nth-child(3)) .goal canvas { width: 32px; height: 32px; }
+.goals:has(.goal:nth-child(3)) .goal b { font-size: 1.15rem; min-width: 1em; }
