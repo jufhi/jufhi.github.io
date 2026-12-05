@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1f9fd6">
+<title>Tidepool Trio</title>
+<link rel="icon" href="icon.png">
+<link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true">
+  <div class="rays-bg"></div>
+  <i class="bub b1"></i><i class="bub b2"></i><i class="bub b3"></i><i class="bub b4"></i><i class="bub b5"></i><i class="bub b6"></i>
+  <svg class="fish f1" viewBox="0 0 60 36"><path d="M44 18 L60 6 L56 18 L60 30 Z" fill="rgba(10,70,120,.35)"/><ellipse cx="26" cy="18" rx="22" ry="13" fill="rgba(10,70,120,.35)"/><circle cx="14" cy="15" r="3" fill="#fff"/><circle cx="13.4" cy="15.4" r="1.6" fill="#123"/></svg><svg class="fish f2" viewBox="0 0 60 36"><path d="M44 18 L60 6 L56 18 L60 30 Z" fill="rgba(10,70,120,.25)"/><ellipse cx="26" cy="18" rx="22" ry="13" fill="rgba(10,70,120,.25)"/><circle cx="14" cy="15" r="3" fill="#fff"/><circle cx="13.4" cy="15.4" r="1.6" fill="#123"/></svg><svg class="fish f3" viewBox="0 0 60 36"><path d="M44 18 L60 6 L56 18 L60 30 Z" fill="rgba(255,255,255,.18)"/><ellipse cx="26" cy="18" rx="22" ry="13" fill="rgba(255,255,255,.18)"/><circle cx="14" cy="15" r="3" fill="#fff"/><circle cx="13.4" cy="15.4" r="1.6" fill="#123"/></svg>
+  <div class="sand"></div>
+  <div class="weed w1"></div><div class="weed w2"></div><div class="weed w3"></div>
+</div>
+<main id="app">
+  <section id="menu" class="screen active">
+    <header class="menu-top">
+      <div class="brand">
+        <img class="logo" src="icon.png" alt="">
+        <div>
+          <div class="title">Tidepool Trio</div>
+          <div class="tag" data-t="subtitle"></div>
+        </div>
+      </div>
+      <div class="menu-right"><span id="coins" class="coins"></span><button id="settings" class="round-btn" aria-label="Settings"></button></div>
+    </header>
+    <div id="map" class="map"><div id="map-inner" class="map-inner"></div></div>
+    <div class="menu-buttons">
+      <button id="endless" class="btn ghost"></button>
+      <button id="play" class="btn green big"></button>
+    </div>
+  </section>
+
+  <section id="game" class="screen">
+    <header class="topbar">
+      <button id="back" class="round-btn" aria-label="Back">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="goals-panel">
+        <div class="panel-label" id="goal-label" data-t="goal"></div>
+        <div id="goals" class="goals"></div>
+      </div>
+      <div class="moves-badge" id="moves-badge"><b id="moves">0</b><span id="moves-label" data-t="moves"></span></div>
+    </header>
+    <div class="subbar">
+      <span class="pill" id="lvl-pill"><span id="lvl-label" data-t="level"></span>&nbsp;<b id="lvl-num">1</b></span>
+      <div class="queue" id="queue">
+        <div class="q-now"><canvas id="q-now"></canvas></div>
+        <div class="q-next"><span data-t="next"></span><canvas id="q-next"></canvas></div>
+      </div>
+      <span class="pill score"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z" fill="currentColor"/></svg>&nbsp;<b id="score">0</b></span>
+    </div>
+    <div id="board-wrap" class="board-wrap">
+      <div id="board-frame" class="board-frame"><canvas id="board"></canvas><i class="deco d1"></i><i class="deco d2"></i><i class="deco d3"></i></div>
+    </div>
+    <div id="boosters" class="boosters"></div>
+  </section>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="flash" aria-hidden="true"></div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="rays" aria-hidden="true"></div>
+      <div class="ribbon" id="modal-title"></div>
+      <div id="modal-stars" class="stars-big"></div>
+      <p id="modal-text" class="modal-text"></p>
+      <button id="modal-extra" class="btn green extra hidden"></button>
+      <div class="row">
+        <button id="modal-map" class="btn ghost" data-t="map"></button>
+        <button id="modal-main" class="btn"></button>
+      </div>
+    </div>
+  </div>
+  <div id="tip" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card tip-card">
+      <div class="ribbon green-ribbon" id="tip-title"></div>
+      <div id="tip-pic" class="tip-pic"></div>
+      <p id="tip-text" class="modal-text"></p>
+      <button id="tip-ok" class="btn green big" data-t="gotIt"></button>
+    </div>
+  </div>
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card settings-card">
+      <div class="ribbon green-ribbon" data-t="settings"></div>
+      <div class="set-list">
+        <button id="set-sound" class="btn ghost set-row"></button>
+        <button id="set-noads" class="btn set-row"></button>
+        <button id="set-restore" class="btn ghost set-row" data-t="restore"></button>
+        <button id="set-privacy" class="btn ghost set-row" data-t="privacy"></button>
+        <a class="set-link" href="https://jufhi.github.io/tidepool/privacy-policy.html" target="_blank" rel="noopener" data-t="policy"></a>
+      </div>
+      <button id="set-close" class="btn green big" data-t="close"></button>
+    </div>
+  </div>
+  <div id="shop" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card shop-card">
+      <div class="ribbon green-ribbon" id="shop-title"></div>
+      <div id="shop-pic" class="shop-pic"></div>
+      <p id="shop-text" class="modal-text"></p>
+      <div id="shop-coins" class="coins dark"></div>
+      <button id="shop-video" class="btn green extra"></button>
+      <div class="row">
+        <button id="shop-close" class="btn ghost" data-t="close"></button>
+        <button id="shop-buy" class="btn"></button>
+      </div>
+    </div>
+  </div>
+  <div id="banner-stub" class="banner-stub">AdMob banner · TEST</div>
+</main>
+<script src="logic.js"></script>
+<script src="levels.js"></script>
+<script src="art.js"></script>
+<script src="ads.js"></script>
+<script src="retention.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
