@@ -61,7 +61,7 @@
   function rrect(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))) : g.rect(x, y, w, h); }
   function lg(g, x0, y0, x1, y1, stops) { const gr = g.createLinearGradient(x0, y0, x1, y1); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
   function rg(g, x, y, r, stops) { const gr = g.createRadialGradient(x, y, 0, x, y, Math.max(0.01, r)); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
-  const SEMI = 'rgba(29,20,54,.85)';
+  const SEMI = 'rgba(29,20,54,.6)';
   // fill the current path as a lit volume: light from the top left, core shadow bottom right
   function vol(g, cx, cy, rx, ry, col, k) {
     k = k === undefined ? 1 : k;
@@ -162,6 +162,75 @@
     for (let i = 0; i < n; i++) { g.fillStyle = shade(col, rnd() < 0.5 ? -a : a); const r = 0.5 + rnd() * 1.6; ell(g, rnd() * w, rnd() * h, r, r * (0.6 + rnd() * 0.4)); g.fill(); }
   }
 
+
+  // ---------- procedural material textures (seamless over a 4 x 4 tile block) ----------
+  function rgbOf(c) {
+    if (c[0] === '#') { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    const m = c.match(/\d+/g); return [+m[0], +m[1], +m[2]];
+  }
+  function grid(seed, p) { const r = rng(seed), a = new Float32Array(p * p); for (let i = 0; i < a.length; i++) a[i] = r(); return a; }
+  function vnoise(gd, p, x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), tx = x - xi, ty = y - yi;
+    const x0 = ((xi % p) + p) % p, y0 = ((yi % p) + p) % p, x1 = (x0 + 1) % p, y1 = (y0 + 1) % p;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const a = gd[y0 * p + x0], b = gd[y0 * p + x1], c = gd[y1 * p + x0], d = gd[y1 * p + x1];
+    return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+  }
+  // o: base colour, cells (noise cells across the texture), oct, rough, ridge (0..1 mix), emboss, grain, lo/hi (colour range), stretch (x:y)
+  function texture(N, seed, o) {
+    const cells = o.cells || 16, oct = o.oct || 5, rough = o.rough || 0.5, st = o.stretch || 1;
+    const grids = []; for (let k = 0; k < oct; k++) grids.push(grid(seed + k * 7919, cells << k));
+    const h = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let s = 0, a = 1, t = 0;
+      for (let k = 0; k < oct; k++) {
+        const p = cells << k; let v = vnoise(grids[k], p, (x / N) * p, (y / N) * p * st);
+        if (o.ridge) v = v * (1 - o.ridge) + (1 - Math.abs(v * 2 - 1)) * o.ridge;
+        s += v * a; t += a; a *= rough;
+      }
+      h[y * N + x] = s / t;
+    }
+    const base = rgbOf(o.base), lo = rgbOf(shade(o.base, -(o.lo || 0.32))), hi = rgbOf(shade(o.base, o.hi || 0.22));
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), im = g.createImageData(N, N), d = im.data, r = rng(seed * 3 + 1);
+    const em = o.emboss || 4, gr = o.grain || 0.06, ctr = o.contrast || 1.8;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      let v = (h[i] - 0.5) * ctr + 0.5; v = v < 0 ? 0 : v > 1 ? 1 : v;
+      const xm = (x + N - 1) % N, ym = (y + N - 1) % N, xp = (x + 1) % N, yp = (y + 1) % N;
+      const sl = (h[ym * N + xm] - h[yp * N + xp]) * em * N / 64; // light from the top left
+      const f = 1 + sl + (r() - 0.5) * gr;
+      const col = v < 0.5 ? [0, 1, 2].map((k) => lo[k] + (base[k] - lo[k]) * v * 2) : [0, 1, 2].map((k) => base[k] + (hi[k] - base[k]) * (v - 0.5) * 2);
+      d[i * 4] = Math.max(0, Math.min(255, col[0] * f)); d[i * 4 + 1] = Math.max(0, Math.min(255, col[1] * f)); d[i * 4 + 2] = Math.max(0, Math.min(255, col[2] * f)); d[i * 4 + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  const texCache = {};
+  function makeTextures(P, scale, T) {
+    const k = Math.min(scale, 2.6), N = Math.round(4 * T * k), key = P.id + ':' + N;
+    if (texCache[key]) return texCache[key];
+    const sd = P.id * 1000;
+    const t = {
+      k, N,
+      floor: texture(N, sd + 1, { base: P.floor, cells: 6, oct: 6, rough: 0.55, emboss: 1.1, grain: 0.05, lo: 0.12, hi: 0.08, contrast: 1.25 }),
+      dirt: texture(N, sd + 2, { base: P.dirt, cells: 8, oct: 5, rough: 0.55, emboss: 2.4, grain: 0.06, lo: 0.25, hi: 0.15, contrast: 1.3 }),
+      stone: texture(N, sd + 3, { base: P.stone, cells: 4, oct: 6, rough: 0.52, ridge: 0.25, emboss: 3.6, grain: 0.04, lo: 0.25, hi: 0.15, contrast: 1.35 }),
+      hard: texture(N, sd + 4, { base: P.hard, cells: 5, oct: 6, rough: 0.55, ridge: 0.6, emboss: 4.5, grain: 0.04, lo: 0.3, hi: 0.18, contrast: 1.4 }),
+      cap: P.cap ? texture(N, sd + 5, { base: P.cap, cells: 16, oct: 4, rough: 0.6, emboss: 1.6, grain: 0.12, lo: 0.22, hi: 0.14, contrast: 1.3 }) : null,
+      ember: texture(N, sd + 6, { base: '#5a2a4a', cells: 6, oct: 5, ridge: 0.5, emboss: 3.5, grain: 0.04, contrast: 1.3 }),
+      strata: texture(N, sd + 7, { base: P.stone, cells: 3, oct: 5, rough: 0.55, emboss: 2, grain: 0.05, stretch: 5, contrast: 1.5 }),
+    };
+    texCache[key] = t;
+    return t;
+  }
+  function texFor(type, tex) { return type === 1 ? tex.dirt : type === 3 ? tex.hard : type === 8 ? tex.ember : tex.stone; }
+  // copy one tile's worth of a texture: v = (tx & 3) + (ty & 3) * 4
+  function texTile(g, src, tex, v, x, y, w, h, T, srcH) {
+    const k = tex.k, sx = (v & 3) * T * k, sy = (v >> 2) * T * k;
+    g.drawImage(src, sx, sy, T * k, (srcH || T) * k, x, y, w, h);
+  }
+
   // ---------- arena floor (32 x 32) ----------
   function makeFloor(P, scale, T) {
     const out = [];
@@ -171,14 +240,7 @@
       for (let v = 0; v < 8; v++) {
         row.push(sprite(T, T, scale, 0, 0, (g) => {
           const rnd = rng(v * 131 + shadeI * 17 + 5);
-          g.fillStyle = lg(g, 0, 0, T, T, [[0, shade(base, 0.06)], [1, shade(base, -0.05)]]); g.fillRect(0, 0, T, T);
-          // soft patches and grain
-          for (let i = 0; i < 4; i++) { g.fillStyle = shade(base, rnd() < 0.5 ? -0.05 : 0.05); g.globalAlpha = 0.7; blob(g, 6 + rnd() * 20, 6 + rnd() * 20, 3 + rnd() * 4, rnd, 9); g.fill(); }
-          g.globalAlpha = 1;
-          noise(g, T, T, base, rnd, 26, 0.09);
-          // tile seam: a faint bevel so the checker reads as laid slabs
-          g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, 0, T, 0.8); g.fillRect(0, 0, 0.8, T);
-          g.fillStyle = 'rgba(29,20,54,.08)'; g.fillRect(0, T - 0.8, T, 0.8); g.fillRect(T - 0.8, 0, 0.8, T);
+          // decor only: the ground itself comes from the material texture
           if (v === 1 || v === 5) { // grass tuft with blades
             const x = 8 + rnd() * 14, y = 14 + rnd() * 10;
             g.fillStyle = 'rgba(29,20,54,.18)'; ell(g, x, y + 1.5, 6, 1.8); g.fill();
@@ -222,30 +284,6 @@
       for (const [x, y] of [[6.5, 6.5], [T - 6.5, 6.5], [6.5, T - 6.5], [T - 6.5, T - 6.5]]) sphere(g, x, y, 1.6, 1.6, '#b8c0d8', { lw: 0.5 });
       return;
     }
-    noise(g, T, T, col, rnd, 22, 0.12);
-    if (type === 1) { // soft dirt: round lumps
-      for (let i = 0; i < 4; i++) { const x = 5 + rnd() * 22, y = 5 + rnd() * 22, r = 2.6 + rnd() * 2.4; g.fillStyle = 'rgba(29,20,54,.12)'; ell(g, x + 0.6, y + 1, r, r * 0.75); g.fill(); sphere(g, x, y, r, r * 0.75, shade(col, 0.06), { line: false, k: 0.5, spec: false, rim: 0.15 }); }
-    } else if (type === 3) { // hard rock: faceted plates
-      const cx = 12 + rnd() * 8, cy = 12 + rnd() * 8;
-      const pts = [[0, 0], [T, 0], [T, T], [0, T]];
-      const mids = [[cx, -1], [T + 1, cy], [cx + (rnd() - 0.5) * 6, T + 1], [-1, cy + (rnd() - 0.5) * 6]];
-      for (let k = 0; k < 4; k++) {
-        g.beginPath(); g.moveTo(cx, cy); g.lineTo(mids[k][0], mids[k][1]); g.lineTo(pts[(k + 1) % 4][0], pts[(k + 1) % 4][1]); g.lineTo(mids[(k + 1) % 4][0], mids[(k + 1) % 4][1]); g.closePath();
-        g.fillStyle = shade(col, [0.12, -0.08, -0.18, 0.04][k]); g.fill();
-        g.strokeStyle = shade(col, -0.45); g.lineWidth = 1.1; g.stroke();
-      }
-      g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(cx - 0.5, cy - 1); g.lineTo(mids[0][0] - 0.5, 0.5); g.stroke();
-    } else { // stone and ore: a few big smooth plates with soft edges and one crack
-      for (let i = 0; i < 3; i++) {
-        const x = 7 + rnd() * 18, y = 7 + rnd() * 18, r = 5 + rnd() * 4;
-        g.fillStyle = 'rgba(29,20,54,.1)'; blob(g, x + 0.8, y + 1.2, r, rnd, 10); g.fill();
-        blob(g, x, y, r, rnd, 10); g.fillStyle = rg(g, x - r * 0.4, y - r * 0.5, r * 1.5, [[0, shade(col, 0.2)], [1, shade(col, 0.02)]]); g.fill();
-      }
-      g.strokeStyle = shade(col, -0.35); g.lineWidth = 0.9;
-      let x = 4 + rnd() * 24, y = 4 + rnd() * 8; g.beginPath(); g.moveTo(x, y);
-      for (let k = 0; k < 3; k++) { x += (rnd() - 0.5) * 9; y += 3 + rnd() * 5; g.lineTo(x, y); }
-      g.stroke();
-    }
     if (type === 4) { // gold nuggets
       for (let i = 0; i < 4; i++) {
         const x = 6 + rnd() * 20, y = 6 + rnd() * 18, r = 2.4 + rnd() * 2;
@@ -255,14 +293,14 @@
       }
     }
   }
-  function drawCap(g, P, T, y0, m, rnd) { // grass/snow cap over the top face, hanging over the open front edge
+  function drawCap(g, P, T, y0, m, rnd, tex, v) { // grass/snow cap over the top face, hanging over the open front edge
     const cap = P.cap; if (!cap) return;
     const up = m & 1, dn = m & 4;
     g.save();
     g.beginPath(); g.rect(0, y0, T, T); g.clip();
-    g.fillStyle = lg(g, 0, y0, 0, y0 + T, [[0, shade(cap, 0.25)], [1, shade(cap, -0.12)]]);
-    g.beginPath(); g.moveTo(0, y0 + (up ? 2 : 0)); g.lineTo(T, y0 + (up ? 2 : 0)); g.lineTo(T, y0 + T); g.lineTo(0, y0 + T); g.closePath(); g.fill();
-    noise(g, T, T + y0, cap, rnd, 14, 0.12);
+    if (tex && tex.cap) texTile(g, tex.cap, tex, v, 0, y0, T, T, T);
+    else { g.fillStyle = cap; g.fillRect(0, y0, T, T); }
+    g.fillStyle = lg(g, 0, y0, T, y0 + T, [[0, 'rgba(255,250,210,.18)'], [1, 'rgba(20,40,10,.12)']]); g.fillRect(0, y0, T, T);
     for (let i = 0; i < 18; i++) { // short blades
       const x = rnd() * T, y = y0 + 3 + rnd() * (T - 4), h = 2 + rnd() * 2.5;
       g.strokeStyle = rnd() < 0.5 ? shade(cap, 0.32) : shade(cap, -0.22); g.lineWidth = 0.8;
@@ -277,7 +315,7 @@
       g.fillStyle = shade(cap, -0.12); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.1; g.stroke();
     }
   }
-  function drawBlock(g, type, P, v, m, T) {
+  function drawBlock(g, type, P, v, m, T, tex) {
     const H = BLOCK_H, col = blockColor(type, P);
     const up = m & 1, rt = m & 2, dn = m & 4, lf = m & 8;
     const R = 7;
@@ -294,17 +332,22 @@
     const rnd = rng(type * 31 + v * 7 + m);
     g.save(); path(); g.clip();
     // top face
-    g.fillStyle = lg(g, 0, y0, T * 0.4, y0 + T, [[0, shade(col, 0.18)], [1, shade(col, -0.06)]]); g.fillRect(0, y0, T, T);
+    if (type === 6 || !tex) { g.fillStyle = lg(g, 0, y0, T * 0.4, y0 + T, [[0, shade(col, 0.18)], [1, shade(col, -0.06)]]); g.fillRect(0, y0, T, T); }
+    else texTile(g, texFor(type, tex), tex, v, 0, y0, T, T, T);
+    g.fillStyle = lg(g, 0, y0, T, y0 + T, [[0, 'rgba(255,245,220,.16)'], [1, 'rgba(20,10,40,.1)']]); g.fillRect(0, y0, T, T);
     g.save(); g.translate(0, y0); topTexture(g, type, P, v, T); g.restore();
     const capped = P.cap && type === 1;
-    if (capped) drawCap(g, P, T, y0, m, rnd);
+    if (capped) drawCap(g, P, T, y0, m, rnd, tex, v);
     // bevel light on open edges of the top face
     if (up) { g.fillStyle = lg(g, 0, y0, 0, y0 + 5, [[0, 'rgba(255,255,255,.5)'], [1, 'rgba(255,255,255,0)']]); g.fillRect(0, y0, T, 5); }
     if (lf) { g.fillStyle = lg(g, 0, 0, 4, 0, [[0, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]); g.fillRect(0, y0, 4, T); }
     if (rt) { g.fillStyle = lg(g, T, 0, T - 5, 0, [[0, 'rgba(29,20,54,.3)'], [1, 'rgba(29,20,54,0)']]); g.fillRect(T - 5, y0, 5, T); }
     if (dn) { // front face: darker, strata, ambient occlusion at the foot
       const fy = T - H;
-      g.fillStyle = lg(g, 0, fy, 0, T, [[0, shade(col, -0.18)], [0.6, shade(col, -0.36)], [1, shade(col, -0.55)]]); g.fillRect(0, fy, T, H);
+      if (tex && type !== 6) {
+        texTile(g, type === 1 ? tex.dirt : type === 3 ? tex.hard : tex.strata, tex, v, 0, fy, T, H, T, H * 1.6);
+        g.fillStyle = lg(g, 0, fy, 0, T, [[0, 'rgba(20,10,40,.22)'], [0.6, 'rgba(20,10,40,.42)'], [1, 'rgba(20,10,40,.62)']]); g.fillRect(0, fy, T, H);
+      } else { g.fillStyle = lg(g, 0, fy, 0, T, [[0, shade(col, -0.18)], [0.6, shade(col, -0.36)], [1, shade(col, -0.55)]]); g.fillRect(0, fy, T, H); }
       if (type === 6) { // hazard stripes on the arena wall
         g.save(); g.beginPath(); g.rect(0, fy + 3.5, T, H - 7); g.clip();
         g.fillStyle = '#ffcc33'; g.fillRect(0, fy + 3.5, T, H - 7);
@@ -312,9 +355,6 @@
         g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, fy + 3.5, T, 1.2);
         g.restore();
       } else {
-        g.strokeStyle = shade(col, -0.55); g.lineWidth = 0.9;
-        for (let k = 0; k < 2; k++) { const yy = fy + 4 + k * 5 + rnd() * 2; g.beginPath(); g.moveTo(0, yy); for (let x = 0; x <= T; x += 8) g.lineTo(x, yy + (rnd() - 0.5) * 2); g.stroke(); }
-        for (let i = 0; i < 3; i++) { const x = 3 + rnd() * 26, y = fy + 3 + rnd() * (H - 6), r = 1.4 + rnd() * 1.6; sphere(g, x, y, r, r * 0.8, shade(col, -0.25), { lw: 0.5, spec: false, rim: 0.12 }); }
         if (type === 4) for (let i = 0; i < 2; i++) { const x = 5 + rnd() * 22, y = fy + 4 + rnd() * 6; sphere(g, x, y, 1.8, 1.5, '#ffc61a', { lw: 0.6 }); }
         if (type === 5) for (let i = 0; i < 2; i++) { const x = 5 + rnd() * 22, y = fy + 5 + rnd() * 5; crystal(g, x, y + 3, 6, 1.6, (rnd() - 0.5) * 0.6, P.accent); }
       }
@@ -324,7 +364,7 @@
     g.restore();
     // ink outline along open sides only, so neighbouring blocks merge into one mass
     g.save(); path(); g.clip();
-    g.strokeStyle = INK; g.lineWidth = 5.2; g.beginPath();
+    g.strokeStyle = 'rgba(29,20,54,.9)'; g.lineWidth = 3.4; g.beginPath();
     if (up) { g.moveTo(r1 || -3, y0); g.lineTo(T - (r2 || -3), y0); }
     if (rt) { g.moveTo(T, y0 + (r2 || -3)); g.lineTo(T, y1 - (r3 || -3)); }
     if (dn) { g.moveTo(T - (r3 || -3), y1); g.lineTo(r4 || -3, y1); }
@@ -349,7 +389,8 @@
     }
   }
   function makeBlock(type, P, v, m, scale, T) {
-    return sprite(T, T + BLOCK_H, scale, 0, BLOCK_H, (g) => drawBlock(g, type, P, v, m, T));
+    const tex = makeTextures(P, scale, T);
+    return sprite(T, T + BLOCK_H, scale, 0, BLOCK_H, (g) => drawBlock(g, type, P, v, m, T, tex));
   }
 
   // ---------- heroes (all original, 3/4 front view turned to the right; origin at the body centre) ----------
@@ -624,13 +665,29 @@
     boss: { w: 124, h: 104, ox: 60, oy: 54, draw: drawBoss },
   };
 
+  // surface grain + a soft contact shadow toward the feet, so sprites read as real materials
+  let grainPat = null;
+  function material(c) {
+    const g = c.getContext('2d');
+    if (!grainPat) {
+      const n = document.createElement('canvas'); n.width = n.height = 96; const ng = n.getContext('2d'), im = ng.createImageData(96, 96), r = rng(77);
+      for (let i = 0; i < im.data.length; i += 4) { const v = r() < 0.5 ? 0 : 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 10 + r() * 22; }
+      ng.putImageData(im, 0, 0); grainPat = n;
+    }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = g.createPattern(grainPat, 'repeat'); g.fillRect(0, 0, c.width, c.height);
+    const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, 'rgba(255,240,210,.1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(20,10,40,.22)');
+    g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    g.restore();
+    return c;
+  }
   function makeActors(heroes, scale) {
     const out = { dwarf: {}, enemy: {}, elite: {} };
-    for (const d of heroes) out.dwarf[d.id] = [0, 1].map((f) => outline(sprite(52, 68, scale, 24, 47, (g) => drawHero(g, d, f)), scale, 1.4));
+    for (const d of heroes) out.dwarf[d.id] = [0, 1].map((f) => outline(material(sprite(52, 68, scale, 24, 47, (g) => drawHero(g, d, f))), scale, 1));
     for (const k in ENEMY_ART) {
       const a = ENEMY_ART[k];
-      const raw = [0, 1].map((f) => sprite(a.w, a.h, scale, a.ox, a.oy, (g) => a.draw(g, f)));
-      out.enemy[k] = raw.map((c) => outline(c, scale, k === 'boss' ? 2 : 1.4));
+      const raw = [0, 1].map((f) => material(sprite(a.w, a.h, scale, a.ox, a.oy, (g) => a.draw(g, f))));
+      out.enemy[k] = raw.map((c) => outline(c, scale, k === 'boss' ? 1.5 : 1));
       out.elite[k] = raw.map((c) => outline(outline(c, scale, 1.3, '#ff2d55'), scale, 1));
     }
     return out;
@@ -744,5 +801,5 @@
     return portraitCache[d.id];
   }
 
-  root.GD_ART = { INK, BLOCK_H, rng, shade, sprite, outline, ball, ell, makeFloor, makeBlock, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawHero };
+  root.GD_ART = { INK, BLOCK_H, makeTextures, texTile, rng, shade, sprite, outline, ball, ell, makeFloor, makeBlock, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawHero };
 })(this);

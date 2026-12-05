@@ -54,7 +54,7 @@
     sprites = {
       P,
       floor: A.makeFloor(P, ps, T),
-      blocks: {},
+      blocks: {}, blockN: 0, tex: A.makeTextures(P, ps, T),
       actors: A.makeActors(D.DWARVES, ps),
       bits: A.makeBits(ps, P),
       cracks: [1, 2, 3].map((n) => sh((g) => {
@@ -1066,7 +1066,8 @@
 
   // ---------- rendering ----------
   function blockSprite(t, v, m) {
-    const key = t * 128 + v * 16 + m;
+    const key = t * 256 + v * 16 + m;
+    if (!sprites.blocks[key] && ++sprites.blockN > 700) { sprites.blocks = {}; sprites.blockN = 1; } // keep memory bounded
     return sprites.blocks[key] || (sprites.blocks[key] = A.makeBlock(t, sprites.P, v, m, ps, T));
   }
 
@@ -1101,7 +1102,9 @@
       const i = ty * MW + tx, t = tiles[i];
       if (isWall(t)) continue;
       const sx = cellX(tx), sy = cellY(ty), w = cellX(tx + 1) - sx, h = cellY(ty + 1) - sy;
-      c.drawImage(sprites.floor[(tx + ty) & 1][vhash(tx, ty)], sx, sy, w, h);
+      A.texTile(c, sprites.tex.floor, sprites.tex, (tx & 3) + (ty & 3) * 4, sx, sy, w, h, T);
+      if ((tx + ty) & 1) { c.fillStyle = 'rgba(40,20,60,.05)'; c.fillRect(sx, sy, w, h); }
+      const dv = vhash(tx, ty); if (dv >= 1 && dv <= 5) c.drawImage(sprites.floor[0][dv], sx, sy, w, h);
       // soft shadows cast by the blocks (light comes from the top left)
       if (ty > 0 && isWall(tiles[i - MW])) { const gr = c.createLinearGradient(0, sy, 0, sy + 10 * ps); gr.addColorStop(0, 'rgba(29,20,54,.34)'); gr.addColorStop(1, 'rgba(29,20,54,0)'); c.fillStyle = gr; c.fillRect(sx, sy, w, Math.ceil(10 * ps)); }
       if (tx > 0 && isWall(tiles[i - 1])) { const gr = c.createLinearGradient(sx, 0, sx + 8 * ps, 0); gr.addColorStop(0, 'rgba(29,20,54,.26)'); gr.addColorStop(1, 'rgba(29,20,54,0)'); c.fillStyle = gr; c.fillRect(sx, sy, Math.ceil(8 * ps), h); }
@@ -1149,7 +1152,9 @@
       });
     }
     // round shadows under everyone
-    const shadow = (x, y, r) => { at(x, y + r * 0.8, () => { c.fillStyle = 'rgba(29,20,54,.28)'; ell(0, 0, r, r * 0.4); c.fill(); }); };
+    const shadow = (x, y, r) => { at(x + r * 0.35, y + r * 0.8, () => { // soft sun shadow, falling to the lower right
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, r * 1.25); g.addColorStop(0, 'rgba(25,15,45,.42)'); g.addColorStop(0.6, 'rgba(25,15,45,.26)'); g.addColorStop(1, 'rgba(25,15,45,0)');
+      c.fillStyle = g; c.save(); c.scale(1, 0.45); c.beginPath(); c.arc(0, 0, r * 1.25, 0, Math.PI * 2); c.restore(); c.fill(); }); };
     if (R.enemies) for (const e of R.enemies) {
       if (e.type !== 'bat' && e.type !== 'gloom' && !e.under) shadow(e.x, e.y, e.r);
       if (e.under) at(e.x, e.y, () => { // a moving mound of dirt
@@ -1232,7 +1237,7 @@
         if (!isWall(t)) continue;
         const m = (ty > 0 && !isWall(tiles[i - MW]) ? 1 : 0) | (tx < MW - 1 && !isWall(tiles[i + 1]) ? 2 : 0) |
           (ty < MH - 1 && !isWall(tiles[i + MW]) ? 4 : 0) | (tx > 0 && !isWall(tiles[i - 1]) ? 8 : 0);
-        const v = vhash(tx, ty), spr = blockSprite(t, v, m);
+        const v = (tx & 3) + (ty & 3) * 4, spr = blockSprite(t, v, m);
         const sx = cellX(tx), sy = cellY(ty), w = cellX(tx + 1) - sx;
         const top = Math.round(Y(ty * T - H));
         c.drawImage(spr, sx, top, w, spr.height * (w / spr.width));
@@ -1318,6 +1323,18 @@
         }
       }
       c.globalAlpha = 1;
+    }
+    // ---- sunlight and colour grading: warm light from the top left, cool shade bottom right, soft vignette ----
+    {
+      c.globalCompositeOperation = 'soft-light';
+      const g = c.createLinearGradient(0, 0, cv.width, cv.height);
+      g.addColorStop(0, 'rgba(255,225,160,.55)'); g.addColorStop(0.5, 'rgba(128,128,128,0)'); g.addColorStop(1, 'rgba(40,30,110,.5)');
+      c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'multiply';
+      const v = c.createRadialGradient(cv.width * 0.45, cv.height * 0.45, Math.min(cv.width, cv.height) * 0.35, cv.width / 2, cv.height / 2, Math.max(cv.width, cv.height) * 0.75);
+      v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(1, 'rgba(150,130,175,1)');
+      c.fillStyle = v; c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'source-over';
     }
     // ---- health bars over the hero and hurt foes ----
     const bar = (x, y, w, f, col, h) => {

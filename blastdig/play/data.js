@@ -7,8 +7,8 @@
     { id: 1, name: { en: 'Sunny Quarry', ru: 'Солнечный карьер' }, floor: '#f4d58d', floor2: '#ecc97a', deco: '#7ed957', flower: '#ff6fa8', cap: '#6ccf4a', berry: '#ff3a6a', dirt: '#ff9f43', stone: '#c98b5a', hard: '#8e5a3c', bed: '#4a3a6a', accent: '#3bd6ff', fog: [10, 6, 4] },
     { id: 2, name: { en: 'Frosty Peaks', ru: 'Морозные пики' }, floor: '#d7f1ff', floor2: '#c6e8fb', deco: '#7fd8ff', flower: '#b48cf0', cap: '#f4fbff', dirt: '#7fc8f8', stone: '#5c9fd6', hard: '#3e6fb0', bed: '#2e3a6e', accent: '#ffffff', fog: [3, 6, 12] },
     { id: 3, name: { en: 'Jungle Ruins', ru: 'Руины джунглей' }, floor: '#a8e06a', floor2: '#98d45c', deco: '#3fae3a', flower: '#ffd23a', cap: '#3fb83a', berry: '#ffd23a', dirt: '#8a6a3a', stone: '#8a9a6a', hard: '#5a6a48', bed: '#3a4a3a', accent: '#ff6fa8', fog: [4, 9, 4] },
-    { id: 4, name: { en: 'Lava Land', ru: 'Лавовая страна' }, floor: '#ffb48a', floor2: '#ffa476', deco: '#ffd23a', flower: '#ff3a6a', dirt: '#ff7a45', stone: '#c44a3a', hard: '#7a2a3a', bed: '#3a1a3a', accent: '#ffd23a', fog: [14, 4, 2] },
-    { id: 5, name: { en: 'Candy Crystals', ru: 'Леденцовые кристаллы' }, floor: '#f6c6ff', floor2: '#ecb4fa', deco: '#ff8ad8', flower: '#3bd6ff', dirt: '#e58aff', stone: '#a56cf0', hard: '#6a3fb0', bed: '#3a2a6a', accent: '#5bffd8', fog: [8, 4, 14] },
+    { id: 4, name: { en: 'Lava Land', ru: 'Лавовая страна' }, floor: '#8a6a5e', floor2: '#826256', deco: '#ffb43a', flower: '#ff3a6a', dirt: '#d0582e', stone: '#b03e2c', hard: '#5a1f2a', bed: '#3a1a3a', accent: '#ffd23a', fog: [14, 4, 2] },
+    { id: 5, name: { en: 'Candy Crystals', ru: 'Леденцовые кристаллы' }, floor: '#f3e8ff', floor2: '#ebdcfb', deco: '#ff8ad8', flower: '#3bd6ff', dirt: '#c46ae6', stone: '#8650d4', hard: '#4f2c96', bed: '#3a2a6a', accent: '#5bffd8', fog: [8, 4, 14] },
     { id: 6, name: { en: 'Doom Core', ru: 'Ядро погибели' }, floor: '#7a8ab8', floor2: '#6e7eac', deco: '#5bffd8', flower: '#ff3a6a', dirt: '#5a6aa0', stone: '#454f80', hard: '#2e3560', bed: '#1a1a3a', accent: '#ff3a6a', fog: [6, 2, 4] },
   ];
 
