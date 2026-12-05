@@ -1103,6 +1103,73 @@
   }
   const angTo = (cur, want, k) => { let d = want - cur; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; return cur + d * k; };
 
+  function overlay3d(R, p) {
+    const c = ctx;
+    const pr = (x, y, h) => { const s = window.R3D.project(x, y, h); return [s[0] * dpr, s[1] * dpr]; };
+    // vignette and film grain
+    const v = c.createRadialGradient(cv.width / 2, cv.height / 2, Math.min(cv.width, cv.height) * 0.35, cv.width / 2, cv.height / 2, Math.max(cv.width, cv.height) * 0.75);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
+    c.fillStyle = v; c.fillRect(0, 0, cv.width, cv.height);
+    c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.07;
+    c.save(); c.translate((Math.random() * 160) | 0, (Math.random() * 160) | 0); c.fillStyle = c.createPattern(grainTile(), 'repeat'); c.fillRect(-160, -160, cv.width + 160, cv.height + 160); c.restore();
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    // warnings on the ground: falling rock, charge lanes
+    if (R.rocks) for (const r of R.rocks) {
+      const [x, y] = pr(r.x, r.y, 0), [x2] = pr(r.x + 24, r.y, 0), rr = Math.abs(x2 - x);
+      c.strokeStyle = ((time * 8) | 0) % 2 ? 'rgba(255,60,50,.9)' : 'rgba(255,176,46,.9)'; c.lineWidth = 2 * dpr; c.setLineDash([6 * dpr, 5 * dpr]);
+      c.beginPath(); c.ellipse(x, y, rr, rr * 0.95, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+    }
+    if (R.enemies) for (const e of R.enemies) if (e.tele > 0) {
+      const [x0, y0] = pr(e.x + e.cx * 14, e.y + e.cy * 14, 1), [x1, y1] = pr(e.x + e.cx * 190, e.y + e.cy * 190, 1);
+      c.strokeStyle = ((time * 16) | 0) % 2 ? 'rgba(255,50,40,.8)' : 'rgba(255,50,40,.35)'; c.lineWidth = 3 * dpr; c.setLineDash([8 * dpr, 6 * dpr]);
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+    }
+    const bar = (x, y, h, w, f, col, bh) => {
+      const [sx, sy] = pr(x, y, h), [sx2] = pr(x + w, y, h), bw = Math.round(Math.abs(sx2 - sx)), hh = Math.max(2, Math.round(bh * dpr));
+      const bx = Math.round(sx - bw / 2), by = Math.round(sy);
+      c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(bx - 1, by - 1, bw + 2, hh + 2);
+      c.fillStyle = col; c.fillRect(bx, by, Math.max(0, bw * f), hh);
+    };
+    if (run) {
+      if (R.enemies) for (const e of R.enemies) if (!e.under && e.hp < e.max && e.type !== 'boss') bar(e.x, e.y, e.r * 2.2 + 10, Math.max(14, e.r * 1.6), e.hp / e.max, e.elite ? '#ff5a3a' : '#d84a3a', 2);
+      bar(p.x, p.y, 44, 28, p.hp / run.stats.maxHp, p.hp / run.stats.maxHp < 0.3 ? '#ff3a3a' : '#7ad86a', 3);
+    }
+    if (mode === 'menu') {
+      const g = c.createLinearGradient(0, 0, 0, cv.height);
+      g.addColorStop(0, 'rgba(5,7,10,.55)'); g.addColorStop(0.35, 'rgba(5,7,10,0)'); g.addColorStop(0.7, 'rgba(5,7,10,0)'); g.addColorStop(1, 'rgba(5,7,10,.7)');
+      c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+    }
+    const txt = (str, x, y, col, size) => {
+      c.font = '600 ' + Math.round(size * dpr) + 'px Oswald, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = Math.max(2, size * 0.22) * dpr; c.strokeText(str, x, y);
+      c.fillStyle = col; c.fillText(str, x, y);
+    };
+    const [pcx, pcy] = pr(p.x, p.y, 0);
+    const arrow = (wx, wy, color, label) => {
+      const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);
+      if (d < 110) return;
+      const a = Math.atan2(dy, dx), R0 = Math.min(cv.width, cv.height) * 0.36;
+      const ax = pcx + Math.cos(a) * R0, ay = pcy + Math.sin(a) * R0 * 1.25;
+      c.save(); c.translate(ax, ay); c.rotate(a); c.scale(dpr, dpr);
+      c.globalAlpha = 0.75 + Math.sin(time * 6) * 0.25;
+      c.strokeStyle = color; c.lineWidth = 2.4; c.lineJoin = 'miter';
+      for (const o of [-6, 2]) { c.beginPath(); c.moveTo(o - 5, -9); c.lineTo(o + 5, 0); c.lineTo(o - 5, 9); c.stroke(); }
+      c.restore(); c.globalAlpha = 1;
+      if (label) txt(label, ax, ay + 20 * dpr, color, 12);
+    };
+    if (run && R.lift) arrow(R.lift.x, R.lift.y, '#ffb02e', Math.round(Math.hypot(R.lift.x - p.x, R.lift.y - p.y) / T) + ' M');
+    if (run && R.pod && R.pod.fall <= 0) arrow(R.pod.x, R.pod.y, '#7ad86a', '');
+    if (R.texts) {
+      for (const q of R.texts) { const [x, y] = pr(q.x, q.y, 30); c.globalAlpha = Math.min(1, q.life * 3); txt(q.s, x, y, q.color, q.size >= 18 ? 18 : q.size >= 13 ? 12 : 10); }
+      c.globalAlpha = 1;
+    }
+    if (run && run.player.inv > 0.3 && run.player.inv <= 0.7) {
+      const g = c.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.3, cv.width / 2, cv.height / 2, cv.height * 0.75);
+      g.addColorStop(0, 'rgba(160,0,0,0)'); g.addColorStop(1, 'rgba(160,0,0,' + (run.player.inv - 0.3) * 1.2 + ')');
+      c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+    }
+  }
+
   function render() {
     const c = ctx, INK = A.INK, H = A.BLOCK_H;
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1147,6 +1214,13 @@
       }
     }
 
+    if (window.R3D && window.R3D.ok) { // real 3D scene; the 2D canvas only carries the overlay
+      window.R3D.frame(R, { P, time, mode, di: R.di, cx: camX + vw / 2, cy: camY + vh / 2, vh, aspect: cv.width / cv.height, cssW, cssH, dpr,
+        hero: dwarfById(R.dwarf), tileHp: TILE_HP, flameLv: (l) => D.WEAPONS.flame.lv(l) });
+      c.clearRect(0, 0, cv.width, cv.height);
+      overlay3d(R, p);
+      return;
+    }
     // ---- floor ----
     const items = [];
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {

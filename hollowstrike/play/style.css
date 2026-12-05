@@ -30,7 +30,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 .hidden { display: none !important; }
 
-#cv { position: fixed; left: 0; top: 0; display: block; }
+#gl, #cv { position: fixed; left: 0; top: 0; display: block; }
 
 /* ---- buttons ---- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; border-radius: 16px;
