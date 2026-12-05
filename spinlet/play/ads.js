@@ -76,10 +76,12 @@
   }
 
   // ---- AdMob ----
+  let sdkOk = false; // true once MobileAds.initialize has finished
   async function init() {
     if (!AdMob) { state.ready = true; return; }
     try {
       await AdMob.initialize({ initializeForTesting: CONFIG.useTestAds });
+      sdkOk = true;
       const info = await AdMob.requestConsentInfo();
       if (info && info.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
     } catch (e) { /* consent or init failed: ads may still work non-personalized */ }
@@ -96,11 +98,11 @@
 
   let interReady = false, rewardReady = false;
   async function prepareInterstitial() {
-    if (!AdMob || state.noAds) return;
+    if (!AdMob || state.noAds || !sdkOk) return;
     try { await AdMob.prepareInterstitial({ adId: CONFIG.android.interstitial, isTesting: CONFIG.useTestAds }); interReady = true; } catch (e) { interReady = false; }
   }
   async function prepareRewarded() {
-    if (!AdMob) return;
+    if (!AdMob || !sdkOk) return;
     try { await AdMob.prepareRewardVideoAd({ adId: CONFIG.android.rewarded, isTesting: CONFIG.useTestAds }); rewardReady = true; } catch (e) { rewardReady = false; }
   }
 
@@ -118,7 +120,7 @@
     state.lastShown = now;
     duck(true);
     if (AdMob) {
-      try { await AdMob.showInterstitial(); } catch (e) { /* ignore */ }
+      try { await initDone; await AdMob.showInterstitial(); } catch (e) { /* ignore */ }
       interReady = false;
       prepareInterstitial();
     } else {
@@ -134,7 +136,10 @@
   async function showRewarded() {
     let earned = false;
     duck(true);
-    if (AdMob) {
+    if (AdMob) await initDone;
+    if (AdMob && !sdkOk) {
+      earned = false; // ads SDK failed to start: no video, no reward
+    } else if (AdMob) {
       if (!rewardReady) await prepareRewarded();
       try {
         const res = await AdMob.showRewardVideoAd();
@@ -156,6 +161,9 @@
     if (state.noAds || state.bannerOn) return;
     state.bannerOn = true;
     if (AdMob) {
+      await initDone;
+      if (!state.bannerOn || state.noAds) return; // hidden again while we waited
+      if (!sdkOk) { state.bannerOn = false; return; }
       try {
         await AdMob.showBanner({ adId: CONFIG.android.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: CONFIG.useTestAds });
         // The real banner floats over the WebView, so reserve room for it like the web stand-in does.
@@ -168,13 +176,13 @@
   async function hideBanner() {
     if (!state.bannerOn) return;
     state.bannerOn = false;
-    if (AdMob) { try { await AdMob.removeBanner(); } catch (e) { /* ignore */ } }
+    if (AdMob) { try { await initDone; await AdMob.removeBanner(); } catch (e) { /* ignore */ } }
     document.body.classList.remove('has-banner');
   }
 
   async function privacySettings() {
     if (!AdMob) return false;
-    try { await AdMob.showConsentForm(); return true; } catch (e) { return false; }
+    try { await initDone; await AdMob.showConsentForm(); return true; } catch (e) { return false; }
   }
 
   // ---- Purchases (Google Play Billing via cordova-plugin-purchase) ----
@@ -235,7 +243,9 @@
   }
 
   document.addEventListener('deviceready', initStore, false);
-  init();
+  // Every native ad call waits for this: the SDK crashes the app if a banner is
+  // requested before MobileAds.initialize has finished.
+  const initDone = init();
 
   root.TwistyAds = {
     native: native,
