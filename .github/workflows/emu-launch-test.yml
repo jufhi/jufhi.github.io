@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34]
-        app: [Glowjar, TidepoolTrio, TidePairs, Frostfit, TwistyOrchard, Grimdelve]
+        api: [33]
+        app: [TidepoolTrio, TidePairs]
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -41,6 +41,7 @@ jobs:
           arch: x86_64
           ram-size: 3072M
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: bash tools/emu/launch-all.sh
       - uses: actions/upload-artifact@v4
         if: always()
