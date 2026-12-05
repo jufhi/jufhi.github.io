@@ -76,7 +76,7 @@
     tipBomb: ['Ice bomb! The number counts down with every piece you place. Clear its row or column before it hits zero!', 'Ледяная бомба! Число уменьшается с каждой поставленной фигурой. Очистите её ряд или столбец, пока оно не дошло до нуля!'],
     tipSnow: ['Snowfall: if you place several pieces in a row without clearing a line, a snow block lands on the board.', 'Снегопад: если поставить несколько фигур подряд без очистки линии, на поле упадёт снежный блок.'],
     tipLimit: ['This level has a piece limit. The counter at the top shows how many pieces you have left.', 'На этом уровне ограничено число фигур. Счётчик сверху показывает, сколько осталось.'],
-    piecesLeft: ['Pieces left', 'Осталось фигур'],
+    piecesLeft: ['Pieces left', 'Фигур'],
     outPieces: ['Out of pieces', 'Фигуры кончились'],
     outPiecesText: ['So close! Get 5 more pieces and finish the level?', 'Почти получилось! Взять ещё 5 фигур и пройти уровень?'],
     morePieces: ['+5 pieces', '+5 фигур'],
