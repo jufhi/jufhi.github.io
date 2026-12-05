@@ -455,3 +455,12 @@ body.shot #menu { padding-bottom: 16px !important; }
   .logo { width: 54px; height: 54px; border-radius: 16px; }
   .title { font-size: 1.7rem; }
 }
+/* 3-5 goals (fruit + crates + honey) must fit next to the moves badge */
+.goals-panel { min-width: 0; }
+.goals:has(.goal:nth-child(3)) { gap: 8px; }
+.goals:has(.goal:nth-child(3)) .goal img { width: 32px; height: 32px; }
+.goals:has(.goal:nth-child(3)) .goal b { font-size: 1.15rem; min-width: 1em; }
+.goals:has(.goal:nth-child(4)) { gap: 5px; }
+.goals:has(.goal:nth-child(4)) .goal { gap: 2px; }
+.goals:has(.goal:nth-child(4)) .goal img { width: 26px; height: 26px; }
+.goals:has(.goal:nth-child(4)) .goal b { font-size: 1rem; }
