@@ -448,3 +448,12 @@ body.in-game #bg .vignette { opacity: 1; }
 body.shot .banner-stub { display: none !important; }
 body.shot #menu { padding-bottom: 16px !important; }
 .rays { width: 560px; height: 560px; margin-left: -280px; margin-top: -230px; background: repeating-conic-gradient(rgba(255,236,140,.45) 0 9deg, transparent 9deg 20deg); }
+/* 3-5 goals (fruit + crates + honey) must fit next to the moves badge */
+.goals-panel { min-width: 0; }
+.goals:has(.goal:nth-child(3)) { gap: 8px; }
+.goals:has(.goal:nth-child(3)) .goal img { width: 32px; height: 32px; }
+.goals:has(.goal:nth-child(3)) .goal b { font-size: 1.15rem; min-width: 1em; }
+.goals:has(.goal:nth-child(4)) { gap: 5px; }
+.goals:has(.goal:nth-child(4)) .goal { gap: 2px; }
+.goals:has(.goal:nth-child(4)) .goal img { width: 26px; height: 26px; }
+.goals:has(.goal:nth-child(4)) .goal b { font-size: 1rem; }
