@@ -1,6 +1,7 @@
 set -euo pipefail
 mkdir -p apks work
 while read -r branch artifact apkname; do
+  [ -n "${1:-}" ] && [ "$1" != "$apkname" ] && continue
   id=$(gh api "repos/$REPO/actions/artifacts?name=$artifact&per_page=100" \
     --jq "[.artifacts[] | select(.expired==false and .workflow_run.head_branch==\"$branch\")] | sort_by(.created_at) | last | .id")
   echo "$artifact ($branch): artifact $id"

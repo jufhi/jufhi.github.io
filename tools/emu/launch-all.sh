@@ -13,7 +13,7 @@ for apk in apks/*.apk; do
   esac
   echo "=== $name ($pkg) $(date +%T)"
   timeout 120 adb install -r "$apk" > "results/$name-install.txt" 2>&1
-  for run in 1 2; do
+  for run in 1 2 3; do
     timeout 30 adb logcat -c; timeout 10 adb logcat -b crash -c
     timeout 30 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
     for s in 4 12 25; do
