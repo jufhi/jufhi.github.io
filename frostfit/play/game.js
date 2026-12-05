@@ -842,12 +842,12 @@
   $('settings').addEventListener('click', () => { SND.unlock(); SND.pick(); openSettings(); });
   function openSettings() {
     const price = ADS.price ? ' · ' + ADS.price : '';
+    const RT = window.Retention;
     const buttons = [
-      { text: t(S.sound ? 'soundOn' : 'soundOff'), cls: 'ghost', fn: (el) => { S.sound = !S.sound; SND.enabled = S.sound; save(); el.innerHTML = t(S.sound ? 'soundOn' : 'soundOff'); } },
-      { text: t(S.vibro ? 'vibroOn' : 'vibroOff'), cls: 'ghost', fn: (el) => { S.vibro = !S.vibro; save(); el.innerHTML = t(S.vibro ? 'vibroOn' : 'vibroOff'); vibrate(20); } },
+      { text: RT.toggleHtml('sound', S.sound), cls: 'ghost rt-trow', fn: (el) => { S.sound = !S.sound; SND.enabled = S.sound; save(); RT.toggle(el, 'sound', S.sound); } },
+      { text: RT.toggleHtml('music', RT.music), cls: 'ghost rt-trow', fn: (el) => { RT.setMusic(!RT.music); RT.toggle(el, 'music', RT.music); } },
+      { text: RT.toggleHtml('vibro', S.vibro), cls: 'ghost rt-trow', fn: (el) => { S.vibro = !S.vibro; save(); RT.toggle(el, 'vibro', S.vibro); vibrate(20); } },
     ];
-    const musicLabel = () => (RU ? 'Музыка: ' + (window.Retention.music ? 'вкл' : 'выкл') : 'Music: ' + (window.Retention.music ? 'on' : 'off'));
-    buttons.splice(1, 0, { text: musicLabel(), cls: 'ghost', fn: (el) => { window.Retention.setMusic(!window.Retention.music); el.innerHTML = musicLabel(); } });
     if (ADS.noAds) buttons.push({ text: t('adsRemoved'), cls: 'green', fn: () => {} });
     else buttons.push({ text: t('removeAds') + price, cls: 'gold', fn: async () => {
       if (!ADS.canBuy()) { toast(t('buyWeb')); return; }
@@ -857,7 +857,8 @@
     if (ADS.native) buttons.push({ text: t('restore'), cls: 'ghost', fn: () => ADS.restore() });
     if (ADS.hasPrivacySettings()) buttons.push({ text: t('privacy'), cls: 'ghost', fn: () => ADS.privacySettings() });
     buttons.push({ text: t('close'), cls: '', fn: closeModal });
-    modal({ back: closeModal, title: t('settings'), body: `<p class="set-note"><a href="https://jufhi.github.io/frostfit/privacy-policy.html" target="_blank" rel="noopener">${t('policy')}</a> · Spinlet Games</p>`, buttons });
+    modal({ back: closeModal, title: t('settings'), body: '', buttons });
+    $('modal-buttons').lastElementChild.insertAdjacentHTML('beforebegin', `<p class="set-note"><a href="https://jufhi.github.io/frostfit/privacy-policy.html" target="_blank" rel="noopener">${t('policy')}</a> · Spinlet Games</p>`);
   }
   ADS.onChange(() => { if (ADS.noAds) ADS.hideBanner(); });
 
@@ -1100,6 +1101,7 @@
     key: 'frostfit', lang: RU ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
     music: { bpm: 88, root: 64, scale: 'lydian', chords: [0, 1, 0, 4], lead: 'sine', pad: 'sine', leadVol: 0.05, density: 0.45, bright: 4000 },
     ownVibration: true,
+    cardClass: 'card', ribbonClass: 'ribbon', toggles: true,
     theme: { card: '#f4f9ff', text: '#1f3a63', sub: '#5a7398', accent: '#ffd84a', accentText: '#5a3a00', good: '#3fc46a', tile: 'rgba(40,90,160,.09)' },
     ready: () => S.unlocked > 1 || S.best > 0,
     grant: (n) => { setCoins(S.coins + n, true); SND.coin(); },
