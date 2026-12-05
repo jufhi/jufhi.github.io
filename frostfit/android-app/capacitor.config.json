@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.frostfit",
+  "appName": "Frostfit",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#0f2a52"
+  }
+}
