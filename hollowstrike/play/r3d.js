@@ -380,8 +380,8 @@
     const sd = di * 1000 + 17;
     const mats = {
       1: mk(sd + 1, { dark: shiftCol(P.dirt, -0.18), light: shiftCol(P.dirt, 0.06), cells: 6, oct: 6, ridge: 0.2, bump: 2.6, rough0: 0.95 }),
-      2: mk(sd + 2, { dark: shiftCol(P.stone, -0.2), light: shiftCol(P.stone, 0.08), cells: 3, ridge: 0.6, bump: 3, alt: shiftCol(P.stone, -0.06), rough0: 0.85 }),
-      3: mk(sd + 3, { dark: shiftCol(P.hard, -0.16), light: shiftCol(P.hard, 0.08), cells: 4, ridge: 0.9, ridgeCells: 6, bump: 3.5, rough0: 0.75, wet: 0.35 }),
+      2: mk(sd + 2, { dark: shiftCol(P.stone, -0.2), light: shiftCol(P.stone, 0.08), cells: 3, oct: 7, rough: 0.6, ridge: 0.15, ridgeCells: 12, bump: 3, alt: shiftCol(P.stone, -0.08), rough0: 0.85 }),
+      3: mk(sd + 3, { dark: shiftCol(P.hard, -0.16), light: shiftCol(P.hard, 0.08), cells: 4, oct: 7, rough: 0.6, ridge: 0.2, ridgeCells: 14, bump: 3.5, rough0: 0.75, wet: 0.35 }),
       6: mk(sd + 6, { dark: shiftCol(P.bed, -0.12), light: shiftCol(P.bed, 0.06), cells: 8, oct: 4, rough: 0.6, bump: 1.6, grain: 0.18, rough0: 0.92 }),
     };
     rockMats = [mats[1], mats[2], mats[3], mats[6]];
@@ -608,8 +608,8 @@
 
     // lighting
     const dark = R.dark || 0, menu = o.mode === 'menu';
-    hemi.intensity = menu ? 1.1 : 0.85 * (1 - dark * 0.6);
-    moon.intensity = menu ? 0.9 : 0.7 * (1 - dark * 0.8);
+    hemi.intensity = menu ? 1.3 : 1.1 * (1 - dark * 0.6);
+    moon.intensity = menu ? 1.1 : 0.9 * (1 - dark * 0.8);
     const la = p.look || 0;
     spot.position.set(p.x + Math.cos(la) * 14, 22, p.y + Math.sin(la) * 14);
     spot.target.position.set(p.x + Math.cos(la) * 220, 0, p.y + Math.sin(la) * 220);
