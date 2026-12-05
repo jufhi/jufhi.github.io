@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.blastdig",
+  "appName": "Blastdig",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#3b2a8c"
+  }
+}
