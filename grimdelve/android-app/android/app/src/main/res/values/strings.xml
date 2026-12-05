@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Grimdelve</string>
+    <string name="title_activity_main">Grimdelve</string>
+    <string name="package_name">com.spinletgames.grimdelve</string>
+    <string name="custom_url_scheme">com.spinletgames.grimdelve</string>
+</resources>
