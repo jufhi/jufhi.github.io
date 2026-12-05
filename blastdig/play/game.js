@@ -38,7 +38,7 @@
     dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.ceil(cssW * dpr); cv.height = Math.ceil(cssH * dpr);
     cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
-    scale = Math.max(1, Math.min(cssW, cssH * 0.62) / (9.2 * T));
+    scale = Math.max(1, Math.min(cssW, cssH * 0.62) / (7.8 * T));
     ps = Math.round(scale * dpr * 8) / 8;
     ctx.imageSmoothingEnabled = true;
   }
@@ -1103,9 +1103,8 @@
       const sx = cellX(tx), sy = cellY(ty), w = cellX(tx + 1) - sx, h = cellY(ty + 1) - sy;
       c.drawImage(sprites.floor[(tx + ty) & 1][vhash(tx, ty)], sx, sy, w, h);
       // soft shadows cast by the blocks (light comes from the top left)
-      c.fillStyle = 'rgba(29,20,54,.2)';
-      if (ty > 0 && isWall(tiles[i - MW])) c.fillRect(sx, sy, w, Math.round(7 * ps));
-      if (tx > 0 && isWall(tiles[i - 1])) c.fillRect(sx, sy, Math.round(6 * ps), h);
+      if (ty > 0 && isWall(tiles[i - MW])) { const gr = c.createLinearGradient(0, sy, 0, sy + 10 * ps); gr.addColorStop(0, 'rgba(29,20,54,.34)'); gr.addColorStop(1, 'rgba(29,20,54,0)'); c.fillStyle = gr; c.fillRect(sx, sy, w, Math.ceil(10 * ps)); }
+      if (tx > 0 && isWall(tiles[i - 1])) { const gr = c.createLinearGradient(sx, 0, sx + 8 * ps, 0); gr.addColorStop(0, 'rgba(29,20,54,.26)'); gr.addColorStop(1, 'rgba(29,20,54,0)'); c.fillStyle = gr; c.fillRect(sx, sy, Math.ceil(8 * ps), h); }
       if (t === CHEST) items.push({ y: ty * T + 20, fn: () => draw(sprites.bits.chest, tx * T + 16, ty * T + 18 + Math.sin(time * 3 + tx) * 0.8) });
     }
 
@@ -1164,8 +1163,8 @@
       });
       if (e.elite) at(e.x, e.y + e.r * 0.75, () => { c.strokeStyle = '#ff2d55'; c.lineWidth = 2.4; ell(0, 0, e.r * 1.15 + Math.sin(time * 6) * 1.5, e.r * 0.45); c.stroke(); });
     }
-    shadow(p.x, p.y + 4, 12);
-    at(p.x, p.y + 14, () => { c.strokeStyle = 'rgba(59,214,255,.8)'; c.lineWidth = 2; ell(0, 0, 15, 6); c.stroke(); }); // hero marker ring
+    shadow(p.x, p.y + 8, 12);
+    at(p.x, p.y + 18, () => { c.strokeStyle = 'rgba(59,214,255,.8)'; c.lineWidth = 2; ell(0, 0, 15, 6); c.stroke(); }); // hero marker ring
 
     // ---- standing things ----
     if (R.pickups) for (const k of R.pickups) {
@@ -1293,14 +1292,30 @@
     if (R.rings) for (const q of R.rings) {
       const k = 1 - q.life / q.max;
       c.globalAlpha = (1 - k) * 0.9;
-      at(q.x, q.y, () => { c.strokeStyle = q.color; c.lineWidth = Math.max(0.5, (1 - k) * 5); ell(0, 0, q.r * k, q.r * k * 0.8); c.stroke(); });
+      at(q.x, q.y, () => {
+        if (k < 0.3) { c.globalAlpha = (0.3 - k) * 2.4; c.fillStyle = '#fff'; ell(0, 0, q.r * (0.25 + k), q.r * (0.25 + k) * 0.8); c.fill(); c.globalAlpha = (1 - k) * 0.9; }
+        c.strokeStyle = q.color; c.lineWidth = Math.max(0.5, (1 - k) * 6); ell(0, 0, q.r * k, q.r * k * 0.8); c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = Math.max(0.3, (1 - k) * 2); c.stroke();
+      });
     }
     c.globalAlpha = 1;
     if (R.parts) {
       for (const q of R.parts) {
-        c.globalAlpha = Math.min(1, q.life / q.max * 1.5); c.fillStyle = q.color;
-        const r = Math.max(1, q.size * ps * (q.add ? 0.55 : 0.6));
-        c.beginPath(); c.arc(X(q.x), Y(q.y), r, 0, Math.PI * 2); c.fill();
+        const al = Math.min(1, q.life / q.max * 1.5), x = X(q.x), y = Y(q.y);
+        if (q.add) { // glowing bits: soft blob with a hot core
+          const r = Math.max(1.5, q.size * ps * 0.9);
+          c.globalAlpha = al * 0.55; c.fillStyle = q.color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+          c.globalAlpha = al; c.fillStyle = '#fff6c8'; c.beginPath(); c.arc(x, y, r * 0.38, 0, Math.PI * 2); c.fill();
+        } else if (q.size >= 3) { // chunky debris with an ink rim and a shine
+          const r = q.size * ps * 0.55;
+          c.globalAlpha = al; c.fillStyle = A.INK; c.beginPath(); c.arc(x, y, r + ps * 0.7, 0, Math.PI * 2); c.fill();
+          c.fillStyle = q.color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+          c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.35, r * 0.35, 0, Math.PI * 2); c.fill();
+        } else { // sparkles: little four-point stars
+          const r = Math.max(1.5, q.size * ps * 0.9);
+          c.globalAlpha = al; c.fillStyle = q.color;
+          c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill();
+        }
       }
       c.globalAlpha = 1;
     }

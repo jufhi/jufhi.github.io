@@ -4,25 +4,25 @@
 
   // Each depth is one run: survive RUN_TIME seconds, then beat the boss.
   const DEPTHS = [
-    { id: 1, name: { en: 'Sunny Quarry', ru: 'Солнечный карьер' }, floor: '#f4d58d', floor2: '#ecc97a', deco: '#7ed957', flower: '#ff6fa8', dirt: '#ff9f43', stone: '#c98b5a', hard: '#8e5a3c', bed: '#4a3a6a', accent: '#3bd6ff', fog: [10, 6, 4] },
-    { id: 2, name: { en: 'Frosty Peaks', ru: 'Морозные пики' }, floor: '#d7f1ff', floor2: '#c6e8fb', deco: '#7fd8ff', flower: '#b48cf0', dirt: '#7fc8f8', stone: '#5c9fd6', hard: '#3e6fb0', bed: '#2e3a6e', accent: '#ffffff', fog: [3, 6, 12] },
-    { id: 3, name: { en: 'Jungle Ruins', ru: 'Руины джунглей' }, floor: '#a8e06a', floor2: '#98d45c', deco: '#3fae3a', flower: '#ffd23a', dirt: '#6cc24a', stone: '#8a9a6a', hard: '#5a6a48', bed: '#3a4a3a', accent: '#ff6fa8', fog: [4, 9, 4] },
+    { id: 1, name: { en: 'Sunny Quarry', ru: 'Солнечный карьер' }, floor: '#f4d58d', floor2: '#ecc97a', deco: '#7ed957', flower: '#ff6fa8', cap: '#6ccf4a', berry: '#ff3a6a', dirt: '#ff9f43', stone: '#c98b5a', hard: '#8e5a3c', bed: '#4a3a6a', accent: '#3bd6ff', fog: [10, 6, 4] },
+    { id: 2, name: { en: 'Frosty Peaks', ru: 'Морозные пики' }, floor: '#d7f1ff', floor2: '#c6e8fb', deco: '#7fd8ff', flower: '#b48cf0', cap: '#f4fbff', dirt: '#7fc8f8', stone: '#5c9fd6', hard: '#3e6fb0', bed: '#2e3a6e', accent: '#ffffff', fog: [3, 6, 12] },
+    { id: 3, name: { en: 'Jungle Ruins', ru: 'Руины джунглей' }, floor: '#a8e06a', floor2: '#98d45c', deco: '#3fae3a', flower: '#ffd23a', cap: '#3fb83a', berry: '#ffd23a', dirt: '#8a6a3a', stone: '#8a9a6a', hard: '#5a6a48', bed: '#3a4a3a', accent: '#ff6fa8', fog: [4, 9, 4] },
     { id: 4, name: { en: 'Lava Land', ru: 'Лавовая страна' }, floor: '#ffb48a', floor2: '#ffa476', deco: '#ffd23a', flower: '#ff3a6a', dirt: '#ff7a45', stone: '#c44a3a', hard: '#7a2a3a', bed: '#3a1a3a', accent: '#ffd23a', fog: [14, 4, 2] },
     { id: 5, name: { en: 'Candy Crystals', ru: 'Леденцовые кристаллы' }, floor: '#f6c6ff', floor2: '#ecb4fa', deco: '#ff8ad8', flower: '#3bd6ff', dirt: '#e58aff', stone: '#a56cf0', hard: '#6a3fb0', bed: '#3a2a6a', accent: '#5bffd8', fog: [8, 4, 14] },
     { id: 6, name: { en: 'Doom Core', ru: 'Ядро погибели' }, floor: '#7a8ab8', floor2: '#6e7eac', deco: '#5bffd8', flower: '#ff3a6a', dirt: '#5a6aa0', stone: '#454f80', hard: '#2e3560', bed: '#1a1a3a', accent: '#ff3a6a', fog: [6, 2, 4] },
   ];
 
   const DWARVES = [
-    { id: 'oak', cost: 0, weapon: 'pick', skin: '#ffd2a8', shirt: '#2ec4b6', pants: '#2a5f9e', boots: '#6a3a2a', trim: '#ffcf3a', hat: 'helmet', hatCol: '#ff9f1c', tool: 'pick', bonus: { mine: 0.2 },
+    { id: 'oak', cost: 0, weapon: 'pick', skin: '#ffd2a8', shirt: '#2ec4b6', pants: '#2a5f9e', boots: '#6a3a2a', trim: '#ffcf3a', hat: 'helmet', hatCol: '#ff9f1c', tool: 'pick', eye: '#3a7a2a', overalls: true, glove: '#ffcf3a', freckles: true, mood: -0.2, bonus: { mine: 0.2 },
       name: { en: 'Pebble', ru: 'Пеббл' }, role: { en: 'Digger', ru: 'Копатель' },
       desc: { en: 'Starts with the Boomerang Pick. Digs 20% faster.', ru: 'Начинает с кирки-бумеранга. Копает на 20% быстрее.' } },
-    { id: 'hilda', cost: 400, weapon: 'rivet', skin: '#f1b98a', shirt: '#3b6fff', pants: '#26306e', boots: '#1d1436', trim: '#ff6fa8', hat: 'goggles', hair: '#ff5fa2', tool: 'rivet', bonus: { might: 0.1 },
+    { id: 'hilda', cost: 400, weapon: 'rivet', skin: '#f1b98a', shirt: '#3b6fff', pants: '#26306e', boots: '#1d1436', trim: '#ff6fa8', hat: 'goggles', hair: '#ff5fa2', tool: 'rivet', eye: '#2a6ad0', glove: '#3a3e5a', belt: '#3a3e5a', mood: 0.1, browCol: '#c0306a', bonus: { might: 0.1 },
       name: { en: 'Riva', ru: 'Рива' }, role: { en: 'Mechanic', ru: 'Механик' },
       desc: { en: 'Starts with the Rivet Blaster. +10% damage.', ru: 'Начинает с клёпочного бластера. +10% к урону.' } },
-    { id: 'cinder', cost: 900, weapon: 'flame', skin: '#c98a5e', shirt: '#ff5a36', pants: '#5a2a3a', boots: '#2a1a2a', trim: '#ffd23a', hat: 'bandana', hatCol: '#ffd23a', hair: '#2a1a2a', tool: 'flame', bonus: { hp: 30 },
+    { id: 'cinder', cost: 900, weapon: 'flame', skin: '#c98a5e', shirt: '#ff5a36', pants: '#5a2a3a', boots: '#2a1a2a', trim: '#ffd23a', hat: 'bandana', hatCol: '#ffd23a', hair: '#2a1a2a', tool: 'flame', eye: '#6a3a10', glove: '#5a3a2a', mood: 0.5, bonus: { hp: 30 },
       name: { en: 'Chili', ru: 'Чили' }, role: { en: 'Torcher', ru: 'Огнемётчик' },
       desc: { en: 'Starts with the Flame Puffer. +30 health.', ru: 'Начинает с огнепыха. +30 здоровья.' } },
-    { id: 'fizz', cost: 1500, weapon: 'dyna', skin: '#ffe0c2', shirt: '#8a4dd6', pants: '#3a2a6a', boots: '#1d1436', trim: '#5bffd8', hat: 'hood', hatCol: '#6a34ad', hair: '#ffffff', tool: 'dyna', bonus: { magnet: 0.3 },
+    { id: 'fizz', cost: 1500, weapon: 'dyna', skin: '#ffe0c2', shirt: '#8a4dd6', pants: '#3a2a6a', boots: '#1d1436', trim: '#5bffd8', hat: 'hood', hatCol: '#6a34ad', hair: '#ffffff', tool: 'dyna', eye: '#c03aa0', glove: '#2a1d50', belt: '#2a1d50', mood: 0.3, bonus: { magnet: 0.3 },
       name: { en: 'Fuse', ru: 'Фитиль' }, role: { en: 'Boomer', ru: 'Подрывник' },
       desc: { en: 'Starts with Boom Sticks. Pulls loot from further away.', ru: 'Начинает с бум-шашек. Притягивает добычу издалека.' } },
   ];
