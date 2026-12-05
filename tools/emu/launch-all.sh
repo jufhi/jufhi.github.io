@@ -2,6 +2,8 @@
 # Launch every APK twice (fresh install, then again) and record what happens.
 mkdir -p results
 timeout 120 adb wait-for-device
+sleep 60  # let Play services settle after boot
+df -h /data | tail -1 > results/disk.txt; cat results/disk.txt
 timeout 30 adb shell getprop ro.build.version.release > results/android.txt
 timeout 30 adb shell dumpsys package com.google.android.webview | grep -m2 versionName >> results/android.txt
 for apk in apks/*.apk; do
