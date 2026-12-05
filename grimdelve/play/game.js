@@ -192,7 +192,7 @@
       level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [45, 105, 165, 225, 285, 335], zaps: [], rocks: [],
       layer: 1, layerT: LAYER_TIME[1], lift: null, pod: null, podT: 40, embers: 0, objDone: false,
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
-      events: ((a) => [a[0]].concat(shuffle([a[1], 'dark', 'horde', 'hunt'])))(shuffle(['cavein', 'goldrush'])), event: null, eventT: 30 + Math.random() * 25, feat: null, dark: 0,
+      events: ((a) => [a[0], shuffle([a[1], 'dark'])[0], shuffle(['horde', 'hunt'])[0]])(shuffle(['cavein', 'goldrush'])), // mild, medium, hard event: null, eventT: 30 + Math.random() * 25, feat: null, dark: 0,
     };
     run.stats = calcStats();
     run.player.hp = run.stats.maxHp;
@@ -209,7 +209,7 @@
     Object.assign(run, { layer: n, layerT: LAYER_TIME[n], tiles: m.tiles, hp: m.hp, flowDirty: true, flowTile: -1, lift: null, pod: null, podT: 25,
       embers: 0, objDone: false, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], rings: [], lights: [], spawnT: 2.5,
       zaps: [], rocks: [], event: null, eventT: n < LAYERS ? 22 + Math.random() * 30 : 1e9, dark: 0,
-      feat: n === 1 ? null : ['worm', 'tusk', 'spit', 'puff', 'gloom', 'shroom', 'bat'][Math.floor(Math.random() * (n === 2 ? 4 : 7))] });
+      feat: n === 1 ? null : ['worm', 'spit', 'puff', 'bat', 'tusk', 'gloom', 'shroom'][Math.floor(Math.random() * (n === 2 ? 4 : 7))] });
     p.x = (MW / 2) * T; p.y = (MH / 2) * T; p.inv = 2;
     document.body.classList.remove('fade'); void document.body.offsetWidth; document.body.classList.add('fade');
     setTimeout(() => document.body.classList.remove('fade'), 1200);
@@ -337,11 +337,12 @@
     }
   }
 
-  function xpNeed(l) { return Math.floor(3 + (l - 1) * 3.2 + Math.pow(l - 1, 1.6) * 0.5); }
+  // gentle early on, steeper after level 14 so a run doesn't end with every weapon maxed
+  function xpNeed(l) { return Math.floor(3 + (l - 1) * 3.2 + Math.pow(l - 1, 1.6) * 0.5 + Math.pow(Math.max(0, l - 14), 2) * 1.0); }
 
   function wstats(w) {
     const s = Object.assign({}, D.WEAPONS[w.id].lv(w.lvl));
-    if (w.oc) { s.dmg *= 1.6; if (s.cd > 0.2) s.cd *= 0.8; else if (s.cd) s.dmg *= 1.25; }
+    if (w.oc) { s.dmg *= 1.4; if (s.cd > 0.2) s.cd *= 0.8; else if (s.cd) s.dmg *= 1.25; }
     return s;
   }
   function addWeapon(id) {
@@ -515,7 +516,7 @@
   // ---------- enemies ----------
   function spawnEnemy(type, x, y) {
     const b = D.ENEMIES[type];
-    const hpMul = type === 'boss' ? run.mult * 1.3 : run.mult * (1 + (run.t / D.RUN_TIME) * 1.7);
+    const hpMul = type === 'boss' ? run.mult * 2.1 : run.mult * (1 + Math.pow(Math.min(1.2, run.t / D.RUN_TIME), 1.5) * 1.7) // slow at first, same toughness at the end;
     const e = { type, x, y, r: b.r, hp: b.hp * hpMul, max: b.hp * hpMul, speed: b.speed * (1 + 0.05 * run.di) * (0.9 + Math.random() * 0.2),
       dmg: b.dmg * (1.15 + 0.25 * run.di + 0.25 * run.t / D.RUN_TIME), xp: b.xp, vx: 0, vy: 0, kx: 0, ky: 0, pop: 0, seed: Math.random() * 10, shoot: 1 + Math.random() * 2, fuse: -1, cd: {}, a1: 3, a2: 5, a3: 7, dash: 0, tele: 0, dcd: 1 + Math.random() * 2, under: false, heal: 2 + Math.random() * 2 };
     run.enemies.push(e);
@@ -563,7 +564,7 @@
     if (t > 55) weights.push({ id: 'worm', weight: 2.5 });
     if (t > 60) weights.push({ id: 'spit', weight: 2.5 });
     if (t > 70) weights.push({ id: 'puff', weight: 3 });
-    if (t > 100) weights.push({ id: 'tusk', weight: 2.5 });
+    if (t > 130) weights.push({ id: 'tusk', weight: 1.8 });
     if (t > 110) weights.push({ id: 'golem', weight: 1.6 });
     if (t > 130) weights.push({ id: 'shroom', weight: 1.1 });
     if (t > 150) weights.push({ id: 'gloom', weight: 3 });
@@ -574,7 +575,7 @@
       const s = spawnPoint(260, 380);
       if (!s) continue;
       const e = spawnEnemy(pickWeighted(weights).id, s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10);
-      if (t > 50 && e.type !== 'bat' && e.type !== 'gloom' && Math.random() < 0.05 + run.di * 0.01) makeElite(e);
+      if (t > 75 && e.type !== 'bat' && e.type !== 'gloom' && Math.random() < 0.05 + run.di * 0.01) makeElite(e);
     }
   }
   function spawnBoss() {
@@ -764,15 +765,15 @@
           e.dcd -= dt;
           if (e.tele > 0) { // wind-up: stands still, then rushes
             e.tele -= dt; sp = 0; mx = e.cx; my = e.cy;
-            if (e.tele <= 0) { e.dash = 0.6; S.play('throw', 200); }
+            if (e.tele <= 0) { e.dash = 0.45; S.play('throw', 200); }
           } else if (e.dash > 0) {
             e.dash -= dt; mx = e.cx; my = e.cy; sp = 290;
             if (Math.random() < 0.5) part(e.x, e.y + 6, -mx * 40, -my * 40, 0.3, '#8a7a6a', 3, 0);
             const ti = tileAt(e.x + mx * (e.r + 4), e.y + my * (e.r + 4));
             if (ti >= 0 && run.tiles[ti] !== EMPTY && !sealed(run.tiles[ti])) damageTile(ti, 60, 'enemy');
-            if (e.dash <= 0) e.dcd = 2.4 + Math.random();
+            if (e.dash <= 0) e.dcd = 3.2 + Math.random();
           } else if (e.dcd <= 0 && dist < 190 && lineClear(e.x, e.y, p.x, p.y)) {
-            e.tele = 0.65; e.cx = dx / dist; e.cy = dy / dist; sp = 0;
+            e.tele = 0.9; e.cx = dx / dist; e.cy = dy / dist; sp = 0;
           }
         }
         if (b.boom) {
@@ -791,7 +792,7 @@
         }
       }
       e.x = Math.max(T, Math.min((MW - 1) * T, e.x)); e.y = Math.max(T, Math.min((MH - 1) * T, e.y));
-      if (dist < e.r + p.r - 2 && b.dmg > 0 && !e.under && !(e.stun > 0)) hurtPlayer(e.dmg * (e.dash > 0 ? 1.25 : 1));
+      if (dist < e.r + p.r - 2 && b.dmg > 0 && !e.under && !(e.stun > 0)) hurtPlayer(e.dmg);
     }
     // keep foes from stacking on one spot
     for (let a = 0; a < list.length; a++) {
