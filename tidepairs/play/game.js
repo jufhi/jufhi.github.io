@@ -160,7 +160,7 @@
   // ---------- settings ----------
   $('settings').innerHTML = ICONS.gear;
   function renderSettings() {
-    $('set-sound').innerHTML = ICONS.sound + (save.sound ? T.soundOn : T.soundOff);
+    window.Retention.toggle($('set-sound'), 'sound', save.sound);
     const b = $('set-noads');
     if (Ads.noAds) { b.textContent = T.noAdsDone; b.disabled = true; }
     else { b.disabled = false; b.innerHTML = T.noAds + (Ads.price ? ' · ' + Ads.price : '') + (Ads.canBuy() ? '' : '<small>' + T.inBrowser + '</small>'); }
@@ -993,6 +993,7 @@
     key: 'tide', lang: RU ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
     music: { bpm: 92, root: 62, scale: 'dorian', chords: [0, 3, 6, 4], lead: 'sine', leadVol: 0.05, density: 0.5 },
     coinHtml: ICONS.coin.replace('<svg ', '<svg class="rt-coin" '),
+    cardClass: 'card', ribbonClass: 'ribbon teal-ribbon', toggles: true,
     theme: { card: '#f2fbff', text: '#0b4d84', sub: '#3f78a6', accent: '#ffd34a', accentText: '#5a3a00', good: '#21b8a6', tile: 'rgba(11,77,132,.08)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); renderCoins(); SFX.coin(); },

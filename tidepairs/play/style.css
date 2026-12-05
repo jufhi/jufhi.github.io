@@ -271,3 +271,4 @@ body.native-banner #menu { padding-bottom: calc(var(--banner-h, 60px) + 8px); }
 .timer-bg { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; }
 .gravity-badge.turned { animation: tideturn .7s ease-out; }
 @keyframes tideturn { 0% { transform: scale(1.6) rotate(-90deg); } 100% { transform: none; } }
+.tag { white-space: nowrap; }
