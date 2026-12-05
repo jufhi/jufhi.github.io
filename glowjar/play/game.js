@@ -746,7 +746,7 @@
 
   // ---------- settings ----------
   function renderSettings() {
-    $('set-sound').textContent = save.sound ? t('soundOn') : t('soundOff');
+    window.Retention.toggle($('set-sound'), 'sound', save.sound);
     const na = $('set-noads');
     na.textContent = Ads.noAds ? t('noAdsDone') : t('noAds') + (Ads.price ? ' · ' + Ads.price : '');
     na.disabled = Ads.noAds;
@@ -964,6 +964,7 @@
   window.Retention.init({
     key: 'glowjar', lang: ru ? 'ru' : 'en', rewards: [20, 25, 30, 40, 50, 60, 120],
     music: { bpm: 70, root: 57, scale: 'minor', chords: [0, 5, 2, 6], lead: 'sine', leadVol: 0.05, density: 0.4, bright: 2200 },
+    cardClass: 'card', ribbonClass: 'ribbon', toggles: true,
     theme: { card: '#2a1f6e', text: '#f4f1ff', sub: '#c4bcff', accent: '#ffe14d', accentText: '#3a2500', good: '#3fcf7a', tile: 'rgba(255,255,255,.1)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); updateCoins(); SFX.coin(); },

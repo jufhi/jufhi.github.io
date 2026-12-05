@@ -194,3 +194,7 @@ body.native-banner #menu { padding-bottom: calc(var(--banner-h, 60px) + 8px); }
 .pill.low { animation: lowpulse 0.9s ease-in-out infinite; }
 .pill.low b { color: #ff7a7a; }
 @keyframes lowpulse { 50% { box-shadow: 0 0 0 2px rgba(255,90,90,.9) inset, 0 0 14px rgba(255,90,90,.5); } }
+
+/* level jars: always fit 5 rows between the chapter title and the Play button */
+.levels { grid-template-rows: repeat(5, minmax(0, 1fr)); align-content: stretch; padding-top: 10px; }
+.lv { height: 100%; width: auto; max-width: 100%; justify-self: center; min-height: 0; }
