@@ -32,6 +32,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: bash tools/emu/fetch-apks.sh
       - name: Run in emulator
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
