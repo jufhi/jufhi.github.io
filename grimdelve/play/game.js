@@ -55,7 +55,7 @@
   resize();
 
   function ensureSprites(depthIdx) {
-    const key = ps.toFixed(3) + ':' + depthIdx;
+    const key = ps.toFixed(3) + ':' + depthIdx + ':' + gfxN + ':' + heroN;
     if (key === spriteKey) return;
     spriteKey = key;
     const P = D.DEPTHS[depthIdx];
@@ -64,7 +64,7 @@
       P,
       tiles: A.makeTiles(P, ps, T),
       walls: {},
-      actors: A.makeActors(D.DWARVES, ps),
+      actors: A.makeActors(D.DWARVES, ps, heroN),
       bits: A.makeBits(ps, P),
       shadowTop: sh((g) => { const gr = g.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, T, 12); }),
       shadowL: sh((g) => { const gr = g.createLinearGradient(0, 0, 8, 0); gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, T); }),
@@ -83,6 +83,128 @@
         }
       }))),
     };
+    styleSprites(sprites);
+  }
+
+  // 16-bit console readability: the play field is darker and calmer, everything that moves gets a bold
+  // two-tone outline (dark line inside, coloured line outside) so it never blends into the rock.
+  function rgbMod(c, f) { // f(r,g,b) -> [r,g,b] on every opaque pixel, in place
+    const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const o = f(d[i], d[i + 1], d[i + 2]); d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  const satBoost = (k) => (r, g, b) => { const l = 0.3 * r + 0.59 * g + 0.11 * b; return [l + (r - l) * k, l + (g - l) * k, l + (b - l) * k]; };
+  function rim(c, color, w) { // grows the silhouette by w art pixels in one colour, the sprite on top
+    w = w || 1;
+    const out = document.createElement('canvas'); out.width = c.width + w * 2; out.height = c.height + w * 2;
+    const g = out.getContext('2d');
+    const sil = document.createElement('canvas'); sil.width = c.width; sil.height = c.height;
+    const sg = sil.getContext('2d'); sg.drawImage(c, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = color; sg.fillRect(0, 0, sil.width, sil.height);
+    for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) if (dx || dy) g.drawImage(sil, w + dx, w + dy);
+    g.drawImage(c, w, w);
+    out.ox = (c.ox || 0) + w / ps; out.oy = (c.oy || 0) + w / ps; out.w = c.w; out.h = c.h; out.eyes = c.eyes;
+    const white = document.createElement('canvas'); white.width = out.width; white.height = out.height;
+    const wg = white.getContext('2d'); wg.drawImage(out, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, white.width, white.height);
+    out.white = white; white.ox = out.ox; white.oy = out.oy;
+    return out;
+  }
+  // Graphics concepts: one table drives sprite outlines, world colours, darkness and the final palette.
+  // Pick with ?gfx=N in the URL or save.gfx (0 = the default 16-bit console look).
+  const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
+  const cmod = (sat, bri, tint) => (r, g, b) => { const l = lum(r, g, b); tint = tint || [1, 1, 1];
+    return [Math.min(255, (l + (r - l) * sat) * bri * tint[0]), Math.min(255, (l + (g - l) * sat) * bri * tint[1]), Math.min(255, (l + (b - l) * sat) * bri * tint[2])]; };
+  const post4 = (r, g, b) => [Math.round(r / 85) * 85, Math.round(g / 85) * 85, Math.round(b / 85) * 85];
+  const GFX = [
+    { id: 'console16', ru: '16-бит консоль (сейчас)', en: '16-bit console (current)',
+      floor: cmod(0.55, 0.7), rock: cmod(1.15, 1.12), spr: cmod(1.25, 1),
+      hero: [['#fff1a0', 1]], foe: [['#d8503a', 1]], elite: [['#ff2a3a', 1], ['#ffd35a', 1]], loot: '#fff6d0', shot: '#ffffff', acid: '#ff3a2a',
+      edge: '#0a0503', lip: 'rgba(255,240,200,.35)', fog: 1, lamp: 1, glow: 1, vig: 1 },
+    { id: 'megadrive', ru: 'Mega Drive: 512 цветов, жёсткий контраст', en: 'Mega Drive: 512 colours, hard contrast',
+      floor: cmod(0.12, 0.62, [0.9, 0.95, 1.2]), rock: cmod(1.35, 1.25), spr: cmod(1.4, 1.08),
+      hero: [['#000000', 1], ['#ffffff', 1]], foe: [['#000000', 1], ['#ff2400', 1]], elite: [['#000000', 1], ['#ff0000', 1], ['#ffff00', 1]], loot: '#ffffff', shot: '#ffffff', acid: '#ff0000',
+      edge: '#000000', lip: 'rgba(255,255,255,.55)', fogC: [0, 0, 8], fog: 0.85, lamp: 1.1, glow: 0.35, lampC: [210, 220, 255], vig: 0, post: 'md' },
+    { id: 'snes', ru: 'Super Nintendo: тёплый и светлый', en: 'Super Nintendo: warm and bright',
+      floor: cmod(0.75, 0.62, [1.0, 0.95, 1.05]), rock: cmod(1.15, 1.2, [1.05, 1, 0.95]), spr: cmod(1.25, 1.08),
+      hero: [['#3a1a10', 1], ['#ffffff', 1]], foe: [['#2a0c10', 1], ['#ff7a5a', 1]], elite: [['#2a0c10', 1], ['#ff4a6a', 1], ['#fff08a', 1]], loot: '#fffbe8', shot: '#fff8e0', acid: '#ff5a3a',
+      edge: '#2a160c', lip: 'rgba(255,250,220,.6)', fog: 0.6, lamp: 1.3, glow: 1.2, vig: 0.6, post: 'snes' },
+    { id: 'nes', ru: '8-бит NES: чёрный фон, 54 цвета', en: '8-bit NES: black floor, 54 colours',
+      floor: cmod(0.35, 0.38), rock: cmod(1.3, 1.2), spr: cmod(1.5, 1.1),
+      hero: [['#ffffff', 1]], foe: [['#f83800', 1]], elite: [['#f83800', 1], ['#fca044', 1]], loot: '#fcfcfc', shot: '#fcfcfc', acid: '#f83800',
+      edge: '#000000', lip: 'rgba(252,252,252,.7)', fog: 0.7, lamp: 1, glow: 0, vig: 0, post: 'nes' },
+    { id: 'gameboy', ru: 'Game Boy: 4 оттенка зелёного', en: 'Game Boy: 4 shades of green',
+      floor: cmod(0, 0.22), rock: cmod(0, 1.15), spr: cmod(0, 1.25),
+      hero: [['#000000', 1], ['#ffffff', 1]], foe: [['#ffffff', 1]], elite: [['#ffffff', 1], ['#000000', 1], ['#ffffff', 1]], loot: '#ffffff', shot: '#ffffff', acid: '#000000',
+      edge: '#000000', lip: 'rgba(255,255,255,.8)', fog: 0.35, lamp: 1.1, glow: 0, vig: 0, post: 'gb' },
+    { id: 'neon', ru: 'Неон-аркада: тёмный фон, светящиеся контуры', en: 'Neon arcade: dark floor, glowing outlines',
+      floor: cmod(0.25, 0.28, [0.8, 0.9, 1.3]), rock: cmod(0.5, 0.55, [0.8, 0.9, 1.35]), spr: cmod(1.5, 1.2),
+      hero: [['#000000', 1], ['#2ef6ff', 1], ['#0a6a8a', 1]], foe: [['#000000', 1], ['#ff2ad4', 1], ['#5a0a50', 1]], elite: [['#000000', 1], ['#ff2a5a', 1], ['#ffe02a', 1]], loot: '#fff36a', shot: '#aaffff', acid: '#ff2ad4',
+      edge: '#25d8ff', lip: 'rgba(120,240,255,.5)', fogC: [2, 4, 18], fog: 0.7, lamp: 1.4, glow: 0.7, lampC: [60, 170, 255], vig: 0.8 },
+    { id: 'mono', ru: 'Серый мир, цветные герои и враги', en: 'Grey world, coloured heroes and foes',
+      floor: cmod(0, 0.55, [1.02, 1, 0.94]), rock: cmod(0.05, 1.05, [1.04, 1, 0.92]), spr: cmod(1.45, 1.1),
+      hero: [['#1a1008', 1], ['#ffd23a', 1]], foe: [['#1a0808', 1], ['#ff3a2a', 1]], elite: [['#1a0808', 1], ['#ff2a2a', 1], ['#ffd23a', 1]], loot: '#9ff0ff', shot: '#ffffff', acid: '#ff3a2a',
+      edge: '#0c0a08', lip: 'rgba(255,255,255,.4)', fogC: [10, 10, 12], fog: 0.6, lamp: 1.1, glow: 0.7, lampC: [235, 235, 245], vig: 0.7 },
+    { id: 'comic', ru: 'Комикс: толстые чёрные контуры, плоские цвета', en: 'Comic: thick black outlines, flat colours',
+      floor: cmod(0.5, 1.15, [1.05, 1, 0.92]), rock: (r, g, b) => post4(...cmod(1.3, 1.2)(r, g, b)), spr: (r, g, b) => post4(...cmod(1.4, 1.12)(r, g, b)),
+      hero: [['#000000', 2], ['#ffffff', 1]], foe: [['#000000', 2], ['#ff4a2a', 1]], elite: [['#000000', 2], ['#ff2a2a', 1], ['#ffea2a', 1]], loot: '#000000', shot: '#000000', acid: '#000000',
+      edge: '#000000', edgeW: 2, lip: 'rgba(255,255,255,.6)', fog: 0.2, lamp: 1.5, glow: 0.3, vig: 0 },
+  ];
+  let gfxN = +((location.search.match(/[?&]gfx=(\d)/) || [])[1] ?? save.gfx ?? 6) || 0;
+  let G = GFX[gfxN] || GFX[0];
+  let heroN = +((location.search.match(/[?&]hero=(\d)/) || [])[1] ?? save.heroArt ?? 2) || 0;
+  function setHero(n) { heroN = n | 0; spriteKey = ''; }
+  function setGfx(n) { gfxN = Math.max(0, Math.min(GFX.length - 1, n | 0)); G = GFX[gfxN]; spriteKey = ''; }
+  const rims = (c, list) => { for (const [col, w] of list) c = rim(c, col, w); return c; };
+  function styleSprites(S) {
+    for (const t of [0, 7]) S.tiles[t] = S.tiles[t].map((c) => rgbMod(c, G.floor));
+    for (const id in S.actors.dwarf) S.actors.dwarf[id] = S.actors.dwarf[id].map((c) => rims(rgbMod(c, G.spr), G.hero));
+    for (const k in S.actors.enemy) {
+      const base = S.actors.enemy[k], el = S.actors.elite[k];
+      S.actors.enemy[k] = base.map((c) => rims(rgbMod(c, G.spr), G.foe));
+      S.actors.elite[k] = el.map((c) => rims(rgbMod(c, G.spr), G.elite));
+    }
+    const B = S.bits;
+    for (const k of ['gem', 'bigGem', 'gold', 'meat']) B[k] = rim(B[k], k === 'meat' && G.loot !== '#000000' ? '#ffffff' : G.loot);
+    B.acid = rim(B.acid, G.acid);
+    for (const k of ['pick', 'rivet', 'dyna']) if (Array.isArray(B[k])) B[k] = B[k].map((c) => rim(c, G.shot));
+  }
+  // final palette per concept: a 15-bit lookup table, built once per concept
+  const MD_LV = [0, 52, 87, 116, 144, 172, 206, 255];
+  const NES_PAL = ['7c7c7c', '0000fc', '0000bc', '4428bc', '940084', 'a80020', 'a81000', '881400', '503000', '007800', '006800', '005800', '004058',
+    'bcbcbc', '0078f8', '0058f8', '6844fc', 'd800cc', 'e40058', 'f83800', 'e45c10', 'ac7c00', '00b800', '00a800', '00a844', '008888',
+    'f8f8f8', '3cbcfc', '6888fc', '9878f8', 'f878f8', 'f85898', 'f87858', 'fca044', 'f8b800', 'b8f818', '58d854', '58f898', '00e8d8', '787878',
+    'fcfcfc', 'a4e4fc', 'b8b8f8', 'd8b8f8', 'f8b8f8', 'f8a4c0', 'f0d0b0', 'fce0a8', 'f8d878', 'd8f878', 'b8f8b8', 'b8f8d8', '00fcfc', '000000']
+    .map((h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]);
+  const GB_PAL = [[15, 56, 15], [48, 98, 48], [139, 172, 15], [155, 188, 15]];
+  const luts = {};
+  let MD_PAL = null;
+  function postLut(kind) {
+    if (luts[kind]) return luts[kind];
+    const lut = new Uint32Array(32768);
+    const nearest = (pal, r, g, b) => { let best = pal[0], bd = 1e9; for (const q of pal) { const dr = r - q[0], dg = g - q[1], db = b - q[2], d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11; if (d < bd) { bd = d; best = q; } } return best; };
+    const snapLv = (v) => { let best = 0; for (const q of MD_LV) if (Math.abs(q - v) < Math.abs(best - v)) best = q; return best; };
+    for (let i = 0; i < 32768; i++) {
+      const r = ((i >> 10) & 31) * 8.23, g = ((i >> 5) & 31) * 8.23, b = (i & 31) * 8.23;
+      let q;
+      if (kind === 'md') q = nearest(MD_PAL || (MD_PAL = MD_LV.flatMap((a) => MD_LV.flatMap((b2) => MD_LV.map((c2) => [a, b2, c2])))), r, g, b);
+      else if (kind === 'snes') q = [Math.min(255, r * 1.04 + 6), Math.min(255, g * 1.02 + 3), b * 0.96];
+      else if (kind === 'nes') q = nearest(NES_PAL, r, g, b);
+      else if (kind === 'gb') { const l = lum(r, g, b); q = GB_PAL[l < 50 ? 0 : l < 110 ? 1 : l < 185 ? 2 : 3]; }
+      else q = nearest(PALETTE, r, g, b);
+      lut[i] = (255 << 24) | ((q[2] | 0) << 16) | ((q[1] | 0) << 8) | (q[0] | 0);
+    }
+    return (luts[kind] = lut);
+  }
+  function gfxPost(kind) {
+    if (!(run || menuScene)) return;
+    const lut = postLut(kind), amp = kind === 'gb' ? 30 : 0;
+    const w = cv.width, h = cv.height, im = ctx.getImageData(0, 0, w, h), d = im.data, out = new Uint32Array(d.buffer);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, o = i * 4, t = amp ? (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * amp : 0;
+      const r = Math.max(0, Math.min(255, d[o] + t)), g = Math.max(0, Math.min(255, d[o + 1] + t)), b = Math.max(0, Math.min(255, d[o + 2] + t));
+      out[i] = lut[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)];
+    }
+    ctx.putImageData(im, 0, 0);
   }
 
   // ---------- map ----------
@@ -1139,6 +1261,7 @@
       }
     });
     A.pixelate(s);
+    rgbMod(s, G.rock);
     sprites.walls[key] = s;
     return s;
   }
@@ -1231,6 +1354,14 @@
           (ty < MH - 1 && tiles[i + MW] === EMPTY ? 4 : 0) | (tx > 0 && tiles[i - 1] === EMPTY ? 8 : 0);
         if (m) c.drawImage(sprites.tiles[EMPTY][v], sx, sy, ts, ts);
         c.drawImage(wallSprite(t, v, m), sx, sy, ts, ts);
+        if (m) { // crisp edge where rock meets floor: dark line, light lip on top
+          const ew = G.edgeW || 1;
+          c.fillStyle = G.edge;
+          if (m & 4) c.fillRect(sx, sy + ts - ew, ts, ew);
+          if (m & 2) c.fillRect(sx + ts - ew, sy, ew, ts);
+          if (m & 8) c.fillRect(sx, sy, ew, ts);
+          if (m & 1) { c.fillRect(sx, sy, ts, ew); c.fillStyle = G.lip; c.fillRect(sx + ew, sy + ew, ts - 2 * ew, 1); }
+        }
         if (t !== BEDROCK && hp[i] < TILE_HP[t]) {
           const f = hp[i] / TILE_HP[t];
           c.drawImage(sprites.cracks[f < 0.34 ? 2 : f < 0.67 ? 1 : 0], sx, sy, ts, ts);
@@ -1340,9 +1471,13 @@
       draw(spr, e.x, e.y + (e.pop > 0 ? -1 / ps : 0), (e.tele > 0 || e.dash > 0) ? e.cx < 0 : e.vx < 0, 1, flash);
       c.globalAlpha = 1;
     }
+    // player: a pulsing gold ring on the ground marks the hero
+    c.fillStyle = ((time * 3) | 0) % 2 ? '#ffe36a' : '#c8a030'; pxRing(X(p.x), Y(p.y + 9), 12 * ps, 4.5 * ps, 1);
     // player
     const blink = p.inv > 0 && ((time * 20) | 0) % 2 === 0;
-    if (!blink) draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y - (p.moving ? Math.abs(Math.sin(p.walkT * 1.57)) * 1.5 : Math.sin(time * 2.5) * 0.6), p.fx < 0, 1, p.inv > 0.5 && p.inv < 0.7 ? 0.7 : 0);
+    if (blink) c.globalAlpha = 0.45; // stays visible while invulnerable
+    draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y - (p.moving ? Math.abs(Math.sin(p.walkT * 1.57)) * 1.5 : Math.sin(time * 2.5) * 0.6), p.fx < 0, 1, p.inv > 0.5 && p.inv < 0.7 ? 0.7 : 0);
+    c.globalAlpha = 1;
     // shots
     const turn = (a) => ((Math.round(a / (Math.PI / 8)) % 16) + 16) % 16;
     if (R.shots) for (const s of R.shots) {
@@ -1393,9 +1528,9 @@
     }
     // ---- darkness ----
     const lw = light.width / cv.width;
-    const fog = P.fog;
+    const fog = G.fogC || P.fog;
     lctx.globalCompositeOperation = 'source-over';
-    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.6 : 0.64) + ')';
+    lctx.fillStyle = 'rgba(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ',' + (mode === 'menu' ? 0.6 : 0.64) * G.fog + ')';
     lctx.fillRect(0, 0, light.width, light.height);
     lctx.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r, a) => {
@@ -1405,7 +1540,7 @@
       g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(0.55, 'rgba(0,0,0,' + a * 0.8 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
       lctx.fillStyle = g; lctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
     };
-    const lampR = (250 - 140 * (R.dark || 0)) + Math.sin(time * 13) * 3 + Math.sin(time * 7.3) * 4 + (R.dark ? Math.sin(time * 31) * 10 * R.dark : 0);
+    const lampR = (250 * G.lamp - 140 * (R.dark || 0)) + Math.sin(time * 13) * 3 + Math.sin(time * 7.3) * 4 + (R.dark ? Math.sin(time * 31) * 10 * R.dark : 0);
     hole(p.x + p.fx * 20, p.y + p.fy * 20 - 6, lampR, 1);
     hole(p.x, p.y, 90, 1);
     for (const [x, y, r] of glow) hole(x, y, r, 0.55);
@@ -1425,7 +1560,7 @@
     {
       const lx = X(p.x + p.fx * 20), ly = Y(p.y + p.fy * 20 - 6), lr = lampR * ps;
       const g = c.createRadialGradient(lx, ly, 0, lx, ly, lr);
-      g.addColorStop(0, 'rgba(255,170,80,.16)'); g.addColorStop(0.6, 'rgba(255,140,60,.05)'); g.addColorStop(1, 'rgba(255,140,60,0)');
+      const lc = G.lampC ? G.lampC.join(',') : '255,160,70'; g.addColorStop(0, 'rgba(' + lc + ',' + 0.16 * G.glow + ')'); g.addColorStop(0.6, 'rgba(' + lc + ',' + 0.05 * G.glow + ')'); g.addColorStop(1, 'rgba(' + lc + ',0)');
       c.fillStyle = g; c.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
       // dust motes drifting in the lamp light
       c.fillStyle = 'rgba(255,230,180,.55)';
@@ -1469,7 +1604,7 @@
     }
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
-    c.drawImage(sprites.vignette, 0, 0, cv.width, cv.height);
+    if (G.vig) { c.globalAlpha = G.vig; c.drawImage(sprites.vignette, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
     // arrows to the lift and supply drop when they are away from the dwarf
     const arrow = (wx, wy, color, label) => {
       const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);
@@ -1776,7 +1911,7 @@
     if ($('questbtn')) refreshExtras();
     document.querySelectorAll('.goldtotal2').forEach((el) => { el.textContent = save.gold; });
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
-    $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56);
+    $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56, heroN);
   }
   function goMenu() {
     mode = 'menu'; run = null; paused = false;
@@ -1824,7 +1959,7 @@
       const own = !!save.owned[d.id], sel = save.dwarf === d.id;
       const row = document.createElement('div'); row.className = 'row' + (sel ? ' sel' : '');
       const W = D.WEAPONS[d.weapon];
-      row.innerHTML = '<img class="portrait" src="' + A.dwarfPortrait(d, 144) + '" alt=""><div class="info"><div class="name">' + esc(L(d.name)) + '</div><div class="sub">' + esc(L(d.role)) + '</div><div class="sub">' + esc(L(d.desc)) + '</div></div>' +
+      row.innerHTML = '<img class="portrait" src="' + A.dwarfPortrait(d, 144, heroN) + '" alt=""><div class="info"><div class="name">' + esc(L(d.name)) + '</div><div class="sub">' + esc(L(d.role)) + '</div><div class="sub">' + esc(L(d.desc)) + '</div></div>' +
         (own ? '<button class="btn ' + (sel ? 'dark' : 'green') + '"' + (sel ? ' disabled' : '') + '>' + tr(sel ? 'selected' : 'select') + '</button>'
           : '<button class="btn gold"' + (save.gold < d.cost ? ' disabled' : '') + '><img src="' + A.icon('gold') + '" alt="">' + d.cost + '</button>');
       row.querySelector('button').onclick = () => {
@@ -1916,13 +2051,13 @@
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     time += dt;
-    if (mode === 'game' && run && !paused) {
+    if (mode === 'game' && run && !paused && !window.__freeze) { // __freeze: store screenshots only
       const steps = dt > 1 / 45 ? 2 : 1;
       for (let k = 0; k < steps; k++) update(dt / steps);
     }
     if (mode === 'game' && run) updateHud();
     render();
-    if (save.palette) paletteSnap(); // 32-colour mode, off by default: it made the mine dark and muddy
+    if (G.post) gfxPost(G.post); else if (save.palette) paletteSnap(); // 32-colour mode, off by default: it made the mine dark and muddy
     requestAnimationFrame(frame);
   }
 
@@ -2043,5 +2178,5 @@
   requestAnimationFrame(frame);
 
   // test hooks (used by automated checks; harmless in the app)
-  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed, enterLayer: (n) => enterLayer(n), spawn: (t, x, y) => spawnEnemy(t, x, y), event: (id) => startEvent(id), addWeapon: (id) => addWeapon(id) };
+  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed, enterLayer: (n) => enterLayer(n), spawn: (t, x, y) => spawnEnemy(t, x, y), event: (id) => startEvent(id), addWeapon: (id) => addWeapon(id), setGfx, GFX, setHero };
 })();

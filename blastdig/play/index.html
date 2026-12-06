@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#3b2a8c">
+<title>Blastdig</title>
+<link rel="icon" href="icon.png">
+<link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="xpbar"><i id="xpfill"></i></div>
+  <div class="hud-row">
+    <div class="hud-left">
+      <div class="lvl" id="lvl">1</div>
+      <div class="hpbar"><i id="hpfill"></i><span id="hptext"></span></div>
+    </div>
+    <div class="timer-wrap"><div class="timer" id="timer">0:00</div><div class="layerline"><span id="layertext"></span> · <img id="embericon" alt=""><b id="embertext">0/5</b></div></div>
+    <div class="hud-right">
+      <span class="pill"><img id="goldicon" alt=""><b id="goldnow">0</b></span>
+      <button id="pausebtn" class="round-btn" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+    </div>
+  </div>
+  <div class="bossbar hidden" id="bossbar"><span id="bossname"></span><div><i id="bossfill"></i></div></div>
+  <div class="banner-big" id="bigmsg"></div>
+  <div class="loadbar" id="loadbar"></div>
+</div>
+<div id="joy" class="hidden"><div id="joyknob"></div></div>
+
+<section id="menu" class="screen">
+  <header class="top">
+    <span class="pill big"><img class="goldimg" alt=""><b id="goldtotal">0</b></span>
+    <button id="setbtn" class="round-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 4.6l1.7 1.3-2 3.4-2-.8a7.6 7.6 0 0 1-1.9 1.1l-.3 2.1h-4l-.3-2.1a7.6 7.6 0 0 1-1.9-1.1l-2 .8-2-3.4 1.7-1.3a7.8 7.8 0 0 1 0-2.2L3.7 9.6l2-3.4 2 .8a7.6 7.6 0 0 1 1.9-1.1L9.9 3.8h4l.3 2.1c.7.3 1.3.6 1.9 1.1l2-.8 2 3.4-1.7 1.3a7.8 7.8 0 0 1 0 2.2z"/></svg></button>
+  </header>
+  <div class="logo">
+    <div class="emblem"><img src="icon.png" alt=""></div>
+    <div class="logo-title"><span class="l1">BLAST</span><span class="l2">DIG</span></div>
+    <div class="logo-tag" data-t="tag"></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="depthpick">
+    <button id="dprev" class="arrow" aria-label="Previous zone">‹</button>
+    <div class="depthinfo">
+      <div class="depthnum"><span data-t="depth"></span> <b id="dnum">1</b></div>
+      <div class="depthname" id="dname"></div>
+      <div class="depthbest" id="dbest"></div>
+    </div>
+    <button id="dnext" class="arrow" aria-label="Next zone">›</button>
+  </div>
+  <button id="playbtn" class="btn gold big"><span data-t="play"></span></button>
+  <div class="menu-row">
+    <button id="forgebtn" class="btn dark"><img id="forgeicon" alt=""><span data-t="forge"></span></button>
+    <button id="dwarfbtn" class="btn dark"><img id="dwarficon" alt=""><span data-t="dwarves"></span></button>
+  </div>
+  <div class="menu-row small">
+    <button id="questbtn" class="btn dark"></button>
+    <button id="chestbtn" class="btn dark"></button>
+  </div>
+</section>
+
+<section id="forge" class="screen panel-screen hidden">
+  <header class="top"><button class="round-btn back" aria-label="Back">‹</button><h2 data-t="forge"></h2><span class="pill"><img class="goldimg" alt=""><b class="goldtotal2">0</b></span></header>
+  <div id="forgelist" class="list"></div>
+</section>
+
+<section id="dwarves" class="screen panel-screen hidden">
+  <header class="top"><button class="round-btn back" aria-label="Back">‹</button><h2 data-t="dwarves"></h2><span class="pill"><img class="goldimg" alt=""><b class="goldtotal2">0</b></span></header>
+  <div id="dwarflist" class="list"></div>
+</section>
+
+<div id="modal" class="modal hidden"><div class="card" id="modalcard"></div></div>
+<div id="toast" class="toast"></div>
+
+<script>
+// Startup guard: if something breaks while the game loads, show the error instead of a blank screen.
+(function () {
+  var t0 = Date.now();
+  window.addEventListener('error', function (e) {
+    if (Date.now() - t0 > 15000) return;
+    var d = document.getElementById('booterr') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'booterr' }));
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#400;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap';
+    d.textContent += 'Error: ' + e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')\n';
+  });
+})();
+</script>
+<script src="data.js"></script>
+<script src="art.js"></script>
+<script src="audio.js"></script>
+<script src="ads.js"></script>
+<script src="retention.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
