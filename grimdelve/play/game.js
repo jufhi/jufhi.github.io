@@ -2051,7 +2051,7 @@
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     time += dt;
-    if (mode === 'game' && run && !paused) {
+    if (mode === 'game' && run && !paused && !window.__freeze) { // __freeze: store screenshots only
       const steps = dt > 1 / 45 ? 2 : 1;
       for (let k = 0; k < steps; k++) update(dt / steps);
     }
