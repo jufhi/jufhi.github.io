@@ -83,6 +83,50 @@
         }
       }))),
     };
+    styleSprites(sprites);
+  }
+
+  // 16-bit console readability: the play field is darker and calmer, everything that moves gets a bold
+  // two-tone outline (dark line inside, coloured line outside) so it never blends into the rock.
+  function rgbMod(c, f) { // f(r,g,b) -> [r,g,b] on every opaque pixel, in place
+    const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const o = f(d[i], d[i + 1], d[i + 2]); d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  const satBoost = (k) => (r, g, b) => { const l = 0.3 * r + 0.59 * g + 0.11 * b; return [l + (r - l) * k, l + (g - l) * k, l + (b - l) * k]; };
+  function rim(c, color, w) { // grows the silhouette by w art pixels in one colour, the sprite on top
+    w = w || 1;
+    const out = document.createElement('canvas'); out.width = c.width + w * 2; out.height = c.height + w * 2;
+    const g = out.getContext('2d');
+    const sil = document.createElement('canvas'); sil.width = c.width; sil.height = c.height;
+    const sg = sil.getContext('2d'); sg.drawImage(c, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = color; sg.fillRect(0, 0, sil.width, sil.height);
+    for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) if (dx || dy) g.drawImage(sil, w + dx, w + dy);
+    g.drawImage(c, w, w);
+    out.ox = (c.ox || 0) + w / ps; out.oy = (c.oy || 0) + w / ps; out.w = c.w; out.h = c.h; out.eyes = c.eyes;
+    const white = document.createElement('canvas'); white.width = out.width; white.height = out.height;
+    const wg = white.getContext('2d'); wg.drawImage(out, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, white.width, white.height);
+    out.white = white; white.ox = out.ox; white.oy = out.oy;
+    return out;
+  }
+  function styleSprites(S) {
+    // background: darker, less saturated floor so sprites pop
+    for (const t of [0, 7]) S.tiles[t] = S.tiles[t].map((c) => rgbMod(c, (r, g, b) => { const l = 0.3 * r + 0.59 * g + 0.11 * b, k = 0.55; return [(l + (r - l) * k) * 0.7, (l + (g - l) * k) * 0.7, (l + (b - l) * k) * 0.7]; }));
+    // rock: a touch brighter and richer than the floor
+    for (const t of [1, 2, 3, 4, 5, 6, 8]) S.tiles[t] = S.tiles[t].map((c) => rgbMod(c, (r, g, b) => satBoost(1.15)(Math.min(255, r * 1.12), Math.min(255, g * 1.12), Math.min(255, b * 1.12))));
+    // hero: vivid colours, bright gold outer line
+    for (const id in S.actors.dwarf) S.actors.dwarf[id] = S.actors.dwarf[id].map((c) => rim(rgbMod(c, satBoost(1.25)), '#fff1a0'));
+    // enemies: red-orange outer line marks danger, elites a thick hot red one
+    for (const k in S.actors.enemy) {
+      const base = S.actors.enemy[k], el = S.actors.elite[k];
+      S.actors.enemy[k] = base.map((c) => rim(rgbMod(c, satBoost(1.2)), '#d8503a'));
+      S.actors.elite[k] = (el === base ? base : el).map((c) => rim(rim(rgbMod(c, satBoost(1.2)), '#ff2a3a'), '#ffd35a'));
+    }
+    // pickups glow-lined, enemy acid red-lined, own shots light-lined
+    const B = S.bits;
+    for (const k of ['gem', 'bigGem', 'gold', 'meat']) B[k] = rim(B[k], k === 'meat' ? '#ffffff' : '#fff6d0');
+    B.acid = rim(B.acid, '#ff3a2a');
+    for (const k of ['pick', 'rivet', 'dyna']) if (Array.isArray(B[k])) B[k] = B[k].map((c) => rim(c, '#ffffff'));
   }
 
   // ---------- map ----------
@@ -1231,6 +1275,13 @@
           (ty < MH - 1 && tiles[i + MW] === EMPTY ? 4 : 0) | (tx > 0 && tiles[i - 1] === EMPTY ? 8 : 0);
         if (m) c.drawImage(sprites.tiles[EMPTY][v], sx, sy, ts, ts);
         c.drawImage(wallSprite(t, v, m), sx, sy, ts, ts);
+        if (m) { // crisp edge where rock meets floor: dark line, light lip on top
+          c.fillStyle = '#0a0503';
+          if (m & 4) c.fillRect(sx, sy + ts - 1, ts, 1);
+          if (m & 2) c.fillRect(sx + ts - 1, sy, 1, ts);
+          if (m & 8) c.fillRect(sx, sy, 1, ts);
+          if (m & 1) { c.fillRect(sx, sy, ts, 1); c.fillStyle = 'rgba(255,240,200,.35)'; c.fillRect(sx + 1, sy + 1, ts - 2, 1); }
+        }
         if (t !== BEDROCK && hp[i] < TILE_HP[t]) {
           const f = hp[i] / TILE_HP[t];
           c.drawImage(sprites.cracks[f < 0.34 ? 2 : f < 0.67 ? 1 : 0], sx, sy, ts, ts);
@@ -1340,9 +1391,13 @@
       draw(spr, e.x, e.y + (e.pop > 0 ? -1 / ps : 0), (e.tele > 0 || e.dash > 0) ? e.cx < 0 : e.vx < 0, 1, flash);
       c.globalAlpha = 1;
     }
+    // player: a pulsing gold ring on the ground marks the hero
+    c.fillStyle = ((time * 3) | 0) % 2 ? '#ffe36a' : '#c8a030'; pxRing(X(p.x), Y(p.y + 9), 12 * ps, 4.5 * ps, 1);
     // player
     const blink = p.inv > 0 && ((time * 20) | 0) % 2 === 0;
-    if (!blink) draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y - (p.moving ? Math.abs(Math.sin(p.walkT * 1.57)) * 1.5 : Math.sin(time * 2.5) * 0.6), p.fx < 0, 1, p.inv > 0.5 && p.inv < 0.7 ? 0.7 : 0);
+    if (blink) c.globalAlpha = 0.45; // stays visible while invulnerable
+    draw(sprites.actors.dwarf[R.dwarf][p.moving ? ((p.walkT | 0) % 2) : 0], p.x, p.y - (p.moving ? Math.abs(Math.sin(p.walkT * 1.57)) * 1.5 : Math.sin(time * 2.5) * 0.6), p.fx < 0, 1, p.inv > 0.5 && p.inv < 0.7 ? 0.7 : 0);
+    c.globalAlpha = 1;
     // shots
     const turn = (a) => ((Math.round(a / (Math.PI / 8)) % 16) + 16) % 16;
     if (R.shots) for (const s of R.shots) {
