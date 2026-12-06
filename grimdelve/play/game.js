@@ -151,7 +151,7 @@
   ];
   let gfxN = +((location.search.match(/[?&]gfx=(\d)/) || [])[1] ?? save.gfx ?? 6) || 0;
   let G = GFX[gfxN] || GFX[0];
-  let heroN = +((location.search.match(/[?&]hero=(\d)/) || [])[1] ?? save.heroArt ?? 0) || 0;
+  let heroN = +((location.search.match(/[?&]hero=(\d)/) || [])[1] ?? save.heroArt ?? 2) || 0;
   function setHero(n) { heroN = n | 0; spriteKey = ''; }
   function setGfx(n) { gfxN = Math.max(0, Math.min(GFX.length - 1, n | 0)); G = GFX[gfxN]; spriteKey = ''; }
   const rims = (c, list) => { for (const [col, w] of list) c = rim(c, col, w); return c; };
@@ -1911,7 +1911,7 @@
     if ($('questbtn')) refreshExtras();
     document.querySelectorAll('.goldtotal2').forEach((el) => { el.textContent = save.gold; });
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
-    $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56);
+    $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56, heroN);
   }
   function goMenu() {
     mode = 'menu'; run = null; paused = false;
@@ -1959,7 +1959,7 @@
       const own = !!save.owned[d.id], sel = save.dwarf === d.id;
       const row = document.createElement('div'); row.className = 'row' + (sel ? ' sel' : '');
       const W = D.WEAPONS[d.weapon];
-      row.innerHTML = '<img class="portrait" src="' + A.dwarfPortrait(d, 144) + '" alt=""><div class="info"><div class="name">' + esc(L(d.name)) + '</div><div class="sub">' + esc(L(d.role)) + '</div><div class="sub">' + esc(L(d.desc)) + '</div></div>' +
+      row.innerHTML = '<img class="portrait" src="' + A.dwarfPortrait(d, 144, heroN) + '" alt=""><div class="info"><div class="name">' + esc(L(d.name)) + '</div><div class="sub">' + esc(L(d.role)) + '</div><div class="sub">' + esc(L(d.desc)) + '</div></div>' +
         (own ? '<button class="btn ' + (sel ? 'dark' : 'green') + '"' + (sel ? ' disabled' : '') + '>' + tr(sel ? 'selected' : 'select') + '</button>'
           : '<button class="btn gold"' + (save.gold < d.cost ? ' disabled' : '') + '><img src="' + A.icon('gold') + '" alt="">' + d.cost + '</button>');
       row.querySelector('button').onclick = () => {
