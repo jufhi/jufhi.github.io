@@ -586,6 +586,128 @@
     return pixelMap(DWARF_PX.concat(DWARF_LEGS[f]), dwarfPal(d));
   }
 
+  // ---------- hero design concepts: same palette keys, different bodies ----------
+  // extra keys: M/m armour metal, N horn, C/c cloak (tunic), k face shadow, G glow/glass, Y/y brass, D drill
+  const HERO_ART = [
+    { id: 'classic', ru: 'Шахтёр в каске (сейчас)', body: DWARF_PX, legs: DWARF_LEGS },
+    { id: 'chibi', ru: 'Чиби: большая голова', body: [
+      '.....oooooooo.....',
+      '...ooHHHHHHHHoo...',
+      '..oHHWWHHHHHHHHo..',
+      '.oHHWHHHHHHHHHLLo.',
+      '.oHHHHHHHHHHHHLLo.',
+      '.ohhhhhhhhhhhhhho.',
+      'oohhhhhhhhhhhhhhoo',
+      '.oSSSSSSSSSSSSSSo.',
+      '.oSSSSWESSSSWESSo.',
+      '.oSSSSEESSSSEESSo.',
+      '.osSSSSSSssSSSSso.',
+      'oBBBBBBSSSSSBBBBBo',
+      'oBbBBBBBBBBBBBBbBo',
+      'oBBBBBBBBBBBBBBBBo',
+      '.oTBBBBbBBbBBBBTo.',
+      '.oTTBBBBBBBBBBTTo.',
+      '..oRRRRBBBBRRRRo..',
+    ], legs: [
+      ['...oKKKo..oKKKo...', '...ooooo..ooooo...'],
+      ['....oKKKooKKKo....', '....oooooooooo....'],
+    ] },
+    { id: 'warrior', ru: 'Воин: рогатый шлем и латы', body: [
+      '.o............o.',
+      'oNo...oooo...oNo',
+      'oNNooMMMMMMooNNo',
+      '.oNNMMWWMMMMNNo.',
+      '..oMMWMMMMMMMo..',
+      '..ommmmmmmmmmo..',
+      '..oSSESmSSESso..',
+      '..oSSSSmSSSSso..',
+      '.oBBBBSSSSBBBBo.',
+      'oCBBBBBBBBBBBBMo',
+      'oCMMBBBBBBBBMMMo',
+      'oCMmmBBBBBBmmMMo',
+      'oCcMMMBBBBMMMmMo',
+      'oCcMMMMMMMMMMMSo',
+      'oCcRRRRRRRRRRRso',
+      'oCcmmmmmmmmmmmo.',
+      '.oCcMMmMMmMMMo..',
+    ], legs: [
+      ['..oPPPPooPPPPo..', '..oMMMMo.oMMMMo.', '..ooooo..ooooo..'],
+      ['...oPPPoPPPPo...', '...oMMMoMMMMo...', '...ooooooooo....'],
+    ] },
+    { id: 'hood', ru: 'Капюшон и фонарь', body: [
+      '......oooooo......',
+      '....ooCCCCCCoo....',
+      '...oCCCCCCCCCCo...',
+      '..oCCcCCCCCCCCCo..',
+      '..oCcCkkkkkkkCCo..',
+      '.oCCckkkkGkkGkCo..',
+      '.oCCckkkkkkkkkCo..',
+      '.oCCckBBBBBBBkCo..',
+      '.oCcCBBBBBBBBBCo..',
+      'oCCcBBBBbBBBBBBo..',
+      'oCcCCBBBBBBBBCSo..',
+      'oCcCCCBBbBBBCCSoo.',
+      'oCcCCCCBBBBCCComMo',
+      'oCccCRRRRRRRCCoLLo',
+      'oCccCCCCCCCCCCoLLo',
+      '.oCccCCCCCCCCo.oo.',
+    ], legs: [
+      ['..oPPPPoPPPPo.....', '..oKKKo.oKKKo.....', '..oooo..oooo......'],
+      ['...oPPPoPPPo......', '...oKKKoKKKo......', '...oooooooo.......'],
+    ] },
+    { id: 'diver', ru: 'Латунный скафандр', body: [
+      '.....oooooooo.....',
+      '...ooYYYYYYYYoo...',
+      '..oYYWYYYYYYYYYo..',
+      '.oYYWYoooooooYYYo.',
+      '.oYYYoGSSSSSGoYYo.',
+      '.oYYYoSSESSESoYYo.',
+      '.oYYYoSBBBBBSoYYo.',
+      '.oYyYoGBBBBBGoYyo.',
+      '.oYyyYoooooooYyyo.',
+      '..oyyyyyyyyyyyyo..',
+      '.oMMTTTTTTTTTTMMo.',
+      'oMMmTTTRRRRTTTmMMo',
+      'oMmmTTTTYYTTTTmMMoooo',
+      'oMmoTTTTTTTTTTomMDDDDo',
+      '.oo.TTTtTTtTTTomMooooo',
+      '...oTTTtTTtTTTo.oo',
+    ], legs: [
+      ['...oMMMMooMMMMo...', '...oYYYYo.oYYYYo..', '...ooooo..ooooo...'],
+      ['....oMMMMoMMMMo...', '....oYYYoYYYYo....', '....oooooooooo....'],
+    ] },
+    { id: 'punk', ru: 'Бунтарь: ирокез и очки', body: [
+      '.......oo.......',
+      '......oRRo......',
+      '.....oRRRRo.....',
+      '....ooRRRRoo....',
+      '...oSSSSSSSSo...',
+      '..oSSSSSSSSSSo..',
+      '..oMGGMMMGGMso..',
+      '..oSSSESSSESso..',
+      '..osSSSSSSSSso..',
+      '.oBBBBSSSSBBBBo.',
+      'oSBBBBBBBBBBBBSo',
+      'oSsBBBBbBBBBBsSo',
+      'oSsTBBBBBBBBTsSo',
+      '.osTTBBbBBBTTso.',
+      '..oTTRTTTTRTTo..',
+      '..oRRRRRRRRRRo..',
+      '..oTTTTTTTTTTo..',
+    ], legs: DWARF_LEGS },
+  ];
+  function heroPal(d) {
+    return Object.assign(dwarfPal(d), { M: '#a8b4c2', m: '#5e6a7a', N: '#efe2c0', C: d.tunic, c: shade(d.tunic, -0.4), k: '#140c0a', G: '#ffe86a',
+      Y: '#d9a53a', y: '#8a6420', D: '#cfd6dd' });
+  }
+  function heroSprite(d, f, v) {
+    const H = HERO_ART[v] || HERO_ART[0];
+    const pal = heroPal(d);
+    if (H.id === 'diver' || H.id === 'punk') pal.G = '#9fe6ff';
+    const rows = padRows(H.body.concat(H.legs[f]));
+    return pixelMap(rows, pal);
+  }
+
   // ---------- dwarves ----------
   function drawDwarf(g, d, frame) {
     const step = frame % 2 === 0 ? 1 : -1;
@@ -785,10 +907,10 @@
     boss: { w: 104, h: 84, ox: 56, oy: 42, draw: drawBoss, eyes: [[18, -12], [24, -8], [18, 12]], eye: '#ff4a6a' },
   };
 
-  function makeActors(dwarves, scale) {
+  function makeActors(dwarves, scale, hv) {
     const out = { dwarf: {}, enemy: {}, elite: {} };
     for (const d of dwarves) {
-      out.dwarf[d.id] = [0, 1].map((f) => withWhite(pixelDwarf(d, f), 8 / scale, 12 / scale));
+      out.dwarf[d.id] = [0, 1].map((f) => { const c = heroSprite(d, f, hv | 0); return withWhite(c, (hv ? c.width / 2 : 8) / scale, (c.height - 8) / scale); });
     }
     for (const k in ENEMY_ART) {
       const a = ENEMY_ART[k], px = ENEMY_PX[k];
@@ -895,5 +1017,5 @@
     return pixelDwarf(d, 0).toDataURL();
   }
 
-  root.GD_ART = { rng, shade, sprite, pixelate, pixelDwarf, finish, makeTiles, makeActors, makeBits, icon, dwarfPortrait, ENEMY_ART, drawDwarf };
+  root.GD_ART = { rng, shade, sprite, pixelate, pixelDwarf, finish, makeTiles, makeActors, makeBits, HERO_ART, heroSprite, icon, dwarfPortrait, ENEMY_ART, drawDwarf };
 })(this);

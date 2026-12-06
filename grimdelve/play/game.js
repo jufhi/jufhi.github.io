@@ -55,7 +55,7 @@
   resize();
 
   function ensureSprites(depthIdx) {
-    const key = ps.toFixed(3) + ':' + depthIdx + ':' + gfxN;
+    const key = ps.toFixed(3) + ':' + depthIdx + ':' + gfxN + ':' + heroN;
     if (key === spriteKey) return;
     spriteKey = key;
     const P = D.DEPTHS[depthIdx];
@@ -64,7 +64,7 @@
       P,
       tiles: A.makeTiles(P, ps, T),
       walls: {},
-      actors: A.makeActors(D.DWARVES, ps),
+      actors: A.makeActors(D.DWARVES, ps, heroN),
       bits: A.makeBits(ps, P),
       shadowTop: sh((g) => { const gr = g.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, T, 12); }),
       shadowL: sh((g) => { const gr = g.createLinearGradient(0, 0, 8, 0); gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, T); }),
@@ -149,8 +149,10 @@
       hero: [['#000000', 2], ['#ffffff', 1]], foe: [['#000000', 2], ['#ff4a2a', 1]], elite: [['#000000', 2], ['#ff2a2a', 1], ['#ffea2a', 1]], loot: '#000000', shot: '#000000', acid: '#000000',
       edge: '#000000', edgeW: 2, lip: 'rgba(255,255,255,.6)', fog: 0.2, lamp: 1.5, glow: 0.3, vig: 0 },
   ];
-  let gfxN = +((location.search.match(/[?&]gfx=(\d)/) || [])[1] ?? save.gfx ?? 0) || 0;
+  let gfxN = +((location.search.match(/[?&]gfx=(\d)/) || [])[1] ?? save.gfx ?? 6) || 0;
   let G = GFX[gfxN] || GFX[0];
+  let heroN = +((location.search.match(/[?&]hero=(\d)/) || [])[1] ?? save.heroArt ?? 0) || 0;
+  function setHero(n) { heroN = n | 0; spriteKey = ''; }
   function setGfx(n) { gfxN = Math.max(0, Math.min(GFX.length - 1, n | 0)); G = GFX[gfxN]; spriteKey = ''; }
   const rims = (c, list) => { for (const [col, w] of list) c = rim(c, col, w); return c; };
   function styleSprites(S) {
@@ -2176,5 +2178,5 @@
   requestAnimationFrame(frame);
 
   // test hooks (used by automated checks; harmless in the app)
-  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed, enterLayer: (n) => enterLayer(n), spawn: (t, x, y) => spawnEnemy(t, x, y), event: (id) => startEvent(id), addWeapon: (id) => addWeapon(id), setGfx, GFX };
+  window.GD = { get run() { return run; }, get save() { return save; }, get mode() { return mode; }, get paused() { return paused; }, startRun, goMenu, update, input, store, xpNeed, enterLayer: (n) => enterLayer(n), spawn: (t, x, y) => spawnEnemy(t, x, y), event: (id) => startEvent(id), addWeapon: (id) => addWeapon(id), setGfx, GFX, setHero };
 })();
