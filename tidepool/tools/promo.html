@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../play/style.css">
+<style>body{margin:0;background:none}canvas{display:block}</style></head><body>
+<canvas id="c"></canvas>
+<script src="../play/art.js"></script>
+<script>
+// Renders the app icon (?icon=SIZE) or the Play feature graphic (?feature=en|ru).
+const q = new URLSearchParams(location.search);
+const c = document.getElementById('c'), g = c.getContext('2d');
+function water(w, h) {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#6fe0f8'); gr.addColorStop(0.55, '#1fa8dc'); gr.addColorStop(1, '#0d6aa8');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.save(); g.globalAlpha = 0.12; g.fillStyle = '#fff';
+  for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(w * (0.1 + k * 0.17), 0); g.lineTo(w * (0.18 + k * 0.17), 0); g.lineTo(w * (0.05 + k * 0.17), h); g.lineTo(w * (-0.05 + k * 0.17), h); g.fill(); }
+  g.restore();
+  g.fillStyle = '#f2d08a'; g.beginPath(); g.ellipse(w / 2, h * 1.06, w * 0.8, h * 0.2, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = Math.max(2, w * 0.006); g.fillStyle = 'rgba(255,255,255,.25)';
+  [[0.12, 0.3, 0.025], [0.9, 0.2, 0.03], [0.84, 0.6, 0.018], [0.2, 0.7, 0.02]].forEach((b) => { g.beginPath(); g.arc(w * b[0], h * b[1], Math.min(w, h) * b[2] * 2, 0, Math.PI * 2); g.fill(); g.stroke(); });
+}
+function piece(t, x, y, s) { g.save(); g.translate(x - s / 2, y - s / 2); TideArt.drawPiece(g, t, s); g.restore(); }
+Promise.all([document.fonts.load('900 40px Nunito', 'Az'), document.fonts.load('900 40px Nunito', 'Сливайте')]).then(() => {
+  if (q.get('icon')) {
+    const S = +q.get('icon'); c.width = c.height = S;
+    water(S, S);
+    piece(6, S * 0.5, S * 0.47, S * 0.78);
+    piece(3, S * 0.2, S * 0.8, S * 0.34);
+    piece(2, S * 0.82, S * 0.8, S * 0.3);
+    piece(1, S * 0.82, S * 0.2, S * 0.26);
+  } else {
+    const lang = q.get('feature'); const W = 1024, H = 500; c.width = W; c.height = H;
+    water(W, H);
+    const row = [1, 2, 3, 4, 5, 6];
+    piece(6, 820, 250, 330);
+    piece(9, 610, 360, 190);
+    piece(4, 960, 420, 130);
+    piece(3, 90, 420, 120);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '900 92px Nunito'; g.lineJoin = 'round';
+    g.lineWidth = 16; g.strokeStyle = '#0b4f80'; g.strokeText('Tidepool', 60, 150); g.strokeText('Trio', 60, 250);
+    const gr = g.createLinearGradient(0, 70, 0, 250); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#bff3ff');
+    g.fillStyle = gr; g.fillText('Tidepool', 60, 150); g.fillText('Trio', 60, 250);
+    g.font = '900 36px Nunito'; g.lineWidth = 8; g.strokeStyle = '#0b4f80';
+    const sub = lang === 'ru' ? 'Сливайте морских друзей!' : 'Merge cute sea friends!';
+    g.strokeText(sub, 64, 310); g.fillStyle = '#ffe27a'; g.fillText(sub, 64, 310);
+    // 3 bubbles -> shell
+    [0, 1, 2].forEach((k) => piece(1, 210 + k * 62, 380, 70));
+    g.font = '900 44px Nunito'; g.fillStyle = '#fff'; g.strokeStyle = '#0b4f80'; g.lineWidth = 8; g.strokeText('→', 380, 396); g.fillText('→', 380, 396);
+    piece(2, 470, 380, 86);
+  }
+  document.title = 'ready';
+});
+</script></body></html>

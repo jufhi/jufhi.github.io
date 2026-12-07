@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.tidepooltrio",
+  "appName": "Tidepool Trio",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#1fa8dc"
+  }
+}
