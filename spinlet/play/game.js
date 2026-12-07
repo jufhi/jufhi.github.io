@@ -26,6 +26,7 @@
   const t = (k) => TEXT[LANG][k];
   const TIPS = {
     en: {
+      how: ['Twist four fruit', 'Tap the centre between four fruit to turn them clockwise. Make a row of 3 or a square of 4 matching fruit. A turn with no match springs back and costs no move. Try the glowing square!'],
       ice: ['Ice', 'Some fruit sits on ice. Match that fruit to melt the ice under it.'],
       holes: ['New board shapes', 'Boards can have gaps. You can only twist four cells that are all on the board.'],
       crate: ['Crates', 'Crates do not match. Make a match next to a crate, or hit it with a bonus, to break it.'],
@@ -38,6 +39,7 @@
       shuffle: ['Shuffle', 'Mixes up all the fruit on the board. Here are 3 shuffles!'],
     },
     ru: {
+      how: ['Поверните четыре фрукта', 'Нажмите между четырьмя фруктами — они повернутся по часовой стрелке. Соберите ряд из 3 или квадрат из 4 одинаковых фруктов. Поворот без совпадения вернётся назад и не потратит ход. Попробуйте подсвеченный квадрат!'],
       ice: ['Лёд', 'Некоторые фрукты лежат на льду. Соберите такой фрукт в ряд, и лёд под ним растает.'],
       holes: ['Новые формы поля', 'В поле бывают пустые места. Повернуть можно только четыре клетки, которые все есть на поле.'],
       crate: ['Ящики', 'Ящики не собираются в ряд. Сделайте совпадение рядом с ящиком или попадите в него бонусом, чтобы разбить.'],
@@ -369,6 +371,7 @@
     wait(420 + ROWS * 35 + COLS * 18).then(() => {
       if (state !== st) return;
       const intros = [];
+      if (idx === 0 && !save.tips.how) intros.push('how');
       if (lv.tip && !save.tips[lv.tip]) intros.push(lv.tip);
       for (const id of Object.keys(BOOSTERS)) if (idx + 1 >= BOOSTERS[id].unlock && !save.tips[id]) intros.push(id);
       const next = () => {
@@ -1412,6 +1415,16 @@
     const [title, text] = TIPS[LANG][id];
     $('tip-title').textContent = title;
     $('tip-text').textContent = text;
+    if (id === 'how') {
+      $('tip-pic').innerHTML = '<div style="font-size:64px;line-height:1" aria-hidden="true">↻</div>';
+      $('tip').classList.remove('hidden');
+      $('tip-ok').onclick = () => {
+        Sound.click(); save.tips.how = true; persist();
+        $('tip').classList.add('hidden'); done();
+        if (state) { state.hint = findHint(); state.lastAct = now() - 6000; }
+      };
+      return;
+    }
     if (BOOSTERS[id]) {
       $('tip-pic').innerHTML = '<div class="tip-booster">' + BOOSTERS[id].svg + '<b>×3</b></div>';
       $('tip').classList.remove('hidden');
@@ -1448,7 +1461,17 @@
     if (window.TwistyAds && st) await window.TwistyAds.levelFinished(st.idx + 1);
   }
   $('modal-map').addEventListener('click', async () => { Sound.click(); const st = state; await afterLevel(st); renderMenu(); });
-  $('back').addEventListener('click', () => { Sound.click(); $('shop').classList.add('hidden'); if (state) state.over = true; state = null; renderMenu(); });
+  function leaveLevel() {
+    Sound.click(); $('shop').classList.add('hidden');
+    if (state) state.over = true;
+    state = null; renderMenu();
+  }
+  function requestLeave() {
+    if (window.Retention.isOpen()) return;
+    if (!state || state.over || state.movesLeft === state.lv.moves) leaveLevel();
+    else window.Retention.confirm({ onYes: leaveLevel });
+  }
+  $('back').addEventListener('click', requestLeave);
 
   // ---------- daily reward, Android Back, Play rating ----------
   const isOpen = (id) => !$(id).classList.contains('hidden');
@@ -1469,8 +1492,7 @@
       if (isOpen('tip')) { $('tip-ok').click(); return true; }
       if (isOpen('modal')) return true; // a result window: the player picks a button
       if ($('game').classList.contains('active')) {
-        if (!state || state.over || state.movesLeft === state.lv.moves) $('back').click();
-        else window.Retention.confirm({ onYes: () => $('back').click() });
+        requestLeave();
         return true;
       }
       return false;
