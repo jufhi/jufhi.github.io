@@ -844,7 +844,13 @@
   }
   function hideModal() { $('modal').classList.add('hidden'); }
   function toMenu() { hideModal(); st = null; setWorld(null); show('menu'); renderMenu(); }
-  $('back').onclick = () => { SFX.tap(); toMenu(); };
+  function requestLeave() {
+    if (window.Retention.isOpen()) return;
+    const leave = () => { SFX.tap(); toMenu(); };
+    if (!st || st.over || L.tilesLeft(st.board) / 2 === st.total) leave();
+    else window.Retention.confirm({ onYes: leave, onNo: () => { if (st) st.lastTick = now(); } });
+  }
+  $('back').onclick = requestLeave;
 
   // ---------- tips ----------
   function tipPicture(key) {
@@ -1006,8 +1012,7 @@
       if (isOpen('tip')) { $('tip-ok').click(); return true; }
       if (isOpen('modal')) return true; // a result window: the player picks a button
       if ($('game').classList.contains('active')) {
-        if (!st || st.over || L.tilesLeft(st.board) / 2 === st.total) $('back').click();
-        else window.Retention.confirm({ onYes: () => $('back').click(), onNo: () => { if (st) st.lastTick = now(); } });
+        requestLeave();
         return true;
       }
       return false;
