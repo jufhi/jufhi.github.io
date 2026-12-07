@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">Hollowstrike</string>
-    <string name="title_activity_main">Hollowstrike</string>
-    <string name="package_name">com.spinletgames.hollowstrike</string>
-    <string name="custom_url_scheme">com.spinletgames.hollowstrike</string>
-</resources>
