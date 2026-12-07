@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#120d3a">
+<title>Glowjar: Firefly Sort</title>
+<link rel="icon" href="../icon.png">
+<link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main id="app">
+  <section id="menu" class="screen active">
+    <header class="menu-top">
+      <div class="brand">
+        <img class="logo" src="../icon.png" alt="">
+        <div>
+          <div class="title">Glowjar</div>
+          <div class="tag" data-t="subtitle"></div>
+        </div>
+      </div>
+      <div class="menu-right"><span id="coins" class="coins"></span><button id="settings" class="round-btn" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.2 4.6l1.8 1.4-2 3.4-2.2-.8a7.6 7.6 0 01-1.9 1.1L15.6 21h-4l-.4-2.3a7.6 7.6 0 01-1.9-1.1l-2.2.8-2-3.4 1.8-1.4a7.7 7.7 0 010-2.2L5.1 9.9l2-3.4 2.2.8a7.6 7.6 0 011.9-1.1L11.6 4h4l.4 2.3a7.6 7.6 0 011.9 1.1l2.2-.8 2 3.4-1.8 1.4a7.7 7.7 0 010 2.2z" fill="currentColor" transform="translate(-1.6 -.5)"/></svg>
+      </button></div>
+    </header>
+    <div class="chapter-head">
+      <button id="ch-prev" class="round-btn small" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="chapter-title"><div id="ch-num" class="ch-num"></div><div id="ch-name" class="ch-name"></div><div id="ch-stars" class="ch-stars"></div><div class="ch-bar"><i id="ch-bar"></i></div></div>
+      <button id="ch-next" class="round-btn small" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div id="levels" class="levels"></div>
+    <button id="play" class="btn gold big"></button>
+  </section>
+
+  <section id="game" class="screen">
+    <header class="topbar">
+      <button id="back" class="round-btn" aria-label="Back">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="level-info">
+        <div class="lvl"><span data-t="level"></span> <b id="lvl-num">1</b><span id="hard-tag" class="hard-tag hidden" data-t="hard"></span></div>
+        <div id="lvl-place" class="place"></div>
+      </div>
+      <button id="restart" class="round-btn" aria-label="Restart">
+        <svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 107-7H8.5M8.5 5L11 2.5M8.5 5L11 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </header>
+    <div class="subbar">
+      <span class="pill"><span id="moves-label" data-t="moves"></span>&nbsp;<b id="moves">0</b></span>
+      <span id="star-hint" class="pill stars-pill"></span>
+    </div>
+    <div id="coach" class="coach hidden"></div>
+    <div id="board-wrap" class="board-wrap"><canvas id="board"></canvas></div>
+    <div id="boosters" class="boosters"></div>
+  </section>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="glow-rays" aria-hidden="true"></div>
+      <div class="ribbon" id="modal-title"></div>
+      <div id="modal-stars" class="stars-big"></div>
+      <p id="modal-text" class="modal-text"></p>
+      <button id="modal-extra" class="btn green extra hidden"></button>
+      <div class="row">
+        <button id="modal-alt" class="btn ghost"></button>
+        <button id="modal-main" class="btn gold"></button>
+      </div>
+    </div>
+  </div>
+  <div id="tip" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card tip-card">
+      <div class="ribbon" id="tip-title"></div>
+      <canvas id="tip-pic" class="tip-pic" width="300" height="150"></canvas>
+      <p id="tip-text" class="modal-text"></p>
+      <button id="tip-ok" class="btn gold big" data-t="gotIt"></button>
+    </div>
+  </div>
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card settings-card">
+      <div class="ribbon" data-t="settings"></div>
+      <div class="set-list">
+        <button id="set-sound" class="btn ghost set-row"></button>
+        <button id="set-noads" class="btn gold set-row"></button>
+        <button id="set-restore" class="btn ghost set-row" data-t="restore"></button>
+        <button id="set-privacy" class="btn ghost set-row" data-t="privacy"></button>
+        <a class="set-link" href="https://jufhi.github.io/glowjar/privacy-policy.html" target="_blank" rel="noopener" data-t="policy"></a>
+      </div>
+      <button id="set-close" class="btn gold big" data-t="close"></button>
+    </div>
+  </div>
+  <div id="shop" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card shop-card">
+      <div class="ribbon" id="shop-title"></div>
+      <div id="shop-pic" class="shop-pic"></div>
+      <p id="shop-text" class="modal-text"></p>
+      <div id="shop-coins" class="coins"></div>
+      <button id="shop-video" class="btn green extra"></button>
+      <div class="row">
+        <button id="shop-close" class="btn ghost" data-t="close"></button>
+        <button id="shop-buy" class="btn gold"></button>
+      </div>
+    </div>
+  </div>
+  <div id="banner-stub" class="banner-stub">AdMob banner · TEST</div>
+</main>
+<script src="logic.js"></script>
+<script src="levels.js"></script>
+<script src="art.js"></script>
+<script src="ads.js"></script>
+<script src="retention.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
