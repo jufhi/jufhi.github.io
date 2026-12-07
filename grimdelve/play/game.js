@@ -158,6 +158,21 @@
   let mode = 'menu'; // menu | game | forge | dwarves
   let paused = false;
   let run = null;
+  function checkpointRun() {
+    if (!run || run.over || run.ended || !(run.player.hp > 0)) return;
+    try { save.activeRun = window.RunSnapshot.encode(run); store(); } catch (e) { /* storage unavailable */ }
+  }
+  function clearCheckpoint() { delete save.activeRun; store(); }
+  function restoreRun() {
+    if (!save.activeRun) return false;
+    const restored = window.RunSnapshot.decode(save.activeRun, MW * MH, D.DEPTHS.length);
+    if (!restored) { clearCheckpoint(); return false; }
+    run = restored;
+    input.x = input.y = 0; input.joyId = null; input.keys = {};
+    return true;
+  }
+  setInterval(() => { if (mode === 'game') checkpointRun(); }, 5000);
+  window.addEventListener('pagehide', checkpointRun);
   let menuScene = null;
   let time = 0;
   const input = { x: 0, y: 0, keys: {}, joyId: null, ox: 0, oy: 0 };
@@ -197,6 +212,7 @@
     run.stats = calcStats();
     run.player.hp = run.stats.maxHp;
     addWeapon(dw.weapon);
+    checkpointRun();
     return run;
   }
 
@@ -1616,10 +1632,12 @@
     for (const id in run.perkPicks) h += '<span><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perkPicks[id] + '</b></span>';
     return h + '</div>';
   }
-  function openLevelUp(kind, keep) {
+  function openLevelUp(kind, keep, restoring) {
     paused = true;
     if (!keep) { if (kind === 'level') S.play('level'); else S.play('chest'); window.Retention.buzz('good'); }
-    const choices = buildChoices(3, kind === 'chest' ? 2 : 0);
+    const choices = restoring && run.choice ? run.choice.options : buildChoices(3, kind === 'chest' ? 2 : 0);
+    run.choice = { kind, options: choices };
+    checkpointRun();
     let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div><div class="ucards">';
     choices.forEach((o, k) => { h += choiceHtml(o, k); });
     h += '</div>';
@@ -1638,7 +1656,8 @@
       else if (o.kind === 'oc') { const w = run.weapons.find((x) => x.id === o.id); if (w) w.oc = true; flash(run.player.x, run.player.y, 260, 0.7); ring(run.player.x, run.player.y, 140, '#ffb02e', 0.6); }
       else if (o.kind === 'p') addPerk(o.id, D.RARITY[o.r].mul);
       else { run.player.hp = Math.min(run.stats.maxHp, run.player.hp + 40); run.gold += 15; }
-      closeModal(); paused = false;
+      delete run.choice;
+      closeModal(); paused = false; checkpointRun();
     }));
     const rb = $('rerollbtn');
     if (rb) rb.addEventListener('click', () => { run.rerolls--; S.play('click'); openLevelUp(kind, true); });
@@ -1662,6 +1681,7 @@
   function openPause() {
     if (!run || run.over || paused) return;
     paused = true;
+    checkpointRun();
     openModal('<h3>' + tr('paused') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + fmtTime(run.t) + '</div>' + loadoutHtml() +
       '<div class="btns"><button class="btn gold" id="resumebtn">' + tr('resume') + '</button><button class="btn dark" id="quitbtn">' + tr('quit') + '</button></div>');
     $('resumebtn').onclick = () => { closeModal(); paused = false; };
@@ -1670,6 +1690,7 @@
 
   function playerDown() {
     if (run.over) return;
+    clearCheckpoint();
     if (!run.revived) {
       paused = true;
       S.play('lose');
@@ -1684,7 +1705,7 @@
         p.hp = Math.ceil(run.stats.maxHp * 0.6); p.inv = 2.5;
         for (const e of run.enemies) { if (e.type !== 'boss' && Math.hypot(e.x - p.x, e.y - p.y) < 200) e.hp = 0; }
         flash(p.x, p.y, 300, 0.8);
-        closeModal(); paused = false;
+        closeModal(); paused = false; checkpointRun();
       };
       $('giveup').onclick = () => { closeModal(); endRun(false); };
     } else {
@@ -1707,6 +1728,7 @@
   function endRun(won) {
     if (!run || run.ended) return;
     run.ended = true; run.over = true; paused = true;
+    delete save.activeRun;
     $('bossbar').classList.add('hidden');
     const bonus = won ? 40 * run.depth : 0;
     const gold = Math.floor(run.gold) + bonus;
@@ -1775,6 +1797,7 @@
     if ($('questbtn')) refreshExtras();
     document.querySelectorAll('.goldtotal2').forEach((el) => { el.textContent = save.gold; });
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
+    if (save.activeRun) $('playbtn').textContent = lang === 'ru' ? 'Продолжить забег' : 'Continue run';
     $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56);
   }
   function goMenu() {
@@ -1789,13 +1812,17 @@
     S.unlock();
     Ads.hideBanner();
     mode = 'game';
-    newRun(Math.min(save.depth, save.unlocked));
+    const resumed = restoreRun();
+    if (!resumed) newRun(Math.min(save.depth, save.unlocked));
     showScreen(null);
     $('hud').classList.remove('hidden');
-    $('bossbar').classList.add('hidden');
+    $('bossbar').classList.toggle('hidden', !(resumed && run.boss && run.boss.hp > 0));
     for (const k in hudCache) delete hudCache[k];
     paused = false;
-    if (!save.tut) {
+    if (resumed) {
+      if (run.choice) openLevelUp(run.choice.kind, true, true);
+      else openPause();
+    } else if (!save.tut) {
       paused = true;
       openModal('<h3>Grimdelve</h3><div class="sub" style="font-size:1.05rem;color:var(--text)">' + tr('howto') + '</div><div class="btns"><button class="btn gold" id="tutok">' + tr('tutorialOk') + '</button></div>');
       $('tutok').onclick = () => { save.tut = true; store(); closeModal(); paused = false; };
@@ -1893,7 +1920,9 @@
   window.addEventListener('pointercancel', release);
   window.addEventListener('keydown', (e) => { input.keys[e.code] = true; if (e.code === 'Escape' && mode === 'game') openPause(); });
   window.addEventListener('keyup', (e) => { input.keys[e.code] = false; });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'game') openPause(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && mode === 'game') { checkpointRun(); openPause(); }
+  });
 
   $('playbtn').onclick = () => { S.play('click'); startRun(); };
   $('dprev').onclick = () => { if (save.depth > 1) { save.depth--; store(); buildMenuScene(); refreshMenu(); } };
