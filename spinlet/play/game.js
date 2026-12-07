@@ -26,6 +26,7 @@
   const t = (k) => TEXT[LANG][k];
   const TIPS = {
     en: {
+      how: ['Twist four fruit', 'Tap the centre between four fruit to turn them clockwise. Make a row of 3 or a square of 4 matching fruit. A turn with no match springs back and costs no move. Try the glowing square!'],
       ice: ['Ice', 'Some fruit sits on ice. Match that fruit to melt the ice under it.'],
       holes: ['New board shapes', 'Boards can have gaps. You can only twist four cells that are all on the board.'],
       crate: ['Crates', 'Crates do not match. Make a match next to a crate, or hit it with a bonus, to break it.'],
@@ -38,6 +39,7 @@
       shuffle: ['Shuffle', 'Mixes up all the fruit on the board. Here are 3 shuffles!'],
     },
     ru: {
+      how: ['Поверните четыре фрукта', 'Нажмите между четырьмя фруктами — они повернутся по часовой стрелке. Соберите ряд из 3 или квадрат из 4 одинаковых фруктов. Поворот без совпадения вернётся назад и не потратит ход. Попробуйте подсвеченный квадрат!'],
       ice: ['Лёд', 'Некоторые фрукты лежат на льду. Соберите такой фрукт в ряд, и лёд под ним растает.'],
       holes: ['Новые формы поля', 'В поле бывают пустые места. Повернуть можно только четыре клетки, которые все есть на поле.'],
       crate: ['Ящики', 'Ящики не собираются в ряд. Сделайте совпадение рядом с ящиком или попадите в него бонусом, чтобы разбить.'],
@@ -341,6 +343,7 @@
   function startLevel(idx) {
     const lv = LEVELS[idx];
     const grid = L.newBoard(lv.colors, L.seeded(lv.seed || idx + 1), lv.layout);
+    L.ensureMove(grid);
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const tl = grid[r][c];
       if (!tl) continue;
@@ -368,6 +371,7 @@
     wait(420 + ROWS * 35 + COLS * 18).then(() => {
       if (state !== st) return;
       const intros = [];
+      if (idx === 0 && !save.tips.how) intros.push('how');
       if (lv.tip && !save.tips[lv.tip]) intros.push(lv.tip);
       for (const id of Object.keys(BOOSTERS)) if (idx + 1 >= BOOSTERS[id].unlock && !save.tips[id]) intros.push(id);
       const next = () => {
@@ -422,9 +426,9 @@
   function moveTo(tile, x, y, dur, ease) {
     tile.anim = { type: 'move', fx: tile.x, fy: tile.y, tx: x, ty: y, t0: now(), dur, ease: ease || easeInOut };
   }
-  function rotateAround(tile, px, py, dur) {
+  function rotateAround(tile, px, py, dur, dir) {
     const cx = tile.x + 0.5 - px, cy = tile.y + 0.5 - py;
-    tile.anim = { type: 'rot', px, py, a0: Math.atan2(cy, cx), rad: Math.hypot(cx, cy), t0: now(), dur };
+    tile.anim = { type: 'rot', px, py, a0: Math.atan2(cy, cx), rad: Math.hypot(cx, cy), t0: now(), dur, dir: dir || 1 };
   }
   function pop(tile, dur) { tile.anim = { type: 'pop', t0: now(), dur }; }
   function stepAnim(tile, tnow) {
@@ -436,7 +440,7 @@
       tile.x = a.fx + (a.tx - a.fx) * e;
       tile.y = a.fy + (a.ty - a.fy) * e;
     } else if (a.type === 'rot') {
-      const ang = a.a0 + (Math.PI / 2) * easeInOut(p);
+      const ang = a.a0 + a.dir * (Math.PI / 2) * easeInOut(p);
       tile.x = a.px + a.rad * Math.cos(ang) - 0.5;
       tile.y = a.py + a.rad * Math.sin(ang) - 0.5;
       tile.scale = 1 + 0.12 * Math.sin(Math.PI * p);
@@ -677,7 +681,7 @@
     if (state.mode && idle) { drawModeOverlay(tnow); return; }
     if (hover && idle) drawHighlight(hover.pc, hover.pr, 1, !L.canRotate(G, hover.pc, hover.pr));
     else if (idle && !hover) {
-      if (!state.hint && tnow - state.lastAct > 6000) state.hint = findHint();
+      if (!state.hint && tnow - state.lastAct > (state.idx < 10 ? 3000 : 6000)) state.hint = findHint();
       if (state.hint) drawHighlight(state.hint.pc, state.hint.pr, 0.45 + 0.4 * Math.sin(tnow / 220));
     }
   }
@@ -953,6 +957,23 @@
     stopHint();
     st.honeyHit = false;
     const four = [g[pr - 1][pc - 1], g[pr - 1][pc], g[pr][pc], g[pr][pc - 1]];
+    if (!L.isMatchMove(g, pc, pr)) {
+      // no match: the fruit turn and spring back, and no move is spent
+      four.forEach((tl) => rotateAround(tl, pc, pr, 200));
+      L.rotate(g, pc, pr);
+      Sound.twist();
+      await wait(210);
+      if (state !== st) return;
+      const back = [g[pr - 1][pc - 1], g[pr - 1][pc], g[pr][pc], g[pr][pc - 1]];
+      back.forEach((tl) => rotateAround(tl, pc, pr, 200, -1));
+      L.rotate(g, pc, pr); L.rotate(g, pc, pr); L.rotate(g, pc, pr);
+      Sound.nope();
+      await wait(210);
+      if (state !== st) return;
+      st.busy = false;
+      st.lastAct = now();
+      return;
+    }
     four.forEach((tl) => rotateAround(tl, pc, pr, 240));
     L.rotate(g, pc, pr);
     Sound.twist();
@@ -1134,7 +1155,30 @@
     } else if (st.movesLeft <= 0) {
       st.over = true;
       setTimeout(() => { if (state === st) { Sound.lose(); showModal(false, 0); } }, 700);
+    } else if (!L.hasMove(st.grid) && (st.autoShuffles || 0) < 5) {
+      st.autoShuffles = (st.autoShuffles || 0) + 1;
+      autoShuffle(st);
     }
+  }
+  // A board with no turn that makes a match gets mixed for free.
+  async function autoShuffle(st) {
+    st.busy = true;
+    stopHint();
+    await wait(350);
+    if (state !== st) return;
+    const moved = L.ensureMove(st.grid);
+    if (moved) {
+      if (L.hasMove(st.grid)) st.autoShuffles = 0;
+      for (const m of moved) moveTo(m.tile, m.c, m.r, 420, easeInOut);
+      Sound.shimmer();
+      await wait(440);
+      if (state !== st) return;
+      await resolve(st, null);
+      if (state !== st) return;
+    }
+    st.busy = false;
+    st.lastAct = now();
+    checkEnd(st);
   }
 
   // ---------- booster use ----------
@@ -1371,6 +1415,16 @@
     const [title, text] = TIPS[LANG][id];
     $('tip-title').textContent = title;
     $('tip-text').textContent = text;
+    if (id === 'how') {
+      $('tip-pic').innerHTML = '<div style="font-size:64px;line-height:1" aria-hidden="true">↻</div>';
+      $('tip').classList.remove('hidden');
+      $('tip-ok').onclick = () => {
+        Sound.click(); save.tips.how = true; persist();
+        $('tip').classList.add('hidden'); done();
+        if (state) { state.hint = findHint(); state.lastAct = now() - 6000; }
+      };
+      return;
+    }
     if (BOOSTERS[id]) {
       $('tip-pic').innerHTML = '<div class="tip-booster">' + BOOSTERS[id].svg + '<b>×3</b></div>';
       $('tip').classList.remove('hidden');
@@ -1407,7 +1461,17 @@
     if (window.TwistyAds && st) await window.TwistyAds.levelFinished(st.idx + 1);
   }
   $('modal-map').addEventListener('click', async () => { Sound.click(); const st = state; await afterLevel(st); renderMenu(); });
-  $('back').addEventListener('click', () => { Sound.click(); $('shop').classList.add('hidden'); if (state) state.over = true; state = null; renderMenu(); });
+  function leaveLevel() {
+    Sound.click(); $('shop').classList.add('hidden');
+    if (state) state.over = true;
+    state = null; renderMenu();
+  }
+  function requestLeave() {
+    if (window.Retention.isOpen()) return;
+    if (!state || state.over || state.movesLeft === state.lv.moves) leaveLevel();
+    else window.Retention.confirm({ onYes: leaveLevel });
+  }
+  $('back').addEventListener('click', requestLeave);
 
   // ---------- daily reward, Android Back, Play rating ----------
   const isOpen = (id) => !$(id).classList.contains('hidden');
@@ -1428,8 +1492,7 @@
       if (isOpen('tip')) { $('tip-ok').click(); return true; }
       if (isOpen('modal')) return true; // a result window: the player picks a button
       if ($('game').classList.contains('active')) {
-        if (!state || state.over || state.movesLeft === state.lv.moves) $('back').click();
-        else window.Retention.confirm({ onYes: () => $('back').click() });
+        requestLeave();
         return true;
       }
       return false;
