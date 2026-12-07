@@ -1,7 +1,9 @@
 /* Twisty Orchard core logic: pure functions, no DOM. Works in the browser and in Node.
    The board is a ROWS x COLS array of tiles (or null) with two extra layers attached:
    g.hole[r][c] (true = no cell here) and g.ice[r][c] (0, 1 or 2 layers under the tile).
-   A tile is { id, color, special?, lock? }; a crate is { id, color: -1, crate: hp }. */
+   A tile is { id, color, special?, lock? }; a crate is { id, color: -1, crate: hp }.
+   Honey is a crate that spreads: { id, color: -1, crate: 1, honey: true }. After a move that
+   breaks no honey, one honey cell takes over a plain fruit next to it. */
 (function (root) {
   'use strict';
 
@@ -34,7 +36,7 @@
   }
 
   // layout: 8 strings of 7 chars. '.' plain, '#' hole, 'i' ice, 'I' double ice,
-  // 'c' crate, 'C' strong crate, 'l' vine lock. Missing layout = all plain.
+  // 'c' crate, 'C' strong crate, 'l' vine lock, 'h' honey. Missing layout = all plain.
   function newBoard(nColors, rand, layout) {
     rand = rand || Math.random;
     const g = grid2(null);
@@ -50,6 +52,7 @@
           g[r][c] = { id: nextId++, color: -1, crate: ch === 'C' ? 2 : 1 };
           continue;
         }
+        if (ch === 'h') { g[r][c] = { id: nextId++, color: -1, crate: 1, honey: true }; continue; }
         let guard = 0;
         do {
           g[r][c] = makeTile(randColor(nColors, rand));
@@ -287,7 +290,7 @@
   // { removed: [{r,c,tile}], created: [{r,c,tile}], unlocked: [{r,c,tile}],
   //   crates: [{r,c,tile,broken}], ice: [{r,c,left}], colors: number[], iceCleared, cratesBroken }
   function applyStep(g, step) {
-    const out = { removed: [], created: [], unlocked: [], crates: [], ice: [], colors: new Array(8).fill(0), iceCleared: 0, cratesBroken: 0 };
+    const out = { removed: [], created: [], unlocked: [], crates: [], ice: [], colors: new Array(8).fill(0), iceCleared: 0, cratesBroken: 0, honeyBroken: 0 };
     const key = (r, c) => r * COLS + c;
     const crateHit = new Set();
     const hitCrate = (r, c) => {
@@ -297,7 +300,7 @@
       t.crate--;
       const broken = t.crate <= 0;
       out.crates.push({ r: r, c: c, tile: t, broken: broken });
-      if (broken) { g[r][c] = null; out.cratesBroken++; }
+      if (broken) { g[r][c] = null; if (t.honey) out.honeyBroken++; else out.cratesBroken++; }
     };
     const crackIce = (r, c) => {
       if (g.ice && g.ice[r][c] > 0) {
@@ -407,15 +410,41 @@
   }
   function countCrates(g) {
     let n = 0;
-    for (const row of g) for (const t of row) if (t && t.crate) n++;
+    for (const row of g) for (const t of row) if (t && t.crate && !t.honey) n++;
     return n;
+  }
+  function countHoney(g) {
+    let n = 0;
+    for (const row of g) for (const t of row) if (t && t.honey) n++;
+    return n;
+  }
+  // Honey takes over one plain fruit next to it. Returns { r, c, tile, old } or null.
+  function spreadHoney(g, rand) {
+    rand = rand || Math.random;
+    const opts = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const t = g[r][c];
+      if (!t || !t.honey) continue;
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const rr = r + dr, cc = c + dc;
+        if (rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS || isHole(g, rr, cc)) continue;
+        const n = g[rr][cc];
+        if (n && n.color >= 0 && !n.special && !n.lock) opts.push([rr, cc]);
+      }
+    }
+    if (!opts.length) return null;
+    const [r, c] = opts[Math.floor(rand() * opts.length)];
+    const old = g[r][c];
+    const tile = { id: nextId++, color: -1, crate: 1, honey: true };
+    g[r][c] = tile;
+    return { r, c, tile, old };
   }
 
   // Applies a move and resolves all cascades without animation.
   // Returns { colors: number[], iceCleared, cratesBroken, cascades }.
   function simulateMove(g, pc, pr, nColors, rand) {
     rotate(g, pc, pr);
-    const res = { colors: new Array(8).fill(0), iceCleared: 0, cratesBroken: 0, cascades: 0 };
+    const res = { colors: new Array(8).fill(0), iceCleared: 0, cratesBroken: 0, honeyBroken: 0, cascades: 0 };
     let prefer = new Set([(pr - 1) * COLS + pc - 1, (pr - 1) * COLS + pc, pr * COLS + pc, pr * COLS + pc - 1]);
     for (let guard = 0; guard < 60; guard++) {
       const step = resolveStep(g, prefer);
@@ -426,6 +455,7 @@
       for (let k = 0; k < 8; k++) res.colors[k] += out.colors[k];
       res.iceCleared += out.iceCleared;
       res.cratesBroken += out.cratesBroken;
+      res.honeyBroken += out.honeyBroken;
       collapse(g, nColors, rand);
     }
     return res;
@@ -445,16 +475,38 @@
       if (n.ice[r][c] > 0 && need.ice > 0) s += 4;
       if (t.lock) s += 2;
     }
-    if (need.crate > 0) {
+    if (need.crate > 0 || need.honey > 0) {
       for (const [r, c] of step.matched) {
         for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
           const t = n[r + dr] && n[r + dr][c + dc];
-          if (t && t.crate) s += 4;
+          if (t && t.crate) s += t.honey ? (need.honey > 0 ? 5 : 0) : (need.crate > 0 ? 4 : 0);
         }
       }
     }
     s += step.create.length * 3 + step.activated.length * 4;
     return s;
+  }
+
+  // True if turning this pivot makes at least one match (a real move).
+  function isMatchMove(g, pc, pr) {
+    if (!canRotate(g, pc, pr)) return false;
+    const n = clone(g);
+    rotate(n, pc, pr);
+    return !!resolveStep(n, null);
+  }
+  function hasMove(g) {
+    for (let pr = 1; pr < ROWS; pr++) for (let pc = 1; pc < COLS; pc++) if (isMatchMove(g, pc, pr)) return true;
+    return false;
+  }
+  // Shuffles a stuck board until some turn makes a match. Returns the moved tiles or null.
+  function ensureMove(g, rand) {
+    if (hasMove(g)) return null;
+    let moved = null;
+    for (let i = 0; i < 30; i++) {
+      moved = shuffle(g, rand);
+      if (hasMove(g)) break;
+    }
+    return moved;
   }
 
   // 1 to 3 stars from the share of moves left when the goals are met.
@@ -466,7 +518,7 @@
 
   const api = {
     COLS, ROWS, seeded, newBoard, findMatches, findRuns, resolveStep, applyStep, specialTargets,
-    canRotate, rotate, collapse, hammerStep, canSwap, swap, shuffle, clone, simulateMove, moveValue, countIce, countCrates, starsFor,
+    canRotate, rotate, collapse, hammerStep, canSwap, swap, shuffle, clone, simulateMove, moveValue, countIce, countCrates, countHoney, spreadHoney, starsFor, isMatchMove, hasMove, ensureMove,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SpinletLogic = api;
