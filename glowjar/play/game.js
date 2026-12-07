@@ -687,8 +687,22 @@
     });
   }
 
-  $('back').onclick = () => { SFX.click(); G.over = true; session++; viewChapter = Math.floor((G.n - 1) / PER_CHAPTER); renderMenu(); show('menu'); };
-  $('restart').onclick = () => { SFX.click(); startLevel(G.n); };
+  function leaveLevel() {
+    SFX.click(); G.over = true; session++;
+    viewChapter = Math.floor((G.n - 1) / PER_CHAPTER); renderMenu(); show('menu');
+  }
+  function requestLeave() {
+    if (window.Retention.isOpen()) return;
+    if (G.over || G.moves === 0) leaveLevel();
+    else window.Retention.confirm({ onYes: leaveLevel });
+  }
+  $('back').onclick = requestLeave;
+  $('restart').onclick = () => {
+    if (window.Retention.isOpen()) return;
+    const restart = () => { SFX.click(); startLevel(G.n); };
+    if (G.over || G.moves === 0) restart();
+    else window.Retention.confirm({ title: ru ? 'Начать заново?' : 'Restart level?', yes: t('retry'), onYes: restart });
+  };
 
   // ---------- tips ----------
   function showTip(kind) {
@@ -977,8 +991,7 @@
       if (isOpen('tip')) { $('tip-ok').click(); return true; }
       if (isOpen('modal')) return true; // a result window: the player picks a button
       if ($('game').classList.contains('active')) {
-        if (G.over || G.moves === 0) $('back').click();
-        else window.Retention.confirm({ onYes: () => $('back').click() });
+        requestLeave();
         return true;
       }
       return false;
