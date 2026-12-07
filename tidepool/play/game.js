@@ -257,7 +257,7 @@
     const end = $('endless');
     const open = save.unlocked > ENDLESS_UNLOCK;
     end.disabled = !open;
-    end.innerHTML = ICON.infinity + '<span class="e-name">' + (open ? t('endless') : t('endlessLocked')) + '</span>' + (open && save.endlessBest ? '<small class="e-best">🏆 ' + save.endlessBest + '</small>' : '');
+    end.innerHTML = ICON.infinity + '<span class="e-name">' + (open ? (save.endlessSession ? (LANG === 'ru' ? 'Продолжить океан' : 'Continue ocean') : t('endless')) : t('endlessLocked')) + '</span>' + (open && save.endlessBest ? '<small class="e-best">🏆 ' + save.endlessBest + '</small>' : '');
     end.onclick = () => { Sound.click(); startEndless(); };
     show('menu');
     if (Ads()) Ads().showBanner();
@@ -278,16 +278,37 @@
     const lv = LEVELS[idx];
     begin(idx, lv);
   }
+  function saveEndless() {
+    if (!G || G.idx !== -1 || G.finished) return;
+    save.endlessSession = { version: 1, s: L.clone(G.s), history: G.history.map(L.clone), waveUsed: G.waveUsed, extraUsed: G.extraUsed };
+    persist();
+  }
+  function readEndless() {
+    const snap = save.endlessSession;
+    try {
+      const s = snap && snap.s;
+      if (snap.version !== 1 || !s || s.cols !== 6 || s.rows !== 6 || !Array.isArray(s.cells) || s.cells.length !== 36 ||
+          !Number.isFinite(s.score) || !Number.isFinite(s.seed) || !Array.isArray(s.queue) || s.queue.length !== 2 ||
+          !Array.isArray(s.goals) || !Array.isArray(s.dist) || !s.made) throw new Error('Invalid saved ocean');
+      const state = L.clone(s); state.movesLeft = Infinity;
+      const history = (snap.history || []).slice(-12).map((h) => { const c = L.clone(h); c.movesLeft = Infinity; return c; });
+      return { s: state, history, waveUsed: !!snap.waveUsed, extraUsed: !!snap.extraUsed };
+    } catch (e) { delete save.endlessSession; persist(); return null; }
+  }
+  window.addEventListener('pagehide', saveEndless);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveEndless(); });
   function startEndless() {
     const lv = { cols: 6, rows: 6, dist: [62, 26, 9, 3], wild: 0.035, moves: null, goals: [], endless: true };
-    begin(-1, lv);
+    begin(-1, lv, readEndless());
   }
-  function begin(idx, lv) {
+  function begin(idx, lv, restored) {
     if (Ads()) Ads().hideBanner();
     hideModal();
     const seed = (Math.random() * 4294967296) >>> 0;
-    const s = L.newGame(lv, seed);
+    const s = restored ? restored.s : L.newGame(lv, seed);
     G = { idx, lv, s, disp: s.cells.slice(), pops: {}, history: [], busy: false, hover: -1, mode: null, extraUsed: false, waveUsed: false, coinsWon: 0, ghostT: now() };
+    if (restored) { G.history = restored.history; G.waveUsed = restored.waveUsed; G.extraUsed = restored.extraUsed; }
+    saveEndless();
     show('game');
     $('lvl-label').textContent = idx < 0 ? t('endlessTitle') : t('level');
     $('lvl-num').textContent = idx < 0 ? '' : idx + 1;
@@ -310,6 +331,7 @@
     const queue = tips.filter((k) => !save.tips[k]);
     const nextTip = () => { if (queue.length) showTip(queue.shift(), nextTip); };
     nextTip();
+    if (restored && s.over) finishEndless();
   }
 
   function renderHud() {
@@ -670,6 +692,7 @@
     const before = s.cells.slice();
     const goalBefore = s.goals.map((g) => g.have);
     const res = L.place(s, i);
+    saveEndless();
     G.disp = before;
     G.disp[i] = res.placed;
     G.pops[i] = now();
@@ -747,7 +770,7 @@
       box.appendChild(el);
     });
   }
-  function spend(id) { save.boosters[id] = Math.max(0, (save.boosters[id] || 0) - 1); persist(); }
+  function spend(id) { save.boosters[id] = Math.max(0, (save.boosters[id] || 0) - 1); saveEndless(); persist(); }
   function boosterPress(id, locked) {
     if (!G || G.busy || G.s.over) return;
     if (locked) { Sound.nope(); return; }
@@ -860,6 +883,9 @@
     endEndless(rec);
   }
   function endEndless() {
+    if (G.finished) return;
+    G.finished = true;
+    delete save.endlessSession;
     const s = G.s;
     const rec = s.score > save.endlessBest;
     if (rec) save.endlessBest = s.score;
@@ -937,16 +963,18 @@
           if (full) {
             G.waveUsed = true;
             Sound.wave(); FX.wave();
+            const removed = L.wave(s, 8);
+            if (s.movesLeft !== Infinity && s.movesLeft <= 0) L.addMoves(s, 5);
+            saveEndless();
             await wait(450);
             if (G !== sess) return;
-            const removed = L.wave(s, 8);
             removed.forEach((i) => { const c = cellCenter(i); FX.bubbles(c.x, c.y, '#bff3ff', 5); });
-            if (s.movesLeft !== Infinity && s.movesLeft <= 0) L.addMoves(s, 5);
           } else {
             G.extraUsed = true;
             L.addMoves(s, 5);
           }
           G.disp = s.cells.slice();
+          saveEndless();
           renderHud();
         };
       }
@@ -1004,7 +1032,15 @@
     hideModal();
     if (Ads() && sess) await Ads().levelFinished(sess.idx < 0 ? 99 : sess.idx + 1);
   }
-  $('back').addEventListener('click', () => { Sound.click(); $('shop').classList.add('hidden'); G = null; renderMenu(); });
+  function leaveLevel() {
+    Sound.click(); $('shop').classList.add('hidden'); saveEndless(); G = null; renderMenu();
+  }
+  function requestLeave() {
+    if (window.Retention.isOpen()) return;
+    if (!G || G.idx === -1 || G.s.over || !G.history.length) leaveLevel();
+    else window.Retention.confirm({ onYes: leaveLevel });
+  }
+  $('back').addEventListener('click', requestLeave);
 
   // ---------- daily reward, Android Back, Play rating ----------
   const isOpen = (id) => !$(id).classList.contains('hidden');
@@ -1025,8 +1061,7 @@
       if (isOpen('tip')) { $('tip-ok').click(); return true; }
       if (isOpen('modal')) return true; // a result window: the player picks a button
       if ($('game').classList.contains('active')) {
-        if (!G || G.s.over || !G.history.length) $('back').click();
-        else window.Retention.confirm({ onYes: () => $('back').click() });
+        requestLeave();
         return true;
       }
       return false;
