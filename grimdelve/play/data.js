@@ -83,7 +83,7 @@
     { id: 'epic', weight: 10, mul: 2, name: { en: 'Epic', ru: 'Эпическая' } },
     { id: 'legend', weight: 2.5, mul: 3, name: { en: 'Legendary', ru: 'Легендарная' } },
   ];
-  // Mastery: a one-time card for a weapon at level 5 (x1.6 damage, fires 20% more often).
+  // Mastery: a one-time card for a weapon at level 5 (x1.4 damage, fires 20% more often).
   const MASTERY = {
     pick: { en: 'Tempered Pick', ru: 'Закалённая кирка' }, rivet: { en: 'Twin Barrels', ru: 'Двойной ствол' },
     flame: { en: 'Blue Flame', ru: 'Синее пламя' }, wisp: { en: 'Moth Queen', ru: 'Королева мотыльков' },
@@ -128,7 +128,7 @@
       double: 'Double gold', watch: 'Watch ad', cont: 'Continue', revive: 'Get back up?', reviveBtn: 'Revive', giveUp: 'No thanks',
       buy: 'Buy', owned: 'Owned', select: 'Choose', selected: 'Chosen', max: 'Max', unlockDepth: 'New depth unlocked!',
       howto: 'Drag anywhere to walk. Walk into rock to dig. Your dwarf fights on its own. Survive each layer until the lift arrives, then run to it. Dig out ember crystals for a reward.', tutorialOk: 'Got it',
-      mastery: 'Mastery', masteryDesc: 'x1.6 damage and fires 20% more often.', moreCards: 'More cards', maxed: 'Max',
+      mastery: 'Mastery', masteryDesc: 'x1.4 damage and fires 20% more often.', moreCards: 'More cards', maxed: 'Max',
       layer: 'Layer', liftArrived: 'The lift is here! Run to it!', liftLeft: 'The lift left without you…', boarding: 'Hold on…',
       objDone: 'Ember quota met! Reward!', supply: 'Supply drop!', elite: 'Elite', layerTitle: 'Layer', descend: 'Going down…',
       cavein: 'Cave-in! Watch the ceiling!', goldrush: 'Gold vein! Grab it fast!', dark: 'The lamps flicker…', horde: 'A horde is coming!', hunt: 'Elites are hunting you!',
@@ -144,7 +144,7 @@
       double: 'Удвоить золото', watch: 'Реклама', cont: 'Дальше', revive: 'Подняться снова?', reviveBtn: 'Воскреснуть', giveUp: 'Нет, спасибо',
       buy: 'Купить', owned: 'Есть', select: 'Выбрать', selected: 'Выбран', max: 'Макс', unlockDepth: 'Открыта новая глубина!',
       howto: 'Ведите пальцем в любом месте, чтобы идти. Идите в камень, чтобы копать. Гном сражается сам. Продержитесь на слое, пока не приедет подъёмник, и бегите к нему. Добывайте жар-кристаллы ради награды.', tutorialOk: 'Понятно',
-      mastery: 'Мастерство', masteryDesc: 'Урон x1.6 и срабатывает на 20% чаще.', moreCards: 'Ещё карты', maxed: 'Макс',
+      mastery: 'Мастерство', masteryDesc: 'Урон x1.4 и срабатывает на 20% чаще.', moreCards: 'Ещё карты', maxed: 'Макс',
       layer: 'Слой', liftArrived: 'Подъёмник прибыл! Бегите к нему!', liftLeft: 'Подъёмник ушёл без вас…', boarding: 'Держитесь…',
       objDone: 'Жар-кристаллы добыты! Награда!', supply: 'Ящик снабжения!', elite: 'Элита', layerTitle: 'Слой', descend: 'Спускаемся…',
       cavein: 'Обвал! Берегись камней!', goldrush: 'Золотая жила! Хватай скорее!', dark: 'Лампы гаснут…', horde: 'Идёт орда!', hunt: 'На вас охотится элита!',
