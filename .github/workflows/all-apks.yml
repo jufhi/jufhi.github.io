@@ -1,6 +1,5 @@
 name: All test APKs
 
-# Collects the latest test APK of every game into one downloadable archive.
 on:
   push:
     branches: [claude/project-thread-jjrk5b]
@@ -14,32 +13,77 @@ jobs:
   bundle:
     runs-on: ubuntu-latest
     steps:
-      - name: Download latest test APKs
+      - name: Collect and verify the current APK of every game
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          mkdir -p out work
-          while read -r branch artifact apkname; do
-            id=$(gh api "repos/$REPO/actions/artifacts?name=$artifact&per_page=100" \
-              --jq "[.artifacts[] | select(.expired==false and .workflow_run.head_branch==\"$branch\")] | sort_by(.created_at) | last | .id")
-            echo "$artifact ($branch): artifact $id"
-            gh api "repos/$REPO/actions/artifacts/$id/zip" > "work/$artifact.zip"
-            rm -rf "work/$artifact"; unzip -q "work/$artifact.zip" -d "work/$artifact"
-            apk=$(find "work/$artifact" -name '*.apk' | head -1)
-            cp "$apk" "out/$apkname.apk"
-          done <<'LIST'
-          claude/project-thread-6n61t1 twisty-orchard-test-apk TwistyOrchard
-          claude/project-thread-dzia2c frostfit-test-apk Frostfit
-          claude/project-thread-xbna39 grimdelve-test-apk Grimdelve
-          claude/project-thread-g9b2o1 tide-pairs-test-apk TidePairs
-          claude/project-thread-pqlpzx tidepool-trio-test-apk TidepoolTrio
-          claude/project-thread-i1i90w glowjar-test-apk Glowjar
-          LIST
-          ls -la out
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          from urllib.parse import quote
+          repo = os.environ['REPO']
+          games = [
+              ('TwistyOrchard', 'claude/project-thread-6n61t1', 'twisty-orchard-test-apk'),
+              ('FrostFit', 'claude/project-thread-dzia2c', 'frostfit-test-apk'),
+              ('Grimdelve', 'claude/project-thread-6ro8jt', 'grimdelve-test-apk'),
+              ('BlastDig', 'claude/project-thread-6ro8jt', 'blastdig-test-apk'),
+              ('TidePairs', 'claude/project-thread-g9b2o1', 'tide-pairs-test-apk'),
+              ('TidepoolTrio', 'claude/project-thread-pqlpzx', 'tidepool-trio-test-apk'),
+              ('Glowjar', 'claude/project-thread-i1i90w', 'glowjar-test-apk'),
+          ]
+          def api(path):
+              return subprocess.check_output(['gh', 'api', f'repos/{repo}/{path}'])
+          out = Path('out'); out.mkdir()
+          manifest = []
+          for name, branch, artifact in games:
+              head = json.loads(api('commits/' + quote(branch, safe='')))['sha']
+              artifacts = json.loads(api(f'actions/artifacts?name={artifact}&per_page=100'))['artifacts']
+              # The latest successful build can predate an unrelated change to another game.
+              # Select by branch, then verify the packaged web sources against the current tree below.
+              candidates = sorted((a for a in artifacts if not a['expired'] and a['workflow_run']['head_branch'] == branch), key=lambda a: a['created_at'], reverse=True)
+              selected = None
+              for a in candidates:
+                  run = json.loads(api(f"actions/runs/{a['workflow_run']['id']}"))
+                  if run['conclusion'] == 'success':
+                      selected = a
+                      break
+              if not selected:
+                  raise RuntimeError(f'No successful APK for {name}')
+              raw = api(f"actions/artifacts/{selected['id']}/zip")
+              digest = selected.get('digest')
+              if digest and digest != 'sha256:' + hashlib.sha256(raw).hexdigest():
+                  raise RuntimeError(f'Archive checksum mismatch: {name}')
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  assert z.testzip() is None
+                  apks = [n for n in z.namelist() if n.lower().endswith('.apk')]
+                  assert len(apks) == 1, (name, apks)
+                  apk = z.read(apks[0])
+              folder = {'TwistyOrchard': 'spinlet', 'FrostFit': 'frostfit', 'Grimdelve': 'grimdelve', 'BlastDig': 'blastdig', 'TidePairs': 'tidepairs', 'TidepoolTrio': 'tidepool', 'Glowjar': 'glowjar'}[name]
+              tree = json.loads(api(f'git/trees/{head}?recursive=1'))
+              assert not tree.get('truncated'), 'Cannot verify a truncated source tree'
+              with zipfile.ZipFile(io.BytesIO(apk)) as z:
+                  assert z.testzip() is None
+                  assert 'AndroidManifest.xml' in z.namelist()
+                  assert any(n.endswith('.dex') for n in z.namelist())
+                  for item in tree['tree']:
+                      prefix = folder + '/play/'
+                      if item['type'] != 'blob' or not item['path'].startswith(prefix):
+                          continue
+                      rel = item['path'][len(prefix):]
+                      content = z.read('assets/public/' + rel)
+                      blob = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
+                      assert blob == item['sha'], f'{name}: stale packaged source {rel}'
+              filename = name + '.apk'
+              (out / filename).write_bytes(apk)
+              manifest.append({'game': name, 'file': filename, 'sha256': hashlib.sha256(apk).hexdigest(), 'source_head': head, 'build_commit': selected['workflow_run']['head_sha'], 'run_id': selected['workflow_run']['id']})
+              print(f"Verified {filename}: {len(apk)} bytes", flush=True)
+          assert len(manifest) == 7
+          (out / 'manifest.json').write_text(json.dumps(manifest, indent=2))
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: all-games-test-apks
-          path: out/*.apk
+          name: all-seven-games-test-apks
+          path: out/*
+          if-no-files-found: error
           retention-days: 30
