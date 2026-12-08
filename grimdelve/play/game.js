@@ -5,6 +5,7 @@
   const Ads = window.GrimAds || { noAds: true, showRewarded: async () => true, runFinished: async () => {}, showBanner() {}, hideBanner() {}, onChange() {}, canBuy: () => false, hasPrivacySettings: () => false };
 
   // ---------- constants ----------
+  const C = window.GD_COLLISION;
   const T = 32; // tile size in world pixels
   const MW = 64, MH = 64;
   const EMPTY = 0, DIRT = 1, STONE = 2, HARD = 3, GOLD = 4, CRYSTAL = 5, BEDROCK = 6, CHEST = 7, EMBER = 8;
@@ -20,6 +21,9 @@
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; }
   })());
   function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+  // Existing players who cleared the old final depth can enter the new chapter.
+  while (save.unlocked < D.DEPTHS.length && save.best[save.unlocked] && save.best[save.unlocked].won) save.unlocked++;
+  store();
   S.enabled = save.sound;
 
   let lang = save.lang || ((navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en');
@@ -211,12 +215,13 @@
   function genMap(depth, seed, layer) {
     layer = layer || 1;
     const r = A.rng(seed);
+    const profile = D.DEPTHS[depth - 1];
     const N = MW * MH;
     let g = new Uint8Array(N);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-      g[y * MW + x] = (x < 2 || y < 2 || x >= MW - 2 || y >= MH - 2) ? 1 : (r() < 0.47 ? 1 : 0);
+      g[y * MW + x] = (x < 2 || y < 2 || x >= MW - 2 || y >= MH - 2) ? 1 : (r() < (profile.density || 0.47) ? 1 : 0);
     }
-    for (let it = 0; it < 4; it++) {
+    for (let it = 0; it < (profile.smoothing || 4); it++) {
       const n = new Uint8Array(N);
       for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
         if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1) { n[y * MW + x] = 1; continue; }
@@ -330,7 +335,7 @@
       layer: 1, layerT: LAYER_TIME[1], lift: null, pod: null, podT: 40, embers: 0, objDone: false,
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
       events: ((a) => [a[0], shuffle([a[1], 'dark'])[0], shuffle(['horde', 'hunt'])[0]])(shuffle(['cavein', 'goldrush'])), // mild, medium, hard
-      event: null, eventT: 30 + Math.random() * 25, feat: null, dark: 0,
+      event: null, eventT: 30 + Math.random() * 25, feat: D.DEPTHS[depth - 1].foe || null, dark: 0,
     };
     run.stats = calcStats();
     run.player.hp = run.stats.maxHp;
@@ -348,7 +353,7 @@
     Object.assign(run, { layer: n, layerT: LAYER_TIME[n], tiles: m.tiles, hp: m.hp, flowDirty: true, flowTile: -1, lift: null, pod: null, podT: 25,
       embers: 0, objDone: false, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], rings: [], lights: [], spawnT: 2.5,
       zaps: [], rocks: [], event: null, eventT: n < LAYERS ? 22 + Math.random() * 30 : 1e9, dark: 0,
-      feat: n === 1 ? null : ['worm', 'spit', 'puff', 'bat', 'tusk', 'gloom', 'shroom'][Math.floor(Math.random() * (n === 2 ? 4 : 7))] });
+      feat: D.DEPTHS[run.di].foe || (n === 1 ? null : ['worm', 'spit', 'puff', 'bat', 'tusk', 'gloom', 'shroom'][Math.floor(Math.random() * (n === 2 ? 4 : 7))]) });
     p.x = (MW / 2) * T; p.y = (MH / 2) * T; p.inv = 2;
     document.body.classList.remove('fade'); void document.body.offsetWidth; document.body.classList.add('fade');
     setTimeout(() => document.body.classList.remove('fade'), 1200);
@@ -631,19 +636,27 @@
       }
     }
   }
-  function nearest(x, y, maxR) {
+  function nearest(x, y, maxR, visible = false) {
     let best = null, bd = maxR * maxR;
     for (const e of run.enemies) {
-      if (e.under) continue;
+      if (e.under || e.hp <= 0) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
-      if (d < bd) { bd = d; best = e; }
+      if (d < bd && (!visible || lineClear(x, y, e.x, e.y))) { bd = d; best = e; }
     }
     return best;
   }
-  function lineClear(x0, y0, x1, y1) {
-    const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 12);
-    for (let k = 1; k < n; k++) if (solidI(tileAt(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n))) return false;
-    return true;
+  function wallHit(x0, y0, x1, y1, radius = 0) {
+    return C.trace(run.tiles, MW, MH, T, x0, y0, x1, y1, radius);
+  }
+  function lineClear(x0, y0, x1, y1) { return !wallHit(x0, y0, x1, y1); }
+  function shotTargets(s, x0, y0, x1, y1, radius) {
+    const targets = [];
+    for (const e of run.enemies) {
+      if (e.hp <= 0 || e.under || (s.hit && s.hit.has(e))) continue;
+      const t = C.circleHit(x0, y0, x1, y1, e.x, e.y, e.r + radius);
+      if (t !== null && lineClear(x0, y0, e.x, e.y)) targets.push({ e, t });
+    }
+    return targets.sort((a, b) => a.t - b.t);
   }
   function pickWeighted(list) {
     let sum = 0; for (const o of list) sum += o.weight;
@@ -655,7 +668,7 @@
   // ---------- enemies ----------
   function spawnEnemy(type, x, y) {
     const b = D.ENEMIES[type];
-    const hpMul = type === 'boss' ? run.mult * 2.1 : run.mult * (1 + Math.pow(Math.min(1.2, run.t / D.RUN_TIME), 1.5) * 1.7) // slow at first, same toughness at the end;
+    const hpMul = 1.05 * (type === 'boss' ? run.mult * 2.1 : run.mult * (1 + Math.pow(Math.min(1.2, run.t / D.RUN_TIME), 1.5) * 1.7)); // slow at first, same toughness at the end;
     const e = { type, x, y, r: b.r, hp: b.hp * hpMul, max: b.hp * hpMul, speed: b.speed * (1 + 0.05 * run.di) * (0.9 + Math.random() * 0.2),
       dmg: b.dmg * (1.15 + 0.25 * run.di + 0.25 * run.t / D.RUN_TIME), xp: b.xp, vx: 0, vy: 0, kx: 0, ky: 0, pop: 0, seed: Math.random() * 10, shoot: 1 + Math.random() * 2, fuse: -1, cd: {}, a1: 3, a2: 5, a3: 7, dash: 0, tele: 0, dcd: 1 + Math.random() * 2, under: false, heal: 2 + Math.random() * 2 };
     run.enemies.push(e);
@@ -693,7 +706,7 @@
       for (let k = 0; k < 14 + run.di * 3 + Math.floor(t / 60) * 2; k++) { const s = spawnPoint(230, 300); if (s) spawnEnemy(kinds[k % kinds.length], s.x, s.y); }
     }
     if (run.spawnT > 0 || run.enemies.length > 180) return;
-    let interval = Math.max(0.17, 1.15 - 0.95 * (t / D.RUN_TIME)) / (1 + 0.15 * run.di);
+    let interval = Math.max(0.17, 1.15 - 0.95 * (t / D.RUN_TIME)) / ((1 + 0.15 * run.di) * 1.06);
     if (run.bossSpawned) interval *= 2.2;
     if (run.lift) interval *= 0.6;
     if (run.dark) interval *= 0.7;
@@ -780,6 +793,8 @@
   }
 
   function explode(x, y, R, dmg, src) {
+    const terrain = run.tiles.slice();
+    const blastTrace = (tx, ty) => C.trace(terrain, MW, MH, T, x, y, tx, ty);
     S.play('boom', 60);
     run.shake = Math.max(run.shake, src === 'enemy' ? 4 : 7);
     flash(x, y, R * 2.2, 0.35);
@@ -790,19 +805,24 @@
     for (let k = 0; k < 8; k++) part(x, y, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, 0.9, 'rgba(90,80,70,.6)', 9, -20);
     if (src === 'enemy') {
       const p = run.player;
-      if (Math.hypot(p.x - x, p.y - y) < R + p.r) hurtPlayer(dmg * (1 + 0.25 * run.di));
+      if (Math.hypot(p.x - x, p.y - y) < R + p.r && !blastTrace(p.x, p.y)) hurtPlayer(dmg * (1 + 0.25 * run.di));
     } else {
       for (const e of run.enemies.slice()) {
         const d = Math.hypot(e.x - x, e.y - y);
-        if (d < R + e.r) hurtEnemy(e, dmg, ((e.x - x) / (d || 1)) * 120, ((e.y - y) / (d || 1)) * 120);
+        if (d < R + e.r && !blastTrace(e.x, e.y)) hurtEnemy(e, dmg, ((e.x - x) / (d || 1)) * 120, ((e.y - y) / (d || 1)) * 120);
       }
     }
-    const tr0 = Math.floor((x - R) / T), tr1 = Math.floor((x + R) / T), tc0 = Math.floor((y - R) / T), tc1 = Math.floor((y + R) / T);
-    for (let ty = tc0; ty <= tr1 + (tc1 - tr1); ty++) for (let tx = tr0; tx <= tr1; tx++) {
-      if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
-      const d = Math.hypot(tx * T + T / 2 - x, ty * T + T / 2 - y);
-      if (d < R) damageTile(ty * MW + tx, (src === 'enemy' ? 18 : dmg * 0.9) * (1 - d / R * 0.5), src === 'enemy' ? 'enemy' : 'player');
+    const targets = [];
+    const minX = Math.max(0, Math.floor((x - R) / T)), maxX = Math.min(MW - 1, Math.floor((x + R) / T));
+    const minY = Math.max(0, Math.floor((y - R) / T)), maxY = Math.min(MH - 1, Math.floor((y + R) / T));
+    for (let ty = minY; ty <= maxY; ty++) for (let tx = minX; tx <= maxX; tx++) {
+      const i = ty * MW + tx, cx = tx * T + T / 2, cy = ty * T + T / 2;
+      const d = Math.hypot(cx - x, cy - y);
+      if (d >= R || terrain[i] === EMPTY) continue;
+      const hit = blastTrace(cx, cy);
+      if (!hit || hit.i === i) targets.push([i, d]);
     }
+    for (const [i, d] of targets) damageTile(i, (src === 'enemy' ? 18 : dmg * 0.9) * (1 - d / R * 0.5), src === 'enemy' ? 'enemy' : 'player');
   }
 
   function updateEnemies(dt) {
@@ -970,7 +990,7 @@
         w.t = s.cd * st.cd;
       } else if (w.id === 'rivet') {
         if (w.t > 0) continue;
-        const tg = nearest(p.x, p.y, 300);
+        const tg = nearest(p.x, p.y, 300, true);
         if (!tg) { w.t = 0.1; continue; }
         const base = Math.atan2(tg.y - p.y, tg.x - p.x);
         for (let k = 0; k < s.count; k++) {
@@ -980,7 +1000,7 @@
         S.play('shoot', 60);
         w.t = s.cd * st.cd;
       } else if (w.id === 'flame') {
-        const tg = nearest(p.x, p.y, s.range + 30);
+        const tg = nearest(p.x, p.y, s.range + 30, true);
         const want = tg ? Math.atan2(tg.y - p.y, tg.x - p.x) : Math.atan2(p.fy, p.fx);
         let da = want - w.aim; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283;
         w.aim += da * Math.min(1, dt * 10);
@@ -988,7 +1008,8 @@
         if (!w.on) continue;
         for (let k = 0; k < 3; k++) {
           const a = w.aim + (Math.random() - 0.5) * s.arc * 1.6, sp2 = s.range * (2 + Math.random() * 1.5);
-          part(p.x + Math.cos(w.aim) * 10, p.y + Math.sin(w.aim) * 10, Math.cos(a) * sp2, Math.sin(a) * sp2, 0.32, Math.random() < 0.5 ? '#ff7a2a' : '#ffd24a', 4 + Math.random() * 4, -30, true);
+          part(p.x, p.y, Math.cos(a) * sp2, Math.sin(a) * sp2, 0.32, Math.random() < 0.5 ? '#ff7a2a' : '#ffd24a', 4 + Math.random() * 4, -30, true);
+          run.parts[run.parts.length - 1].blockedByWalls = true;
         }
         if (w.t > 0) continue;
         w.t = s.cd * st.cd;
@@ -996,26 +1017,28 @@
           const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
           if (d > s.range + e.r) continue;
           let da2 = Math.atan2(dy, dx) - w.aim; while (da2 > Math.PI) da2 -= 6.283; while (da2 < -Math.PI) da2 += 6.283;
-          if (Math.abs(da2) < s.arc || d < e.r + 14) hurtEnemy(e, s.dmg, 0, 0);
+          if ((Math.abs(da2) < s.arc || d < e.r + 14) && lineClear(p.x, p.y, e.x, e.y)) hurtEnemy(e, s.dmg, 0, 0);
         }
-        damageTile(tileAt(p.x + Math.cos(w.aim) * 30, p.y + Math.sin(w.aim) * 30), s.dmg * 0.6, 'player');
+        const wall = wallHit(p.x, p.y, p.x + Math.cos(w.aim) * s.range, p.y + Math.sin(w.aim) * s.range);
+        if (wall) damageTile(wall.i, s.dmg * 0.6, 'player');
       } else if (w.id === 'wisp') {
         w.ang += dt * 3.3;
         w.pos = [];
         for (let k = 0; k < s.count; k++) {
           const a = w.ang + (k / s.count) * 6.283;
           const x = p.x + Math.cos(a) * s.radius, y = p.y + Math.sin(a) * s.radius;
+          if (!lineClear(p.x, p.y, x, y)) continue;
           w.pos.push([x, y]);
           for (const e of run.enemies) {
             if ((e.cd.wisp || 0) > 0) continue;
-            if (Math.abs(e.x - x) < e.r + 10 && Math.abs(e.y - y) < e.r + 10) { e.cd.wisp = 0.45; hurtEnemy(e, s.dmg, (e.x - p.x) * 0.8, (e.y - p.y) * 0.8); }
+            if (Math.abs(e.x - x) < e.r + 10 && Math.abs(e.y - y) < e.r + 10 && lineClear(x, y, e.x, e.y)) { e.cd.wisp = 0.45; hurtEnemy(e, s.dmg, (e.x - p.x) * 0.8, (e.y - p.y) * 0.8); }
           }
         }
       } else if (w.id === 'dyna') {
         if (w.t > 0) continue;
         w.t = s.cd * st.cd;
         for (let k = 0; k < s.count; k++) {
-          const near = run.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 230);
+          const near = run.enemies.filter((e) => e.hp > 0 && !e.under && Math.hypot(e.x - p.x, e.y - p.y) < 230 && lineClear(p.x, p.y, e.x, e.y));
           let tx, ty;
           if (near.length) { const e = near[Math.floor(Math.random() * near.length)]; tx = e.x; ty = e.y; }
           else { const a = Math.random() * 6.28; tx = p.x + Math.cos(a) * 90; ty = p.y + Math.sin(a) * 90; }
@@ -1030,11 +1053,11 @@
         run.shots.push({ kind: 'ring', x: p.x, y: p.y, r: 10, max: s.radius, life: 0.35 });
         for (const e of run.enemies.slice()) {
           const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-          if (d < s.radius + e.r) hurtEnemy(e, s.dmg, (dx / d) * 260, (dy / d) * 260);
+          if (d < s.radius + e.r && lineClear(p.x, p.y, e.x, e.y)) hurtEnemy(e, s.dmg, (dx / d) * 260, (dy / d) * 260);
         }
       } else if (w.id === 'bolt') {
         if (w.t > 0) continue;
-        let tg = nearest(p.x, p.y, 260);
+        let tg = nearest(p.x, p.y, 260, true);
         if (!tg) { w.t = 0.15; continue; }
         w.t = s.cd * st.cd;
         const hit = new Set(), pts = [[p.x, p.y - 8]];
@@ -1042,7 +1065,7 @@
           hit.add(tg); pts.push([tg.x, tg.y]);
           hurtEnemy(tg, s.dmg * (j ? 0.85 : 1), 0, 0);
           let nb = null, bd = 140 * 140;
-          for (const e of run.enemies) { if (hit.has(e) || e.under || e.hp <= 0) continue; const d = (e.x - tg.x) ** 2 + (e.y - tg.y) ** 2; if (d < bd) { bd = d; nb = e; } }
+          for (const e of run.enemies) { if (hit.has(e) || e.under || e.hp <= 0) continue; const d = (e.x - tg.x) ** 2 + (e.y - tg.y) ** 2; if (d < bd && lineClear(tg.x, tg.y, e.x, e.y)) { bd = d; nb = e; } }
           tg = nb;
         }
         run.zaps.push({ pts, life: 0.18 });
@@ -1051,7 +1074,7 @@
       } else if (w.id === 'spikes') {
         if (w.t > 0) continue;
         w.t = s.cd * st.cd;
-        run.shots.push({ kind: 'spike', x: p.x - p.fx * 10, y: p.y - p.fy * 10 + 4, r: s.radius, life: s.life, max: s.life, dmg: s.dmg, seed: Math.random() * 100 });
+        run.shots.push({ kind: 'spike', x: p.x, y: p.y, r: s.radius, life: s.life, max: s.life, dmg: s.dmg, seed: Math.random() * 100 });
       }
     }
   }
@@ -1061,39 +1084,51 @@
     for (let n = run.shots.length - 1; n >= 0; n--) {
       const s = run.shots[n];
       let dead = false;
-      if (s.kind === 'pick') {
-        s.spin += dt * 18;
-        if (!s.back) {
+      if (s.kind === 'pick' || s.kind === 'rivet') {
+        const pick = s.kind === 'pick', x0 = s.x, y0 = s.y;
+        let dx = s.vx * dt, dy = s.vy * dt;
+        if (pick) {
+          s.spin += dt * 18;
+          if (!(s.hit instanceof Set)) s.hit = new Set();
+          if (s.back) {
+            const d = Math.hypot(p.x - x0, p.y - y0);
+            if (d < 16) { run.shots.splice(n, 1); continue; }
+            const step = Math.min(d, 400 * dt);
+            dx = (p.x - x0) / d * step; dy = (p.y - y0) / d * step;
+          }
+        }
+        const wall = wallHit(x0, y0, x0 + dx, y0 + dy, pick ? 8 : 3);
+        const x1 = wall ? wall.x : x0 + dx, y1 = wall ? wall.y : y0 + dy;
+        // Resolve enemies only along the unobstructed segment, before changing terrain.
+        const targets = shotTargets(s, x0, y0, x1, y1, pick ? 10 : 3);
+        s.x = x1; s.y = y1;
+        for (const { e, t } of targets) {
+          if (pick) s.hit.add(e);
+          hurtEnemy(e, s.dmg, s.vx * (pick ? 0.15 : 0.08), s.vy * (pick ? 0.15 : 0.08));
+          if (!pick) { s.x = x0 + (x1 - x0) * t; s.y = y0 + (y1 - y0) * t; dead = true; break; }
+        }
+        if (wall && !dead) {
+          if (pick && s.back) dead = true; // returning picks cannot cut across a corner
+          else {
+            damageTile(wall.i, s.dmg * 0.9 * (pick ? run.stats.mine / 24 : 1), 'player');
+            if (pick) { s.back = true; s.hit.clear(); } else dead = true;
+          }
+        }
+        if (!pick || !s.back) {
           s.life -= dt;
-          const i = tileAt(s.x + s.vx * dt, s.y + s.vy * dt);
-          if (solidI(i)) { damageTile(i, s.dmg * 0.9 * (run.stats.mine / 24), 'player'); s.back = true; s.hit.clear(); }
-          else { s.x += s.vx * dt; s.y += s.vy * dt; }
-          if (s.life <= 0) { s.back = true; s.hit.clear(); }
-        } else {
-          const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy) || 1;
-          s.x += (dx / d) * 400 * dt; s.y += (dy / d) * 400 * dt;
-          if (d < 16) dead = true;
+          if (s.life <= 0) { if (pick) { s.back = true; s.hit.clear(); } else dead = true; }
         }
-        for (const e of run.enemies) {
-          if (s.hit.has(e)) continue;
-          if (Math.abs(e.x - s.x) < e.r + 10 && Math.abs(e.y - s.y) < e.r + 10) { s.hit.add(e); hurtEnemy(e, s.dmg, s.vx * 0.15, s.vy * 0.15); }
-        }
-      } else if (s.kind === 'rivet') {
-        s.life -= dt;
-        s.x += s.vx * dt; s.y += s.vy * dt;
-        const i = tileAt(s.x, s.y);
-        if (solidI(i)) { damageTile(i, s.dmg * 0.9, 'player'); dead = true; }
-        else for (const e of run.enemies) {
-          if (Math.abs(e.x - s.x) < e.r + 3 && Math.abs(e.y - s.y) < e.r + 3) { hurtEnemy(e, s.dmg, s.vx * 0.08, s.vy * 0.08); dead = true; break; }
-        }
-        if (s.life <= 0) dead = true;
       } else if (s.kind === 'dyna') {
         if (s.t < s.dur) {
-          s.t += dt;
-          const k = Math.min(1, s.t / s.dur);
-          s.x = s.sx + (s.tx - s.sx) * k; s.y = s.sy + (s.ty - s.sy) * k - Math.sin(k * Math.PI) * 40;
+          s.t = Math.min(s.dur, s.t + dt);
+          const k = s.t / s.dur;
+          const x = s.sx + (s.tx - s.sx) * k, y = s.sy + (s.ty - s.sy) * k;
+          const wall = wallHit(s.x, s.y, x, y, 4);
+          s.x = wall ? wall.x : x; s.y = wall ? wall.y : y;
+          if (wall) s.t = s.dur; // land on this side of the obstruction
+          s.height = wall ? 0 : Math.sin(k * Math.PI) * 40;
         } else {
-          s.fuse -= dt;
+          s.height = 0; s.fuse -= dt;
           if (Math.random() < 0.6) part(s.x + 2, s.y - 10, (Math.random() - 0.5) * 40, -60, 0.25, '#ffe58a', 2, 0, true);
           if (s.fuse <= 0) { explode(s.x, s.y, s.radius, s.dmg, 'player'); dead = true; }
         }
@@ -1104,7 +1139,7 @@
         s.life -= dt;
         for (const e of run.enemies) {
           if (e.under || (e.cd.spike || 0) > 0 || D.ENEMIES[e.type].fly) continue;
-          if (Math.abs(e.x - s.x) < s.r + e.r * 0.5 && Math.abs(e.y - s.y) < s.r * 0.7 + e.r * 0.5) { e.cd.spike = 0.4; hurtEnemy(e, s.dmg, 0, 0); }
+          if (Math.abs(e.x - s.x) < s.r + e.r * 0.5 && Math.abs(e.y - s.y) < s.r * 0.7 + e.r * 0.5 && lineClear(s.x, s.y, e.x, e.y)) { e.cd.spike = 0.4; hurtEnemy(e, s.dmg, 0, 0); }
         }
         if (s.life <= 0) dead = true;
       }
@@ -1112,9 +1147,13 @@
     }
     for (let n = run.foes.length - 1; n >= 0; n--) {
       const f = run.foes[n];
-      f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt;
-      let dead = f.life <= 0 || solidI(tileAt(f.x, f.y));
-      if (!dead && Math.hypot(f.x - p.x, f.y - p.y) < p.r + 5) { hurtPlayer(f.dmg); dead = true; }
+      f.life -= dt;
+      const wall = wallHit(f.x, f.y, f.x + f.vx * dt, f.y + f.vy * dt, 4);
+      const x = wall ? wall.x : f.x + f.vx * dt, y = wall ? wall.y : f.y + f.vy * dt;
+      const hitPlayer = C.circleHit(f.x, f.y, x, y, p.x, p.y, p.r + 5) !== null && lineClear(f.x, f.y, p.x, p.y);
+      let dead = f.life <= 0 || !!wall;
+      if (f.life > 0 && hitPlayer) { hurtPlayer(f.dmg); dead = true; }
+      f.x = x; f.y = y;
       if (dead) run.foes.splice(n, 1);
     }
   }
@@ -1193,6 +1232,7 @@
     for (let n = run.parts.length - 1; n >= 0; n--) {
       const q = run.parts[n];
       q.life -= dt; if (q.life <= 0) { run.parts.splice(n, 1); continue; }
+      if (q.blockedByWalls && wallHit(q.x, q.y, q.x + q.vx * dt, q.y + q.vy * dt, q.size / 2)) { run.parts.splice(n, 1); continue; }
       q.x += q.vx * dt; q.y += q.vy * dt; q.vy += q.grav * dt;
       const f = Math.pow(0.05, dt); q.vx *= f; q.vy *= f;
     }
@@ -1500,7 +1540,7 @@
     if (R.shots) for (const s of R.shots) {
       if (s.kind === 'pick') draw(B.pick[turn(s.spin)], s.x, s.y);
       else if (s.kind === 'rivet') draw(B.rivet[turn(s.ang)], s.x, s.y);
-      else if (s.kind === 'dyna') draw(B.dyna[turn(s.t < s.dur ? s.t * 12 : 0)], s.x, s.y);
+      else if (s.kind === 'dyna') draw(B.dyna[turn(s.t < s.dur ? s.t * 12 : 0)], s.x, s.y - (s.height || 0));
       else if (s.kind === 'ring') {
         c.fillStyle = 'rgba(255,220,140,' + (s.life / 0.35) * 0.8 + ')';
         pxRing(X(s.x), Y(s.y), s.r * ps, s.r * 0.8 * ps, 3);

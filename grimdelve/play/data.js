@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  // Each depth is one run: survive RUN_TIME seconds, then beat the boss.
+  // Each depth is a four-layer run. Later biomes vary cave shape and enemy mix.
   const DEPTHS = [
     { id: 1, name: { en: 'Clay Burrows', ru: 'Глиняные норы' }, floor: '#3b2b20', dirt: '#7a5536', stone: '#5e544c', hard: '#3e3934', accent: '#e7a75b', fog: [10, 6, 4] },
     { id: 2, name: { en: 'Frost Hollows', ru: 'Ледяные пустоты' }, floor: '#1d2a37', dirt: '#55789a', stone: '#43596e', hard: '#2b3848', accent: '#9fe3ff', fog: [3, 6, 12] },
@@ -10,6 +10,12 @@
     { id: 4, name: { en: 'Magma Veins', ru: 'Магмовые жилы' }, floor: '#2b1612', dirt: '#7a3524', stone: '#56302a', hard: '#361d1a', accent: '#ff8a3d', fog: [14, 4, 2] },
     { id: 5, name: { en: 'Crystal Halls', ru: 'Кристальные залы' }, floor: '#211a33', dirt: '#594378', stone: '#463c60', hard: '#2c2643', accent: '#e59bff', fog: [8, 4, 14] },
     { id: 6, name: { en: 'The Hollow Heart', ru: 'Пустое Сердце' }, floor: '#141319', dirt: '#3a3946', stone: '#2c2b35', hard: '#1c1b22', accent: '#ff5d6c', fog: [6, 2, 4] },
+    { id: 7, name: { en: 'Drowned Galleries', ru: 'Затопленные штольни' }, floor: '#102b32', dirt: '#39787b', stone: '#315860', hard: '#203d48', accent: '#72efd4', fog: [2, 9, 12], density: 0.46, smoothing: 3, foe: 'spit' },
+    { id: 8, name: { en: 'Iron Labyrinth', ru: 'Железный лабиринт' }, floor: '#30231d', dirt: '#8c5838', stone: '#695344', hard: '#403631', accent: '#ffc078', fog: [10, 5, 2], density: 0.49, smoothing: 3, foe: 'golem' },
+    { id: 9, name: { en: 'Spore Cathedral', ru: 'Споровый собор' }, floor: '#1b2d25', dirt: '#477a58', stone: '#355f53', hard: '#244239', accent: '#c4fa8a', fog: [5, 12, 7], density: 0.46, smoothing: 5, foe: 'shroom' },
+    { id: 10, name: { en: 'Storm Vaults', ru: 'Грозовые своды' }, floor: '#20213b', dirt: '#626798', stone: '#474f7a', hard: '#2e3354', accent: '#a5bfff', fog: [5, 5, 15], density: 0.48, smoothing: 4, foe: 'gloom' },
+    { id: 11, name: { en: 'Obsidian Rift', ru: 'Обсидиановый разлом' }, floor: '#251b2a', dirt: '#694057', stone: '#4d354e', hard: '#322538', accent: '#ff8ec4', fog: [12, 3, 10], density: 0.49, smoothing: 2, foe: 'tusk' },
+    { id: 12, name: { en: 'The Deep Anvil', ru: 'Наковальня бездны' }, floor: '#211d20', dirt: '#725653', stone: '#564648', hard: '#382d35', accent: '#ffe28a', fog: [12, 6, 3], density: 0.48, smoothing: 5, foe: 'worm' },
   ];
 
   const DWARVES = [
@@ -30,7 +36,7 @@
   // Weapons have 5 levels. lv() returns the stats for a level (1..5).
   const WEAPONS = {
     pick: { icon: 'pick', name: { en: 'Boomerang Pick', ru: 'Кирка-бумеранг' },
-      desc: { en: 'Flies out, cuts through foes and rock, comes back.', ru: 'Летит, режет врагов и камень, возвращается.' },
+      desc: { en: 'Cuts through foes, chips the first wall and returns.', ru: 'Пронзает врагов, ударяет в первую стену и возвращается.' },
       up: { en: ['', '+Damage', '+1 pick', '+Damage', '+1 pick'], ru: ['', '+урон', '+1 кирка', '+урон', '+1 кирка'] },
       lv: (l) => ({ cd: 1.35, dmg: [14, 19, 19, 26, 26][l - 1], count: [1, 1, 2, 2, 3][l - 1] }) },
     rivet: { icon: 'rivet', name: { en: 'Rivet Gun', ru: 'Клёпочник' },
