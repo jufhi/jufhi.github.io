@@ -23,6 +23,7 @@ jobs:
         run: |
           node grimdelve/tools/test-collision.cjs
           node grimdelve/tools/test-session.cjs
+          node grimdelve/tools/test-economy.cjs
 
       - uses: actions/setup-java@v4
         with:
