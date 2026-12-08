@@ -5,6 +5,9 @@
     const data = Object.assign({}, run, {
       bossIndex: run.boss ? run.enemies.indexOf(run.boss) : -1,
       boss: null, flow: undefined, flowDirty: true, flowT: 0, flowTile: -1,
+      shots: (run.shots || []).map((s) => s.kind === 'pick' ? Object.assign({}, s, {
+        hit: undefined, hitIndices: Array.from(s.hit instanceof Set ? s.hit : []).map((e) => run.enemies.indexOf(e)).filter((i) => i >= 0),
+      }) : s),
     });
     return JSON.stringify({ version: 1, run: data }, (key, value) => {
       if (value instanceof Uint8Array) return { snapshotType: 'u8', data: Array.from(value) };
@@ -32,6 +35,10 @@
       r.flow = new Float32Array(cells); r.flowDirty = true; r.flowT = 0; r.flowTile = -1;
       r.boss = r.bossIndex >= 0 ? r.enemies[r.bossIndex] || null : null;
       delete r.bossIndex;
+      for (const s of r.shots || []) if (s.kind === 'pick') {
+        s.hit = new Set((s.hitIndices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < r.enemies.length).map((i) => r.enemies[i]));
+        delete s.hitIndices;
+      }
       return r;
     } catch (e) { return null; }
   }
