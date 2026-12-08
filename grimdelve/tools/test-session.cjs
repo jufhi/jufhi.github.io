@@ -7,4 +7,12 @@ assert.equal(restored.player.hp,73);assert.equal(restored.hp[0],Infinity);assert
 assert.equal(Snapshot.decode('broken',2,6),null);
 assert.equal(Snapshot.decode(Snapshot.encode({...run,over:true}),2,6),null);
 assert.equal(Snapshot.decode(Snapshot.encode(run),3,6),null);
+run.shots = [{kind:'pick',hit:new Set([boss]),x:1,y:1,back:true}];
+const flying = Snapshot.decode(Snapshot.encode(run),2,12);
+assert(flying.shots[0].hit instanceof Set);
+assert(flying.shots[0].hit.has(flying.enemies[0]), 'restored pick must remember the same enemy object');
+assert.equal(flying.shots[0].hit.size,1);
+const legacy = JSON.parse(Snapshot.encode(run));delete legacy.run.shots[0].hitIndices;legacy.run.shots[0].hit={};
+assert(Snapshot.decode(JSON.stringify(legacy),2,12).shots[0].hit instanceof Set);
+assert(Snapshot.decode(Snapshot.encode({...run,depth:12}),2,12));
 console.log('PASS typed arrays, infinite tile durability, boss identity, pending choice, invalid snapshots');
