@@ -62,6 +62,7 @@ jobs:
               folder = {'TwistyOrchard': 'spinlet', 'FrostFit': 'frostfit', 'Grimdelve': 'grimdelve', 'BlastDig': 'blastdig', 'TidePairs': 'tidepairs', 'TidepoolTrio': 'tidepool', 'Glowjar': 'glowjar'}[name]
               tree = json.loads(api(f'git/trees/{head}?recursive=1'))
               assert not tree.get('truncated'), 'Cannot verify a truncated source tree'
+              checked = []
               with zipfile.ZipFile(io.BytesIO(apk)) as z:
                   assert z.testzip() is None
                   assert 'AndroidManifest.xml' in z.namelist()
@@ -74,10 +75,12 @@ jobs:
                       content = z.read('assets/public/' + rel)
                       blob = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
                       assert blob == item['sha'], f'{name}: stale packaged source {rel}'
+                      checked.append(rel)
+              assert 'index.html' in checked and len(checked) > 1, f'{name}: missing source directory'
               filename = name + '.apk'
               (out / filename).write_bytes(apk)
               manifest.append({'game': name, 'file': filename, 'sha256': hashlib.sha256(apk).hexdigest(), 'source_head': head, 'build_commit': selected['workflow_run']['head_sha'], 'run_id': selected['workflow_run']['id']})
-              print(f"Verified {filename}: {len(apk)} bytes", flush=True)
+              print(f"Verified {filename}: {len(apk)} bytes, {len(checked)} source files", flush=True)
           assert len(manifest) == 7
           (out / 'manifest.json').write_text(json.dumps(manifest, indent=2))
           PY
