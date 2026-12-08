@@ -5,13 +5,13 @@
   const Ads = window.GrimAds || { noAds: true, showRewarded: async () => true, runFinished: async () => {}, showBanner() {}, hideBanner() {}, onChange() {}, canBuy: () => false, hasPrivacySettings: () => false };
 
   // ---------- constants ----------
-  const C = window.GD_COLLISION;
+  const C = window.GD_COLLISION, E = window.GD_ECONOMY;
   const T = 32; // tile size in world pixels
   const MW = 64, MH = 64;
-  const EMPTY = 0, DIRT = 1, STONE = 2, HARD = 3, GOLD = 4, CRYSTAL = 5, BEDROCK = 6, CHEST = 7, EMBER = 8;
+  const EMPTY = 0, DIRT = 1, STONE = 2, HARD = 3, GOLD = 4, CRYSTAL = 5, BEDROCK = 6, CHEST = 7, EMBER = 8, IRON = 9;
   const LAYERS = 4, LAYER_TIME = [0, 95, 95, 95, 50], LIFT_TIME = 40, EMBER_GOAL = 5;
   const sealed = (t) => t === BEDROCK || t === CHEST || t === EMBER; // foes can't chew these
-  const TILE_HP = [0, 10, 22, 45, 22, 22, Infinity, 6, 30];
+  const TILE_HP = [0, 10, 22, 45, 22, 22, Infinity, 6, 30, 28];
   const MAX_WEAPONS = 4, MAX_PERKS = 4;
   const PRIVACY_URL = 'https://jufhi.github.io/grimdelve/privacy-policy.html';
 
@@ -21,6 +21,7 @@
     try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; }
   })());
   function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+  save.resources = E.bag(save.resources);
   // Existing players who cleared the old final depth can enter the new chapter.
   while (save.unlocked < D.DEPTHS.length && save.best[save.unlocked] && save.best[save.unlocked].won) save.unlocked++;
   store();
@@ -215,7 +216,7 @@
   function genMap(depth, seed, layer) {
     layer = layer || 1;
     const r = A.rng(seed);
-    const profile = D.DEPTHS[depth - 1];
+    const profile = D.DEPTHS[depth - 1], supply = E.plan(save, depth, D.FORGE);
     const N = MW * MH;
     let g = new Uint8Array(N);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
@@ -268,12 +269,13 @@
       }
     }
     for (let k = 0; k < 26; k++) vein(GOLD, 3 + Math.floor(r() * 4));
-    for (let k = 0; k < 16; k++) vein(CRYSTAL, 2 + Math.floor(r() * 3));
+    for (let k = 0; k < supply.crystalVeins; k++) vein(CRYSTAL, 2 + Math.floor(r() * 3));
+    for (let k = 0; k < supply.ironVeins; k++) vein(IRON, 3 + Math.floor(r() * 3));
     for (let k = 0, placed = 0; k < 400 && placed < 6; k++) {
       const x = 2 + Math.floor(r() * (MW - 4)), y = 2 + Math.floor(r() * (MH - 4));
       if (isRock(y * MW + x) && Math.hypot(x - cx, y - cy) > 9) { tiles[y * MW + x] = CHEST; placed++; }
     }
-    for (let k = 0, placed = 0; k < 600 && placed < 10; k++) { // ember crystals for the layer objective
+    for (let k = 0, placed = 0; k < 900 && placed < supply.emberNodes; k++) { // ember crystals for the layer objective
       const x = 3 + Math.floor(r() * (MW - 6)), y = 3 + Math.floor(r() * (MH - 6)), d = Math.hypot(x - cx, y - cy);
       if (isRock(y * MW + x) && d > 5 && d < 22) { tiles[y * MW + x] = EMBER; placed++; }
     }
@@ -294,7 +296,8 @@
     if (!save.activeRun) return false;
     const restored = window.RunSnapshot.decode(save.activeRun, MW * MH, D.DEPTHS.length);
     if (!restored) { clearCheckpoint(); return false; }
-    run = restored;
+    run = restored; run.cargo = E.bag(run.cargo);
+    run.stats = calcStats();
     input.x = input.y = 0; input.joyId = null; input.keys = {};
     return true;
   }
@@ -307,17 +310,18 @@
   const dwarfById = (id) => D.DWARVES.find((d) => d.id === id) || D.DWARVES[0];
 
   function calcStats() {
-    const f = save.forge, p = run.perks, cls = dwarfById(run.dwarf).bonus;
+    const f = save.forge, p = run.perks, cls = dwarfById(run.dwarf).bonus, bonus = E.bonuses(f);
     return {
-      maxHp: Math.round((100 + 15 * (f.hp || 0) + (cls.hp || 0)) * (1 + 0.2 * (p.beard || 0))),
+      maxHp: Math.round((100 + bonus.maxHp + 15 * (f.hp || 0) + (cls.hp || 0)) * (1 + 0.2 * (p.beard || 0))),
       might: 1 + 0.06 * (f.might || 0) + 0.12 * (p.might || 0) + (cls.might || 0),
       cd: Math.max(0.55, 1 - 0.08 * (p.gear || 0)),
-      speed: 118 * (1 + 0.04 * (f.boots || 0) + 0.08 * (p.boots || 0)),
-      mine: 24 * (1 + 0.12 * (f.pick || 0) + 0.25 * (p.hone || 0) + (cls.mine || 0)),
-      magnet: 68 * (1 + 0.1 * (f.magnet || 0) + 0.3 * (p.magnet || 0) + (cls.magnet || 0)),
+      speed: 118 * (1 + bonus.speed + 0.04 * (f.boots || 0) + 0.08 * (p.boots || 0)),
+      mine: 24 * (1 + bonus.mine + 0.12 * (f.pick || 0) + 0.25 * (p.hone || 0) + (cls.mine || 0)),
+      magnet: bonus.magnet + 68 * (1 + 0.1 * (f.magnet || 0) + 0.3 * (p.magnet || 0) + (cls.magnet || 0)),
       greed: 1 + 0.1 * (f.greed || 0) + 0.15 * (p.greed || 0),
       regen: 0.4 + 0.6 * (p.regen || 0),
-      crit: 0.08 * (p.crit || 0),
+      crit: bonus.crit + 0.08 * (p.crit || 0),
+      forgeBonus: bonus,
       armor: Math.min(0.6, 0.07 * (p.armor || 0)),
     };
   }
@@ -330,7 +334,7 @@
       depth, di: depth - 1, mult: 1 + 0.5 * (depth - 1), t: 0,
       tiles: m.tiles, hp: m.hp, flow: new Float32Array(MW * MH), flowT: 0, flowDirty: true, flowTile: -1,
       player: { x: (MW / 2) * T, y: (MH / 2) * T, r: 11, hp: 100, inv: 0, fx: 1, fy: 0, moving: false, mineT: 0, walkT: 0 },
-      dwarf: dw.id, weapons: [], perks: {}, perkPicks: {}, adReroll: 3, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
+      dwarf: dw.id, cargo: E.bag(), weapons: [], perks: {}, perkPicks: {}, adReroll: 3, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
       level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [45, 105, 165, 225, 285, 335], zaps: [], rocks: [],
       layer: 1, layerT: LAYER_TIME[1], lift: null, pod: null, podT: 40, embers: 0, objDone: false,
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
@@ -340,6 +344,8 @@
     run.stats = calcStats();
     run.player.hp = run.stats.maxHp;
     addWeapon(dw.weapon);
+    run.weapons[0].lvl = run.stats.forgeBonus.startWeapon;
+    if (run.stats.forgeBonus.startXp) gainXp(run.stats.forgeBonus.startXp);
     checkpointRun();
     return run;
   }
@@ -472,7 +478,7 @@
       } else {
         q.life -= dt;
         if (Math.hypot(p.x - q.x, p.y - q.y) < 26) {
-          const heal = Math.round(run.stats.maxHp * 0.35);
+          const heal = Math.round(run.stats.maxHp * (0.35 + (run.stats.forgeBonus?.supplyHeal || 0)));
           p.hp = Math.min(run.stats.maxHp, p.hp + heal); run.gold += 5;
           text(p.x, p.y - 24, '+' + heal, '#7dff7a', 15); S.play('chest'); ring(q.x, q.y, 60, '#9cff8a', 0.4);
           run.pod = null; run.podT = 55;
@@ -527,7 +533,7 @@
 
   function tileColor(ty) {
     const P = D.DEPTHS[run.di];
-    return ty === DIRT ? P.dirt : ty === HARD ? P.hard : ty === GOLD ? '#f2c230' : ty === CRYSTAL ? P.accent : ty === CHEST ? '#9a6233' : ty === EMBER ? '#ff7a2a' : P.stone;
+    return ty === DIRT ? P.dirt : ty === HARD ? P.hard : ty === GOLD ? '#f2c230' : ty === IRON ? E.MATERIALS.iron.color : ty === CRYSTAL ? E.MATERIALS.crystal.color : ty === CHEST ? '#9a6233' : ty === EMBER ? '#ff7a2a' : P.stone;
   }
   function chips(x, y, ty, n) {
     const col = tileColor(ty);
@@ -542,6 +548,13 @@
     S.play('crumble', 70);
     if (!drops) return;
     quest('dig', 1);
+    const material = ty === IRON ? 'iron' : ty === CRYSTAL ? 'crystal' : ty === EMBER ? 'ember' : null;
+    if (material) {
+      run.cargo = E.bag(run.cargo);
+      const amount = E.plan(save, run.depth, D.FORGE).yield[material] + (Math.random() < (run.stats.forgeBonus?.oreBonus || 0) ? 1 : 0);
+      run.cargo[material] += amount;
+      text(x, y - 24, '+' + amount + ' ' + L(E.MATERIALS[material].name), E.MATERIALS[material].color, 11);
+    }
     const gv = 1 + Math.floor((run.depth - 1) / 2);
     if (ty === GOLD) { const n = 2 + (Math.random() < 0.5 ? 1 : 0); for (let k = 0; k < n; k++) drop(x, y, 'gold', gv); }
     else if (ty === CRYSTAL) { drop(x, y, 'big', 6); drop(x, y, 'gem', 1); }
@@ -743,7 +756,7 @@
 
   function hurtEnemy(e, dmg, kx, ky) {
     if (e.hp <= 0 || e.under) return;
-    dmg *= run.stats.might;
+    dmg *= run.stats.might * (e.type === 'boss' ? 1 + (run.stats.forgeBonus?.bossDamage || 0) : 1);
     const crit = run.stats.crit && Math.random() < run.stats.crit;
     if (crit) dmg *= 3;
     if (e.type === 'tusk' && e.dash <= 0 && e.tele <= 0) dmg *= 0.6; // shell up front
@@ -786,7 +799,7 @@
     const p = run.player;
     if (p.inv > 0 || run.over) return;
     dmg *= 1 - run.stats.armor;
-    p.hp -= dmg; p.inv = 0.7; run.shake = Math.max(run.shake, 5);
+    p.hp -= dmg; p.inv = 0.7 + (run.stats.forgeBonus?.inv || 0); run.shake = Math.max(run.shake, 5);
     S.play('hurt', 120);
     window.Retention.buzz('tap');
     if (p.hp <= 0) { p.hp = 0; playerDown(); }
@@ -1264,7 +1277,7 @@
     const key = t * 128 + v * 16 + m;
     let s = sprites.walls[key];
     if (s) return s;
-    const base = sprites.tiles[t][v], P = sprites.P;
+    const base = sprites.tiles[t === IRON ? STONE : t][v], P = sprites.P;
     const up = m & 1, rt = m & 2, dn = m & 4, lf = m & 8;
     const R = 10;
     const r1 = up && lf ? R : 0, r2 = up && rt ? R : 0, r3 = dn && rt ? R : 0, r4 = dn && lf ? R : 0;
@@ -1422,6 +1435,10 @@
         if (t !== BEDROCK && hp[i] < TILE_HP[t]) {
           const f = hp[i] / TILE_HP[t];
           c.drawImage(sprites.cracks[f < 0.34 ? 2 : f < 0.67 ? 1 : 0], sx, sy, ts, ts);
+        }
+        if (t === GOLD || t === IRON || t === CRYSTAL || t === EMBER) {
+          const material = t === IRON ? 'iron' : t === CRYSTAL ? 'crystal' : t === EMBER ? 'ember' : 'gold';
+          drawOre(c, material, sx + ts / 2, sy + ts / 2, ts * .72);
         }
         if (t === CRYSTAL) glow.push([tx * T + 16, ty * T + 16, 38]);
         else if (t === EMBER) glow.push([tx * T + 16, ty * T + 16, 46 + Math.sin(time * 4 + tx) * 6]);
@@ -1708,9 +1725,11 @@
 
   // ---------- HUD ----------
   const $ = (id) => document.getElementById(id);
+  $('cargo-hud').innerHTML = Object.keys(E.MATERIALS).map(id => '<span aria-label="' + L(E.MATERIALS[id].name) + '">' + resourceIcon(id) + '<b id="cargo-' + id + '">0</b></span>').join('');
   const hudCache = {};
   function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
   function setWidth(id, f) { const v = Math.round(Math.max(0, Math.min(1, f)) * 1000) / 10 + '%'; if (hudCache[id] !== v) { hudCache[id] = v; $(id).style.width = v; } }
+  function compactCount(n) { return n < 10000 ? String(n) : new Intl.NumberFormat(lang, {notation:'compact',maximumFractionDigits:1}).format(n); }
   function fmtTime(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   function updateHud() {
     if (!run) return;
@@ -1726,7 +1745,8 @@
     setText('embertext', Math.min(run.embers, EMBER_GOAL) + '/' + EMBER_GOAL);
     const ec = run.objDone ? 'done' : '';
     if (hudCache.ec !== ec) { hudCache.ec = ec; $('embertext').className = ec; }
-    setText('goldnow', String(Math.floor(run.gold)));
+    setText('goldnow', compactCount(Math.floor(run.gold)));
+    for (const id in E.MATERIALS) setText('cargo-' + id, compactCount((run.cargo || {})[id] || 0));
     if (run.boss) setWidth('bossfill', run.boss.hp / run.boss.max);
     const lk = run.weapons.map((w) => w.id + w.lvl + (w.oc ? '*' : '')).join() + '|' + Object.keys(run.perkPicks).map((k) => k + run.perkPicks[k]).join();
     if (hudCache.load !== lk) {
@@ -1745,13 +1765,14 @@
   let toastTimer = 0;
   function toast(s) {
     const el = $('toast'); el.textContent = s; el.classList.add('show');
+    if (!modal.classList.contains('hidden')) { let note = card.querySelector('.modal-note'); if (!note) { note = document.createElement('div'); note.className = 'modal-note'; card.prepend(note); } note.textContent = s; el.classList.remove('show'); }
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
   // ---------- modal ----------
   const modal = $('modal'), card = $('modalcard');
-  function openModal(html) { card.innerHTML = html; modal.classList.remove('hidden'); card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
-  function closeModal() { modal.classList.add('hidden'); card.innerHTML = ''; }
+  function openModal(html) { document.body.classList.add('modal-open'); $('toast').classList.remove('show'); card.innerHTML = html; modal.classList.remove('hidden'); card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
+  function closeModal() { document.body.classList.remove('modal-open'); modal.classList.add('hidden'); card.innerHTML = ''; }
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
   function rollRarity(min) {
@@ -1810,9 +1831,15 @@
     return h + '</div>';
   }
   function openLevelUp(kind, keep, restoring) {
+    const choices = restoring && run.choice ? run.choice.options : buildChoices(3, kind === 'chest' ? 2 : 0);
+    if (choices.every(o => o.kind === 'heal')) {
+      // Once the loadout is complete there is no choice to make: keep the fight running.
+      run.player.hp = Math.min(run.stats.maxHp, run.player.hp + 40); run.gold += 15;
+      delete run.choice; closeModal(); paused = false; checkpointRun();
+      return;
+    }
     paused = true;
     if (!keep) { if (kind === 'level') S.play('level'); else S.play('chest'); window.Retention.buzz('good'); }
-    const choices = restoring && run.choice ? run.choice.options : buildChoices(3, kind === 'chest' ? 2 : 0);
     run.choice = { kind, options: choices };
     checkpointRun();
     let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div><div class="ucards">';
@@ -1847,6 +1874,7 @@
     });
   }
   function openChest(x, y) {
+    run.player.hp = Math.min(run.stats.maxHp, run.player.hp + (run.stats.forgeBonus?.chestHeal || 0));
     quest('chest', 1);
     run.gold += (8 + 4 * run.di) * run.stats.greed;
     for (let k = 0; k < 4; k++) drop(x, y, 'gold', 1 + Math.floor(run.di / 2));
@@ -1859,7 +1887,7 @@
     if (!run || run.over || paused) return;
     paused = true;
     checkpointRun();
-    openModal('<h3>' + tr('paused') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + fmtTime(run.t) + '</div>' + loadoutHtml() +
+    openModal('<h3>' + tr('paused') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + fmtTime(run.t) + '</div>' + loadoutHtml() + resourceRow(run.cargo || E.bag(), true) +
       '<div class="btns"><button class="btn gold" id="resumebtn">' + tr('resume') + '</button><button class="btn dark" id="quitbtn">' + tr('quit') + '</button></div>');
     $('resumebtn').onclick = () => { closeModal(); paused = false; };
     $('quitbtn').onclick = () => { closeModal(); endRun(false); };
@@ -1910,6 +1938,8 @@
     const bonus = won ? 40 * run.depth : 0;
     const gold = Math.floor(run.gold) + bonus;
     save.gold += gold; save.runs++;
+    run.cargo = E.bag(run.cargo);
+    for (const id in E.MATERIALS) save.resources[id] += run.cargo[id];
     if (won || run.t >= 90) window.Retention.win(); // a "good moment" for the Play rating prompt
     quest('gold', gold); quest('run', 1); if (won) quest('win', 1);
     window.Retention.buzz(won ? 'big' : 'bad');
@@ -1921,7 +1951,7 @@
     let doubled = false;
     const html = () => '<h3>' + tr(won ? 'victory' : 'defeat') + '</h3><div class="sub">' + tr('depth') + ' ' + run.depth + ' · ' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + tr('layer') + ' ' + run.layer + '/' + LAYERS + '</div>' +
       '<div class="stats"><div><b>' + fmtTime(run.t) + '</b><span>' + tr('time') + '</span></div><div><b>' + run.kills + '</b><span>' + tr('kills') + '</span></div><div><b>' + run.level + '</b><span>' + tr('level') + '</span></div></div>' +
-      loadoutHtml() +
+      loadoutHtml() + '<div class="cargo-result"><div class="sub">' + (lang === 'ru' ? 'Ресурсы в хранилище' : 'Resources banked') + '</div>' + resourceRow(run.cargo, true) + '</div>' +
       '<div class="goldline"><img src="' + A.icon('gold') + '" alt=""><b>+' + (doubled ? gold * 2 : gold) + '</b></div>' +
       (bonus ? '<div class="sub">' + tr('bonus') + ': +' + bonus + '</div>' : '') +
       (unlocked ? '<div class="sub" style="color:#8fe06a">' + tr('unlockDepth') + '</div>' : '') +
@@ -2006,18 +2036,35 @@
     }
   }
 
+  function resourceIcon(id) {
+    const m = E.MATERIALS[id];
+    return '<svg class="resource-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + m.shape + '" fill="' + m.color + '" stroke="#0d0705" stroke-width="2"/></svg>';
+  }
+  function resourceRow(stock, names) {
+    return '<div class="resources">' + Object.keys(E.MATERIALS).map(id => '<span class="resource-chip">' + resourceIcon(id) + (names ? '<span>' + esc(L(E.MATERIALS[id].name)) + '</span>' : '') + '<b>' + (stock[id] || 0) + '</b></span>').join('') + '</div>';
+  }
+  function drawOre(c, id, x, y, size) {
+    c.save(); c.translate(x - size / 2, y - size / 2); c.scale(size / 24, size / 24);
+    c.fillStyle = id === 'gold' ? '#fee761' : E.MATERIALS[id].color;
+    c.strokeStyle = '#0d0705'; c.lineWidth = 3;
+    const path = new Path2D(id === 'gold' ? 'M5 3h14l4 9-4 9H5l-4-9z' : E.MATERIALS[id].shape);
+    c.fill(path); c.stroke(path); c.restore();
+  }
   function renderForge() {
     const list = $('forgelist'); list.innerHTML = '';
+    $('forge-resources').innerHTML = resourceRow(save.resources, true);
+    $('forge-help').textContent = lang === 'ru' ? 'Железо — слитки, кристалл — ромб, жар-камень — звезда. Выберите цель: в шахте станет больше недостающей руды. Глубже — богаче жилы. Добыча сохраняется при завершении забега, даже при поражении.' : 'Iron: bars. Crystal: diamond. Ember: star. Set a goal to find more of its missing ore. Deeper mines give richer ore. Mined resources are kept when a run ends, even on defeat.';
+    const target = E.plan(save, save.depth, D.FORGE).target;
     for (const f of D.FORGE) {
-      const lvl = save.forge[f.id] || 0, cost = D.forgeCost(f, lvl), maxed = lvl >= f.max;
-      const row = document.createElement('div'); row.className = 'row';
+      const lvl = save.forge[f.id] || 0, cost = E.recipe(f, lvl), maxed = lvl >= f.max;
+      const row = document.createElement('div'); row.className = 'row forge-row' + (target === f.id ? ' targeted' : ''); row.dataset.skill = f.id;
       let pips = ''; for (let k = 0; k < f.max; k++) pips += '<i class="' + (k < lvl ? 'on' : '') + '"></i>';
-      row.innerHTML = '<img class="ic" src="' + A.icon(f.icon) + '" alt=""><div class="info"><div class="name">' + esc(L(f.name)) + '</div><div class="sub">' + esc(L(f.desc)) + '</div><div class="pips">' + pips + '</div></div>' +
-        '<button class="btn ' + (maxed ? 'dark' : 'gold') + '"' + (maxed || save.gold < cost ? ' disabled' : '') + '>' + (maxed ? tr('max') : '<img src="' + A.icon('gold') + '" alt="">' + cost) + '</button>';
-      row.querySelector('button').onclick = () => {
-        if (save.gold < cost || maxed) return;
-        save.gold -= cost; save.forge[f.id] = lvl + 1; store(); S.play('gold'); renderForge(); refreshMenu();
-      };
+      const costs = '<span class="resource-chip' + (save.gold < cost.gold ? ' missing' : '') + '"><img src="' + A.icon('gold') + '" alt="">' + (lang === 'ru' ? 'Золото ' : 'Gold ') + save.gold + '/' + cost.gold + '</span>' + Object.keys(E.MATERIALS).filter(id=>cost[id]).map(id=>'<span class="resource-chip' + (save.resources[id] < cost[id] ? ' missing' : '') + '">' + resourceIcon(id) + '<span>' + esc(L(E.MATERIALS[id].name)) + '</span>' + save.resources[id] + '/' + cost[id] + '</span>').join('');
+      row.innerHTML = '<img class="ic" src="' + A.icon(f.icon) + '" alt=""><div class="info"><div class="name">' + esc(L(f.name)) + ' ' + lvl + '/' + f.max + '</div><div class="sub">' + esc(L(f.desc)) + '</div><div class="pips">' + pips + '</div></div>' +
+        '<div class="forge-perk">' + esc(L(E.PERKS[f.id])) + '</div>' + (!maxed ? '<div class="resources forge-cost">' + costs + '</div>' : '') +
+        '<div class="forge-actions"><button class="btn gold upgrade"' + (!E.canBuy(save,f) ? ' disabled' : '') + '>' + (maxed ? tr('max') : lang === 'ru' ? 'Улучшить' : 'Upgrade') + '</button>' + (!maxed ? '<button class="btn dark target">' + (target === f.id ? (lang === 'ru' ? 'Цель выбрана' : 'Goal selected') : (lang === 'ru' ? 'Цель добычи' : 'Mining goal')) + '</button>' : '') + '</div>';
+      row.querySelector('.upgrade').onclick = () => { if (!E.buy(save,f)) return; store(); S.play('gold'); renderForge(); refreshMenu(); };
+      const aim = row.querySelector('.target'); if (aim) aim.onclick = () => { save.forgeTarget = f.id; store(); renderForge(); };
       list.appendChild(row);
     }
   }
