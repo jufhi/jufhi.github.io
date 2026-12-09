@@ -3,6 +3,6 @@
   "appName": "Tide Pairs",
   "webDir": "../play",
   "android": {
-    "backgroundColor": "#0a6fa8"
+    "backgroundColor": "#073b40"
   }
 }

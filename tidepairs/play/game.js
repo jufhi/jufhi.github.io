@@ -1,9 +1,10 @@
-(function () {
+(async function () {
   'use strict';
   const L = window.TideLogic;
   const LEVELS = window.TIDE_LEVELS;
   const CH_SIZE = window.TIDE_CHAPTER_SIZE;
   const Art = window.TideArt;
+  await Art.ready;
   const Ads = window.TideAds;
   const $ = (id) => document.getElementById(id);
   const now = () => performance.now();
@@ -75,9 +76,9 @@
   ];
   const BOOSTER_PRICE = 30;
   const ICONS = {
-    hint: '<svg viewBox="0 0 48 48"><circle cx="20" cy="20" r="12" fill="#bff3ff" stroke="#fff" stroke-width="4"/><path d="M29 29l11 11" stroke="#ffd34a" stroke-width="7" stroke-linecap="round"/><path d="M15 16a7 7 0 0 1 7-4" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
-    shuffle: '<svg viewBox="0 0 48 48"><path d="M6 14h9c9 0 11 20 20 20h5M6 34h9c4 0 6-4 8-8m6-6c2-4 4-6 6-6h5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M36 8l7 6-7 6zM36 28l7 6-7 6z" fill="#ffd34a"/></svg>',
-    freeze: '<svg viewBox="0 0 48 48"><g stroke="#bff3ff" stroke-width="4.5" stroke-linecap="round"><path d="M24 4v40M6.7 14l34.6 20M6.7 34l34.6-20"/><path d="M18 8l6 5 6-5M18 40l6-5 6 5M5 21l8-1-1-8M43 27l-8 1 1 8M5 27l8 1-1 8M43 21l-8-1 1-8" fill="none"/></g></svg>',
+    hint: '<svg viewBox="0 0 48 48"><circle cx="20" cy="20" r="12" fill="#8abfb4" stroke="#2e6862" stroke-width="4"/><path d="M29 29l11 11" stroke="#ae854c" stroke-width="7" stroke-linecap="round"/><path d="M15 16a7 7 0 0 1 7-4" stroke="#2e6862" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+    shuffle: '<svg viewBox="0 0 48 48"><path d="M6 14h9c9 0 11 20 20 20h5M6 34h9c4 0 6-4 8-8m6-6c2-4 4-6 6-6h5" fill="none" stroke="#2e6862" stroke-width="5" stroke-linecap="round"/><path d="M36 8l7 6-7 6zM36 28l7 6-7 6z" fill="#ae854c"/></svg>',
+    freeze: '<svg viewBox="0 0 48 48"><g stroke="#8abfb4" stroke-width="4.5" stroke-linecap="round"><path d="M24 4v40M6.7 14l34.6 20M6.7 34l34.6-20"/><path d="M18 8l6 5 6-5M18 40l6-5 6 5M5 21l8-1-1-8M43 27l-8 1 1 8M5 27l8 1-1 8M43 21l-8-1 1-8" fill="none"/></g></svg>',
     coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc21a" stroke="#c97800" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#fff3b0" stroke-width="1.6"/></svg>',
     video: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3" fill="#fff"/><path d="M17 10l5-3v10l-5-3z" fill="#fff"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z" fill="#ffd34a" stroke="#c97800" stroke-width="1.2"/></svg>',
@@ -178,6 +179,7 @@
   // ---------- screens and map ----------
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+    document.body.dataset.screen = id;
     if (id === 'menu') { Ads.showBanner(); setTimeout(() => { if ($('menu').classList.contains('active')) window.Retention.daily(); }, 500); } else Ads.hideBanner();
   }
   function starsHtml(n) { let h = ''; for (let i = 0; i < 3; i++) h += i < n ? ICONS.star : ICONS.starOff; return h; }
@@ -212,11 +214,17 @@
   }
   function renderMenu() {
     renderCoins();
+    $('intro-eyebrow').textContent = RU ? 'КОЛЛЕКЦИЯ МОРСКИХ СОКРОВИЩ' : 'A COLLECTION OF OCEAN TREASURES';
+    $('intro-title').innerHTML = RU ? 'Нырнём<br>за жемчугом?' : 'A little ocean.<br>A little wonder.';
+    $('intro-text').textContent = RU ? 'Находите пары. Открывайте океан.' : 'Find a pair. Discover an ocean.';
+    $('intro-treasures').innerHTML = [0,12,3].map((k,i) => '<span class="treasure t' + i + '"><img alt="" src="' + creatureImg(k,120) + '"></span>').join('');
+    $('journey-label').textContent = RU ? 'Ваше путешествие' : 'Your journey';
+    $('journey-count').textContent = Math.min(save.unlocked,LEVELS.length) + ' / ' + LEVELS.length;
     window.Retention.starChest((save.stars || []).reduce((a, b) => a + (b || 0), 0), $('coins').parentNode, $('coins'));
     const inner = $('map-inner');
     inner.innerHTML = '';
     const chapters = Math.ceil(LEVELS.length / CH_SIZE);
-    const W = Math.max(300, $('map').clientWidth || 358);
+    const W = Math.max(240, $('map').clientWidth || 358);
     const STEP = 84, TOPPAD = 96, H = TOPPAD + CH_SIZE * STEP + 20;
     let currentEl = null;
     for (let ch = 0; ch < chapters; ch++) {
@@ -224,7 +232,7 @@
       const sec = document.createElement('div');
       sec.className = 'world' + (ch === chapters - 1 ? ' glow' : '');
       sec.style.height = H + 'px';
-      sec.style.background = 'linear-gradient(180deg, ' + wd.top + ' 0%, ' + wd.bot + ' 100%)';
+      sec.style.setProperty('--world-accent', wd.acc);
       const first = ch * CH_SIZE + 1;
       let got = 0;
       for (let i = 0; i < CH_SIZE; i++) got += save.stars[ch * CH_SIZE + i] || 0;
@@ -233,8 +241,8 @@
       for (let i = 0; i < CH_SIZE; i++) pts.push([Math.round(W / 2 + Math.sin(i * 0.85 + ch) * W * 0.3), TOPPAD + i * STEP]);
       let html = '<div class="world-sand"></div>';
       html += '<svg class="world-path" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
-        '<path d="' + smoothPath(pts) + '" fill="none" stroke="rgba(0,40,80,.22)" stroke-width="22" stroke-linecap="round"/>' +
-        '<path d="' + smoothPath(pts) + '" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 16"/></svg>';
+        '<path d="' + smoothPath(pts) + '" fill="none" stroke="rgba(5,32,38,.45)" stroke-width="14" stroke-linecap="round"/>' +
+        '<path d="' + smoothPath(pts) + '" fill="none" stroke="rgba(235,211,164,.65)" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 16"/></svg>';
       // decorations: seaweed on the edges and creatures in the space away from the path
       for (let k = 0; k < 5; k++) {
         const y = 120 + k * (H - 220) / 4, left = k % 2 === 0;
@@ -295,15 +303,16 @@
       rand: L.rng(lv.seed * 7 + 3), lastTick: now(), lastAct: now(), started: false,
     };
     $('lvl-num').textContent = idx + 1;
+    $('game-caption').textContent = (RU ? 'МИР ' : 'WORLD ') + (Math.floor(idx / CH_SIZE) + 1) + ' · ' + T.chapters[Math.floor(idx / CH_SIZE)];
     setWorld(Math.floor(idx / CH_SIZE));
     st.intro = now();
     const gb = $('gravity');
     gb.className = 'gravity-badge' + (lv.g === 'none' ? ' none' : '');
     gb.innerHTML = GRAV_ICON(lv.g);
     show('game');
-    resize();
     renderHud();
     renderBoosters();
+    resize(); // Measure after the HUD and booster row have their final height.
     hideModal();
     const tip = tipFor(idx + 1);
     if (tip) showTip(tip); else st.started = true;
@@ -352,7 +361,10 @@
     if (!st) return;
     const wrap = $('board-wrap');
     const R = st.board.rows, C = st.board.cols;
-    const W = wrap.clientWidth - 16, H = wrap.clientHeight - 20;
+    const ws = getComputedStyle(wrap), fs = getComputedStyle($('board-frame'));
+    const n = value => parseFloat(value) || 0;
+    const W = wrap.clientWidth - n(ws.paddingLeft) - n(ws.paddingRight) - n(fs.paddingLeft) - n(fs.paddingRight) - n(fs.borderLeftWidth) - n(fs.borderRightWidth);
+    const H = wrap.clientHeight - n(ws.paddingTop) - n(ws.paddingBottom) - n(fs.paddingTop) - n(fs.paddingBottom) - n(fs.borderTopWidth) - n(fs.borderBottomWidth);
     const ratio = 1.14;
     TW = Math.floor(Math.min(W / (C + 0.9), H / ((R + 0.9) * ratio), 78));
     TH = Math.floor(TW * ratio);
@@ -373,13 +385,13 @@
   }
   function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.ceil(w * DPR); c.height = Math.ceil(h * DPR); const x = c.getContext('2d'); x.scale(DPR, DPR); return [c, x]; }
   function tileBase(x, w, h, top, side) {
-    const pad = Math.max(1, w * 0.04), depth = h * 0.09, r = w * 0.2;
+    const pad = Math.max(1.5, w * 0.065), depth = h * 0.075, r = w * 0.16;
     x.fillStyle = 'rgba(0,30,60,.25)'; rr(x, pad, pad + depth * 0.6, w - pad * 2, h - pad * 2, r); x.fill();
     x.fillStyle = side; rr(x, pad, pad + depth * 0.3, w - pad * 2, h - pad * 2 - depth * 0.3, r); x.fill();
     const gr = x.createLinearGradient(0, pad, 0, h - depth);
-    gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, top);
+    gr.addColorStop(0, '#fffdf5'); gr.addColorStop(.5, '#f8f0df'); gr.addColorStop(1, top);
     x.fillStyle = gr; rr(x, pad, pad, w - pad * 2, h - pad * 2 - depth, r); x.fill();
-    x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = Math.max(1, w * 0.03);
+    x.strokeStyle = 'rgba(192,162,109,.5)'; x.lineWidth = Math.max(.7, w * 0.015);
     rr(x, pad + 1.5, pad + 1.5, w - pad * 2 - 3, h - pad * 2 - depth - 3, r * 0.85); x.stroke();
     // soft gloss on the top half
     const gl = x.createLinearGradient(0, pad, 0, h * 0.45);
@@ -397,8 +409,8 @@
       if (!mask[i]) continue;
       const r = Math.floor(i / C), cc = i % C;
       const px = OX + cc * TW, py = OY + r * TH;
-      x.fillStyle = 'rgba(0,35,75,.22)'; rr(x, px + TW * 0.06, py + TH * 0.06, TW * 0.88, TH * 0.84, TW * 0.2); x.fill();
-      x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1.5; rr(x, px + TW * 0.06, py + TH * 0.06 + 1, TW * 0.88, TH * 0.84, TW * 0.2); x.stroke();
+      x.fillStyle = 'rgba(1,27,30,.35)'; rr(x, px + TW * 0.06, py + TH * 0.06, TW * 0.88, TH * 0.84, TW * 0.2); x.fill();
+      x.strokeStyle = 'rgba(227,206,162,.12)'; x.lineWidth = 1.5; rr(x, px + TW * 0.06, py + TH * 0.06 + 1, TW * 0.88, TH * 0.84, TW * 0.2); x.stroke();
     }
     tray = c;
   }
@@ -406,7 +418,7 @@
     sprites = {};
     for (let k = 0; k < Art.KINDS.length; k++) {
       const [c, x] = mk(TW, TH);
-      const m = tileBase(x, TW, TH, '#e9f6ff', '#9cc7e6');
+      const m = tileBase(x, TW, TH, '#e8ddc5', '#a59b83');
       Art.draw(x, k, m.cx, m.cy, m.s);
       sprites[k] = c;
     }
@@ -868,7 +880,7 @@
     const tw = 44, th = 50;
     const tile = (kind, cx, cy, cover) => {
       const [sc, sx] = (() => { const cc = document.createElement('canvas'); cc.width = tw * d; cc.height = th * d; const xx = cc.getContext('2d'); xx.scale(d, d); return [cc, xx]; })();
-      const m = tileBase(sx, tw, th, '#e9f6ff', '#9cc7e6');
+      const m = tileBase(sx, tw, th, '#e8ddc5', '#a59b83');
       if (kind >= 0 && !cover) Art.draw(sx, kind, m.cx, m.cy, m.s);
       x.drawImage(sc, cx - tw / 2, cy - th / 2, tw, th);
       if (cover) x.drawImage(sprites.shell || sc, cx - tw / 2, cy - th / 2, tw, th);
@@ -934,7 +946,9 @@
     for (const bo of BOOSTERS) {
       const el = document.createElement('button');
       el.className = 'boost';
-      el.innerHTML = ICONS[bo.id];
+      const label = (RU ? {hint:'Подсказка',shuffle:'Смешать',freeze:'Заморозка'} : {hint:'Hint',shuffle:'Shuffle',freeze:'Freeze'})[bo.id];
+      el.setAttribute('aria-label', label);
+      el.innerHTML = ICONS[bo.id] + '<span class="boost-label">' + label + '</span>';
       if (bo.id === 'freeze' && st && !st.time) el.classList.add('locked');
       if (n < bo.unlock && save.unlocked < bo.unlock) {
         el.classList.add('locked');
@@ -1000,7 +1014,7 @@
     music: { bpm: 92, root: 62, scale: 'dorian', chords: [0, 3, 6, 4], lead: 'sine', leadVol: 0.05, density: 0.5 },
     coinHtml: ICONS.coin.replace('<svg ', '<svg class="rt-coin" '),
     cardClass: 'card', ribbonClass: 'ribbon teal-ribbon', toggles: true,
-    theme: { card: '#f2fbff', text: '#0b4d84', sub: '#3f78a6', accent: '#ffd34a', accentText: '#5a3a00', good: '#21b8a6', tile: 'rgba(11,77,132,.08)' },
+    theme: { card: '#f5efdf', text: '#173d40', sub: '#62746e', accent: '#efd29b', accentText: '#493d27', good: '#27786d', goodText: '#fff8e7', tile: 'rgba(31,91,81,.08)' },
     ready: () => save.unlocked > 1,
     grant: (n) => { save.coins += n; persist(); renderCoins(); SFX.coin(); },
     store: Ads && { canBuy: () => Ads.canBuy(), packs: () => Ads.coinPacks(), buy: (id) => Ads.buyCoins(id), onCoins: (fn) => Ads.onCoins(fn) },

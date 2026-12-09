@@ -1,4 +1,4 @@
-/* Tide Pairs: sea creature art, drawn with canvas paths (no image files).
+/* Tide Pairs: local collectible atlas with a canvas-path fallback.
    TideArt.draw(g, kind, cx, cy, s) draws creature `kind` (0..19) centred at cx,cy in a box of size s. */
 (function (root) {
   'use strict';
@@ -341,7 +341,26 @@
     },
   };
 
+  // One local atlas keeps all twenty collectibles consistent and needs one decode.
+  // The path artwork above remains a usable fallback if the asset cannot load.
+  const atlas = new Image();
+  let atlasReady = false;
+  const ready = new Promise(resolve => {
+    atlas.onload = () => { atlasReady = true; resolve(); };
+    atlas.onerror = () => resolve();
+    atlas.src = 'art/collectibles.webp';
+  });
   function draw(g, kind, cx, cy, s) {
+    if (atlasReady) {
+      const k = kind % KINDS.length, w = atlas.naturalWidth / 4;
+      // Actual row gutters, rather than equal fifths: the final row starts slightly high.
+      // This keeps the kelp tip out of the urchin and neighbouring coral out of the shrimp.
+      const rows = [0, 285, 562, 834, 1103, 1402], row = Math.floor(k / 4);
+      const sy = rows[row] / 1402 * atlas.naturalHeight;
+      const h = (rows[row + 1] - rows[row]) / 1402 * atlas.naturalHeight;
+      g.drawImage(atlas, (k % 4) * w + 2, sy + 2, w - 4, h - 4, cx - s / 2, cy - s / 2, s, s);
+      return;
+    }
     const k = KINDS[kind % KINDS.length];
     g.save();
     g.translate(cx, cy);
@@ -349,5 +368,5 @@
     g.restore();
   }
 
-  root.TideArt = { KINDS, draw, shade };
+  root.TideArt = { KINDS, draw, shade, ready };
 })(this);

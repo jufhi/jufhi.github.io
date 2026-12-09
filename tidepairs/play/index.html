@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0a6fa8">
+<meta name="theme-color" content="#073b40">
 <title>Tide Pairs</title>
-<link rel="icon" href="../icon.png">
+<link rel="icon" href="art/emblem.svg" type="image/svg+xml">
+<link rel="preload" href="art/collectibles.webp" as="image">
+<link rel="preload" href="art/lagoon.webp" as="image">
 <link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,7 +17,7 @@
   <section id="menu" class="screen active">
     <header class="menu-top">
       <div class="brand">
-        <img class="logo" src="../icon.png" alt="">
+        <img class="logo" src="art/emblem.svg" alt="">
         <div>
           <div class="title">Tide Pairs</div>
           <div class="tag" data-t="subtitle"></div>
@@ -23,11 +25,17 @@
       </div>
       <div class="menu-right"><span id="coins" class="coins"></span><button id="settings" class="round-btn" aria-label="Settings"></button></div>
     </header>
+    <div class="lagoon-intro">
+      <div class="intro-copy"><span class="eyebrow" id="intro-eyebrow"></span><h1 id="intro-title"></h1><p id="intro-text"></p></div>
+      <div class="intro-treasures" aria-hidden="true" id="intro-treasures"></div>
+    </div>
+    <div class="map-heading"><span id="journey-label"></span><span id="journey-count"></span></div>
     <div id="map" class="map"><div id="map-inner" class="map-inner"></div></div>
     <button id="play" class="btn green big"></button>
   </section>
 
   <section id="game" class="screen">
+    <div class="game-caption" id="game-caption"></div>
     <header class="topbar">
       <button id="back" class="round-btn" aria-label="Back">
         <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
