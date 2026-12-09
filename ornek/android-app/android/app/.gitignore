@@ -1,0 +1,4 @@
+/build/*
+!/build/.npmkeep
+# Public debug-only key: keeps test APK updates compatible with local saves.
+!test.keystore

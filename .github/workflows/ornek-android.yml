@@ -1,0 +1,41 @@
+name: Ornek Android build
+on:
+  push:
+    paths:
+      - 'ornek/**'
+      - '.github/workflows/ornek-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CAP_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check merge rules and saves
+        run: node ornek/tools/test-logic.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Android wrapper
+        working-directory: ornek/android-app
+        run: npm ci
+      - name: Copy game and sync plugins
+        working-directory: ornek/android-app
+        run: npx cap sync android
+      - name: Build test APK
+        working-directory: ornek/android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ornek-test-apk
+          path: ornek/android-app/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

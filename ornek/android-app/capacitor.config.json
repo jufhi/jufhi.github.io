@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.ornek",
+  "appName": "Өрнек",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#173c36"
+  }
+}
