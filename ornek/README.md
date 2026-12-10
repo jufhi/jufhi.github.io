@@ -6,9 +6,14 @@ one curl; equal tiles merge into increasingly detailed patterns. Numbers remain
 visible as rank cues. The eleven main steps end at 2048; play continues beyond it.
 
 The ornaments use filled, tapered shapes inspired by cut-felt appliqué. Distinct
-silhouettes progress from a single horn to paired and opposed horns, flowers,
-diamonds, wings and a framed medallion. These are original game compositions;
+silhouettes progress from a single horn to paired and opposed horns, a rosette,
+a joined pair of rosettes and a medallion. Each new ornament is built from exactly
+two transformed copies of its predecessor, with a small joining knot for paired
+rosettes and medallions. The familiar 2048 tile colours and
+visible values provide additional rank cues. These are original game compositions;
 stage names are descriptive rather than historical ornament classifications.
+`tools/make-ornaments.cjs` renders 30 local transparent masks by composing pairs
+of the previous mask. This bounds paint cost on phones, even for later ranks.
 `tools/make-brand.cjs` renders the launcher and splash from the same artwork.
 
 Controls: swipe, arrow keys or WASD. Includes score/best score, one-step undo,

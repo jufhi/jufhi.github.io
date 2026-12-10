@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
  const root=path.join(__dirname,'..'),res=path.join(root,'android-app/android/app/src/main/res');
  const art={};vm.runInNewContext(fs.readFileSync(path.join(root,'play/art.js'),'utf8'),art);
- const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#173c36"/><rect x="4" y="4" width="92" height="92" rx="20" stroke="#d2b77d" fill="none"/><g color="#e0c58e" transform="translate(11 11) scale(.78)">'+art.OrnekArt.pattern(11)+'</g></svg>';
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#173c36"/><rect x="4" y="4" width="92" height="92" rx="20" stroke="#d2b77d" fill="none"/><g color="#e0c58e" transform="translate(11 11) scale(.78)">'+art.OrnekArt.pattern(6)+'</g></svg>';
  fs.writeFileSync(path.join(root,'play/icon.svg'),svg+'\n');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{

@@ -7,7 +7,7 @@ let data=L.restore(raw)||{version:1,game:L.fresh(seed()),previous:null,best:0,di
 data.discovered=Math.max(data.discovered,...data.game.board);
 let busy=false,motionTimer=null,queued=null,dialogKind='',audio=null,storageFailed=false,pointer=null,tipTimer=null;
 const fmt=n=>n.toLocaleString('ru-RU');
-$('brand-mark').innerHTML=A.svg(4);$('intro-art').innerHTML=A.svg(11);
+$('brand-mark').innerHTML=A.svg(4);$('intro-art').innerHTML=A.svg(6);
 $('slots').innerHTML=Array.from({length:16},()=>'<span class="slot"></span>').join('');
 function save(){try{localStorage.setItem(KEY,JSON.stringify(data));storageFailed=false;}catch{storageFailed=true;}if(storageFailed){$('tipline').textContent='Хранилище недоступно. Партия сохранится только пока открыта игра.';$('tipline').classList.add('storage-note');}}
 function announce(s){$('announcement').textContent=s;}
@@ -66,12 +66,12 @@ function undo(){if(busy||!data.previous||$('dialog').open)return;const acknowled
 function newGame(){clearTimeout(motionTimer);busy=false;queued=null;closeDialog();data.game=L.fresh(seed());data.previous=null;data.discovered=Math.max(data.discovered,...data.game.board);save();render();announce('Новая партия');}
 function restart(){if(busy)return;showDialog('restart','НАЧАТЬ ЗАНОВО','Новая партия?','<p>Текущее поле будет сброшено. Рекорд и коллекция орнаментов сохранятся.</p>',[{label:'Продолжить текущую',action:closeDialog},{label:'Начать новую',secondary:true,action:newGame}],2);}
 function collection(){
- if(busy)return;let html='<p>Каждое слияние добавляет новые детали.<br>Открыто '+data.discovered+' из '+Math.max(11,data.discovered)+' основных ступеней.</p><div class="collection-grid">';
+ if(busy)return;let html='<p>Каждый узор складывается из двух предыдущих.<br>Открыто '+data.discovered+' из '+Math.max(11,data.discovered)+' основных ступеней.</p><div class="collection-grid">';
  for(let r=1;r<=Math.max(11,Math.min(30,data.discovered+1));r++){const open=r<=data.discovered,[bg,fg]=A.palette(r);html+='<div class="collectible'+(!open?' locked':'')+'" style="--tile:'+bg+';--fg:'+fg+'">'+(open?A.svg(r):'<span class="lock" aria-hidden="true">◇</span>')+'<b>'+fmt(L.value(r))+'</b><small>'+(open?A.name(r):'Ещё не открыт')+'</small></div>';}
  showDialog('collection','ОРНАМЕНТЫ СТЕПИ','Ваша коллекция',html+'</div>',[{label:'К игре',action:closeDialog}]);
 }
 function help(){if(busy)return;showDialog('help','ПРОСТОЕ ДВИЖЕНИЕ · НОВЫЙ УЗОР','Как играть','<div class="recipe"><span class="sample">'+A.svg(1)+'</span> + <span class="sample">'+A.svg(1)+'</span> → <span class="sample">'+A.svg(2)+'</span></div><p>Смахивайте по полю <strong>вверх, вниз, влево или вправо</strong>. Все фишки сдвинутся в выбранную сторону.</p><p>Две одинаковые фишки соединяются в одну сложнее: <strong>2 + 2 → 4 → 8 → … → 2048</strong>. За ход каждая фишка сливается только один раз.</p><p>После успешного хода появляется новая фишка. Оставляйте свободное место! На компьютере работают стрелки и WASD.</p><p>Партия сохраняется автоматически. Кнопка «Отменить» возвращает один последний ход.</p>',[{label:'Понятно, играем',action:closeDialog}],4);}
-function about(){if(busy)return;showDialog('about','ӨРНЕК — «УЗОР»','Мотивы степи','<p>Авторские геометрические композиции вдохновлены казахским орнаментом <strong>қошқармүйіз</strong> — «бараньи рога».</p><p>Симметричные завитки образуют всё более сложный рисунок. Названия ступеней описывают игровые композиции.</p><p>Соберите свой өрнек — от одного завитка до большого медальона.</p>',[{label:'К игре',action:closeDialog}],11);}
+function about(){if(busy)return;showDialog('about','ӨРНЕК — «УЗОР»','Мотивы степи','<p>Авторские геометрические композиции вдохновлены казахским орнаментом <strong>қошқармүйіз</strong> — «бараньи рога».</p><p>Две одинаковые части соединяются, отражаются или поворачиваются в новый узор. Его число удваивается: 2, 4, 8 и дальше. Названия ступеней описывают игровые композиции.</p><p>Соберите свой өрнек — от одного завитка до большого медальона.</p>',[{label:'К игре',action:closeDialog}],11);}
 $('sound').onclick=()=>{data.sound=!data.sound;soundButton();save();if(data.sound)sound(true);};$('undo').onclick=undo;$('restart').onclick=restart;$('collection').onclick=collection;$('help').onclick=help;$('about').onclick=about;document.querySelector('.brand').onclick=e=>{e.preventDefault();about();};
 $('dialog-close').onclick=closeDialog;$('dialog').addEventListener('cancel',e=>{e.preventDefault();if(!['win','over'].includes(dialogKind))closeDialog();});
 $('board').addEventListener('pointerdown',e=>{if(!e.isPrimary||busy||$('dialog').open||e.button!==0)return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY};$('board').setPointerCapture(e.pointerId);});
