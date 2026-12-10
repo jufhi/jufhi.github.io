@@ -5,6 +5,12 @@ inspired by the Kazakh qoshqar-muiz (ram's horn) ornament. The 2 tile starts wit
 one curl; equal tiles merge into increasingly detailed patterns. Numbers remain
 visible as rank cues. The eleven main steps end at 2048; play continues beyond it.
 
+The ornaments use filled, tapered shapes inspired by cut-felt appliqué. Distinct
+silhouettes progress from a single horn to paired and opposed horns, flowers,
+diamonds, wings and a framed medallion. These are original game compositions;
+stage names are descriptive rather than historical ornament classifications.
+`tools/make-brand.cjs` renders the launcher and splash from the same artwork.
+
 Controls: swipe, arrow keys or WASD. Includes score/best score, one-step undo,
 confirmed restart, a persistent collection, optional synthesized audio, automatic
 save/resume and reduced-motion support. No ads, purchases, accounts or analytics.

@@ -1,10 +1,12 @@
 // Render the shared SVG emblem as native launcher and launch-screen assets.
 // PLAYWRIGHT_MODULE and CHROMIUM_PATH may point to an existing local installation.
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
  const root=path.join(__dirname,'..'),res=path.join(root,'android-app/android/app/src/main/res');
- const svg=fs.readFileSync(path.join(root,'play/icon.svg'),'utf8');
+ const art={};vm.runInNewContext(fs.readFileSync(path.join(root,'play/art.js'),'utf8'),art);
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#173c36"/><rect x="4" y="4" width="92" height="92" rx="20" stroke="#d2b77d" fill="none"/><g color="#e0c58e" transform="translate(11 11) scale(.78)">'+art.OrnekArt.pattern(11)+'</g></svg>';
+ fs.writeFileSync(path.join(root,'play/icon.svg'),svg+'\n');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
   const page=await browser.newPage();
