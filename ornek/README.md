@@ -1,20 +1,17 @@
 # Өрнек · 2048
 
-An offline, single-player 4×4 merging puzzle with original vector compositions
-inspired by the Kazakh qoshqar-muiz (ram's horn) ornament. The 2 tile starts with
-one curl; equal tiles merge into increasingly detailed patterns. Numbers remain
-visible as rank cues. The eleven main steps end at 2048; play continues beyond it.
+An offline, single-player 4×4 merging puzzle using adapted Kazakh ornament
+references. The first stages show one horn, paired horns, a cutout medallion and
+a closed ornament. Later stages join pairs of those compositions. The selected
+reference silhouettes are retained at the early milestones, with a short blend
+from the two incoming pieces. Numbers and the familiar 2048 colours remain visible.
+The eleven main steps end at 2048; play continues beyond it.
 
-The ornaments use filled, tapered shapes inspired by cut-felt appliqué. Distinct
-silhouettes progress from a single horn to paired and opposed horns, a rosette,
-a joined pair of rosettes and a medallion. Each new ornament is built from exactly
-two transformed copies of its predecessor, with a small joining knot for paired
-rosettes and medallions. The familiar 2048 tile colours and
-visible values provide additional rank cues. These are original game compositions;
-stage names are descriptive rather than historical ornament classifications.
-`tools/make-ornaments.cjs` renders 30 local transparent masks by composing pairs
-of the previous mask. This bounds paint cost on phones, even for later ranks.
-`tools/make-brand.cjs` renders the launcher and splash from the same artwork.
+The source artwork and attribution are documented in `art-source/README.md`.
+Stage names describe game compositions rather than historical classifications.
+`tools/make-ornaments.cjs` converts the three cleaned source glyphs into 30 local
+alpha masks. Rendering stays bounded on phones even at higher ranks.
+`tools/make-brand.cjs` uses the closed ornament for the launcher and splash.
 
 Controls: swipe, arrow keys or WASD. Includes score/best score, one-step undo,
 confirmed restart, a persistent collection, optional synthesized audio, automatic

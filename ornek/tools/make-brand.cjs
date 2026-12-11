@@ -1,11 +1,11 @@
 // Render the shared SVG emblem as native launcher and launch-screen assets.
 // PLAYWRIGHT_MODULE and CHROMIUM_PATH may point to an existing local installation.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
  const root=path.join(__dirname,'..'),res=path.join(root,'android-app/android/app/src/main/res');
- const art={};vm.runInNewContext(fs.readFileSync(path.join(root,'play/art.js'),'utf8'),art);
- const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#173c36"/><rect x="4" y="4" width="92" height="92" rx="20" stroke="#d2b77d" fill="none"/><g color="#e0c58e" transform="translate(11 11) scale(.78)">'+art.OrnekArt.pattern(6)+'</g></svg>';
+ const mask=fs.readFileSync(path.join(root,'play/ornaments/04.png')).toString('base64');
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><mask id="emblem" x="0" y="0" width="100" height="100" maskUnits="userSpaceOnUse" style="mask-type:alpha"><image href="data:image/png;base64,'+mask+'" width="100" height="100"/></mask></defs><rect width="100" height="100" rx="23" fill="#173c36"/><rect x="4" y="4" width="92" height="92" rx="20" stroke="#d2b77d" fill="none"/><g transform="translate(7 7) scale(.86)"><rect width="100" height="100" fill="#e0c58e" mask="url(#emblem)"/></g></svg>';
  fs.writeFileSync(path.join(root,'play/icon.svg'),svg+'\n');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
