@@ -1,0 +1,98 @@
+<!doctype html>
+<!-- Renders the Tide Pairs icon, adaptive-icon foreground, splash and Play feature graphic.
+     Used by tools/make-art.js (Playwright). Pass ?what=icon|fg|splash|feature&lang=en|ru&w=..&h=.. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: 'Nunito'; font-weight: 700 900; src: url(../play/fonts/nunito-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Nunito'; font-weight: 700 900; src: url(../play/fonts/nunito-cyrillic.woff2) format('woff2'); unicode-range: U+0400-045F; }
+html, body { margin: 0; background: transparent; }
+canvas { display: block; }
+</style></head>
+<body><canvas id="c"></canvas>
+<script src="../play/creatures.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const what = q.get('what') || 'icon', W = +q.get('w') || 512, H = +q.get('h') || 512, ru = q.get('lang') === 'ru';
+const c = document.getElementById('c'); c.width = W; c.height = H;
+const g = c.getContext('2d');
+
+function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function sea(w, h) {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#3fd2f7'); gr.addColorStop(0.45, '#119ad6'); gr.addColorStop(1, '#075089');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.save(); g.globalAlpha = 0.13; g.fillStyle = '#fff';
+  for (let i = -2; i < 8; i++) { g.beginPath(); const x = i * w * 0.18; g.moveTo(x, 0); g.lineTo(x + w * 0.08, 0); g.lineTo(x + w * 0.22, h); g.lineTo(x + w * 0.12, h); g.fill(); }
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = Math.max(1.5, w * 0.004);
+  const bs = [[0.08, 0.2, 0.02], [0.14, 0.32, 0.012], [0.9, 0.14, 0.018], [0.85, 0.3, 0.01], [0.93, 0.7, 0.022], [0.06, 0.78, 0.015]];
+  for (const [x, y, r] of bs) { g.beginPath(); g.arc(x * w, y * h, r * Math.min(w, h) * 1.4, 0, Math.PI * 2); g.stroke(); }
+}
+function tile(kind, cx, cy, tw, rot) {
+  const th = tw * 1.14, depth = th * 0.09;
+  g.save(); g.translate(cx, cy); g.rotate(rot || 0);
+  g.fillStyle = 'rgba(0,30,60,.3)'; rr(-tw / 2, -th / 2 + depth * 1.2, tw, th, tw * 0.2); g.fill();
+  g.fillStyle = '#9cc7e6'; rr(-tw / 2, -th / 2 + depth * 0.3, tw, th - depth * 0.3, tw * 0.2); g.fill();
+  const gr = g.createLinearGradient(0, -th / 2, 0, th / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#e3f3ff');
+  g.fillStyle = gr; rr(-tw / 2, -th / 2, tw, th - depth, tw * 0.2); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = tw * 0.03; rr(-tw / 2 + tw * 0.04, -th / 2 + tw * 0.04, tw - tw * 0.08, th - depth - tw * 0.08, tw * 0.17); g.stroke();
+  TideArt.draw(g, kind, 0, -depth / 2, tw * 0.95);
+  g.restore();
+}
+function link(pts, w) {
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.shadowColor = 'rgba(255,240,150,.9)'; g.shadowBlur = w * 2.5;
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = w * 2.1;
+  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  g.shadowBlur = 0; g.strokeStyle = '#ffb21e'; g.lineWidth = w;
+  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  g.fillStyle = '#fff'; for (const [x, y] of pts) { g.beginPath(); g.arc(x, y, w * 0.9, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+}
+function sparkle(x, y, s) {
+  g.fillStyle = '#fff8c0';
+  g.beginPath(); g.moveTo(x, y - s); g.quadraticCurveTo(x, y, x + s, y); g.quadraticCurveTo(x, y, x, y + s); g.quadraticCurveTo(x, y, x - s, y); g.quadraticCurveTo(x, y, x, y - s); g.fill();
+}
+function iconArt(cx, cy, S) { // S = size of the square the art fits in
+  const tw = S * 0.34;
+  const l = [cx - S * 0.21, cy + S * 0.1], r = [cx + S * 0.21, cy + S * 0.1];
+  link([[l[0], l[1] - tw * 0.2], [l[0], cy - S * 0.33], [r[0], cy - S * 0.33], [r[0], r[1] - tw * 0.2]], S * 0.03);
+  tile(0, l[0], l[1], tw, -0.08);
+  tile(0, r[0], r[1], tw, 0.08);
+  sparkle(cx, cy - S * 0.33, S * 0.07);
+  sparkle(cx + S * 0.36, cy - S * 0.12, S * 0.035);
+  sparkle(cx - S * 0.37, cy - S * 0.08, S * 0.03);
+}
+function title(x, y, size, text, align) {
+  g.font = '900 ' + size + 'px Nunito'; g.textAlign = align || 'left'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = size * 0.16; g.strokeStyle = '#0b3d6b'; g.strokeText(text, x, y + size * 0.06);
+  g.strokeStyle = '#0b4d84'; g.strokeText(text, x, y);
+  const gr = g.createLinearGradient(0, y - size / 2, 0, y + size / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#a8eeff');
+  g.fillStyle = gr; g.fillText(text, x, y);
+}
+
+document.fonts.load('900 40px Nunito').then(() => document.fonts.load('900 40px Nunito', 'Ж')).then(() => {
+  if (what === 'icon') { sea(W, H); iconArt(W / 2, H / 2 + H * 0.04, W * 0.92); }
+  else if (what === 'fg') { iconArt(W / 2, H / 2 + H * 0.03, W * 0.6); } // adaptive icon: art inside the safe zone
+  else if (what === 'splash') {
+    sea(W, H);
+    const S = Math.min(W, H) * 0.5; iconArt(W / 2, H / 2 - S * 0.12, S);
+    title(W / 2, H / 2 + S * 0.62, S * 0.2, 'Tide Pairs', 'center');
+  } else if (what === 'feature') {
+    sea(W, H);
+    // a few creature tiles scattered on the right
+    const kinds = [2, 6, 3, 5, 1, 8];
+    const pos = [[0.66, 0.28, -0.12], [0.8, 0.22, 0.1], [0.93, 0.35, -0.06], [0.7, 0.72, 0.08], [0.84, 0.66, -0.1], [0.96, 0.8, 0.12]];
+    link([[W * 0.66, H * 0.28], [W * 0.66, H * 0.5], [W * 0.84, H * 0.5], [W * 0.84, H * 0.66]], 7);
+    pos.forEach(([x, y, r], i) => tile(kinds[i] === 2 ? 2 : kinds[i], W * x, H * y, 104, r));
+    tile(2, W * 0.84, H * 0.66, 104, -0.1);
+    title(W * 0.06, H * 0.38, 104, 'Tide Pairs');
+    g.font = '800 40px Nunito'; g.fillStyle = '#fff'; g.textAlign = 'left';
+    g.fillText(ru ? 'Морские пары' : 'Ocean match puzzle', W * 0.065, H * 0.6);
+    g.font = '800 30px Nunito'; g.fillStyle = '#d6f6ff';
+    g.fillText(ru ? '160 уровней · без интернета' : '160 levels · play offline', W * 0.065, H * 0.73);
+  }
+  document.body.dataset.done = '1';
+});
+</script>
+</body></html>

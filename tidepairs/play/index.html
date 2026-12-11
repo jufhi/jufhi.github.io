@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#073b40">
+<title>Tide Pairs</title>
+<link rel="icon" href="art/emblem.svg" type="image/svg+xml">
+<link rel="preload" href="art/collectibles.webp" as="image">
+<link rel="preload" href="art/lagoon.webp" as="image">
+<link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"><div class="rays-bg"></div><div class="sand"></div><canvas id="bubbles"></canvas></div>
+<main id="app">
+  <section id="menu" class="screen active">
+    <header class="menu-top">
+      <div class="brand">
+        <img class="logo" src="art/emblem.svg" alt="">
+        <div>
+          <div class="title">Tide Pairs</div>
+          <div class="tag" data-t="subtitle"></div>
+        </div>
+      </div>
+      <div class="menu-right"><span id="coins" class="coins"></span><button id="settings" class="round-btn" aria-label="Settings"></button></div>
+    </header>
+    <div class="lagoon-intro">
+      <div class="intro-copy"><span class="eyebrow" id="intro-eyebrow"></span><h1 id="intro-title"></h1><p id="intro-text"></p></div>
+      <div class="intro-treasures" aria-hidden="true" id="intro-treasures"></div>
+    </div>
+    <div class="map-heading"><span id="journey-label"></span><span id="journey-count"></span></div>
+    <div id="map" class="map"><div id="map-inner" class="map-inner"></div></div>
+    <button id="play" class="btn green big"></button>
+  </section>
+
+  <section id="game" class="screen">
+    <div class="game-caption" id="game-caption"></div>
+    <header class="topbar">
+      <button id="back" class="round-btn" aria-label="Back">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="hud">
+        <div class="hud-row">
+          <span class="pill"><span data-t="level"></span>&nbsp;<b id="lvl-num">1</b></span>
+          <span class="pill"><span data-t="pairs"></span>&nbsp;<b id="pairs-left">0</b></span>
+        </div>
+        <div id="timer" class="timer"><span class="timer-clock"><svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="13" fill="#fff" stroke="#0b4d84" stroke-width="3"/><path d="M16 9v8l5 3" stroke="#e5483c" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="12" y="1" width="8" height="4" rx="2" fill="#0b4d84"/></svg></span><div id="timer-fill" class="timer-fill"></div><i class="tmark m1"></i><i class="tmark m2"></i><span id="timer-text" class="timer-text"></span></div>
+      </div>
+      <div id="gravity" class="gravity-badge" aria-hidden="true"></div>
+    </header>
+    <div id="board-wrap" class="board-wrap">
+      <div id="board-frame" class="board-frame"><canvas id="board"></canvas></div>
+    </div>
+    <div id="boosters" class="boosters"></div>
+  </section>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="rays" aria-hidden="true"></div>
+      <div class="ribbon" id="modal-title"></div>
+      <div id="modal-stars" class="stars-big"></div>
+      <p id="modal-text" class="modal-text"></p>
+      <button id="modal-extra" class="btn green extra hidden"></button>
+      <div class="row">
+        <button id="modal-map" class="btn ghost" data-t="map"></button>
+        <button id="modal-main" class="btn"></button>
+      </div>
+    </div>
+  </div>
+  <div id="tip" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card tip-card">
+      <div class="ribbon teal-ribbon" id="tip-title"></div>
+      <div id="tip-pic" class="tip-pic"></div>
+      <p id="tip-text" class="modal-text"></p>
+      <button id="tip-ok" class="btn green big" data-t="gotIt"></button>
+    </div>
+  </div>
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card settings-card">
+      <div class="ribbon teal-ribbon" data-t="settings"></div>
+      <div class="set-list">
+        <button id="set-sound" class="btn ghost set-row"></button>
+        <button id="set-noads" class="btn set-row"></button>
+        <button id="set-restore" class="btn ghost set-row" data-t="restore"></button>
+        <button id="set-privacy" class="btn ghost set-row" data-t="privacy"></button>
+        <a class="set-link" href="https://jufhi.github.io/tidepairs/privacy-policy.html" target="_blank" rel="noopener" data-t="policy"></a>
+      </div>
+      <button id="set-close" class="btn green big" data-t="close"></button>
+    </div>
+  </div>
+  <div id="shop" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card shop-card">
+      <div class="ribbon teal-ribbon" id="shop-title"></div>
+      <div id="shop-pic" class="shop-pic"></div>
+      <p id="shop-text" class="modal-text"></p>
+      <div id="shop-coins" class="coins dark"></div>
+      <button id="shop-video" class="btn green extra"></button>
+      <div class="row">
+        <button id="shop-close" class="btn ghost" data-t="close"></button>
+        <button id="shop-buy" class="btn"></button>
+      </div>
+    </div>
+  </div>
+  <div id="banner-stub" class="banner-stub">AdMob banner · TEST</div>
+</main>
+<script src="logic.js"></script>
+<script src="levels.js"></script>
+<script src="creatures.js"></script>
+<script src="ads.js"></script>
+<script src="retention.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
