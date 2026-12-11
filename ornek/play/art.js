@@ -1,9 +1,9 @@
-/* Selected reference silhouettes anchor the first four ranks. Later ranks
- * pair their predecessors. Local alpha masks keep rendering bounded on phones.
+/* Selected reference silhouettes anchor the early ranks. High ranks use large
+ * individual motifs. Local alpha masks keep rendering bounded on phones.
  * See art-source/README.md for the source images and limited cleanup. */
 (function(root){
 'use strict';
-const names=['Один завиток','Парные завитки','Медальон','Замкнутый узор','Парный узор','Четырёхчастный узор','Парный медальон','Большой медальон','Парный венец','Большой венец','Большой өрнек'];
+const names=['Один завиток','Парные завитки','Медальон','Замкнутый узор','Парный узор','Четырёхчастный узор','Ромб с завитками','Квадратный медальон','Крест с завитками','Восьмигранный медальон','Звёздный венец','Округлый венец'];
 // The familiar 2048 progression; dark ink keeps the lighter gold tiles readable.
 const colors=[['#eee4da','#776e65'],['#ede0c8','#776e65'],['#f2b179','#65432e'],['#f59563','#5b3325'],['#f67c5f','#4f2c24'],['#f65e3b','#43241c'],['#edcf72','#665024'],['#edcc61','#60491e'],['#edc850','#59421a'],['#edc53f','#533b16'],['#edc22e','#493211']];
 const name=r=>names[r-1]||'Өрнек · '+r;
@@ -22,7 +22,7 @@ const asset=r=>'ornaments/'+String(r).padStart(2,'0')+'.png';
 function svg(rank){
  const r=rankOf(rank),id='ornek-mask-'+(++serial),previous=r===1?1:r-1;
  const piece='<rect x="-50" y="-50" width="100" height="100" mask="url(#'+id+')"/>';
- const adapted=r===2||r===3||r===4;
+ const adapted=r===2||r===3||r===4||r>=7;
  const pieces=joins(r).map((t,i)=>'<g class="orn-part part-'+i+(adapted?' orn-input':'')+'" style="--assembly:matrix('+t.join(',')+')" transform="matrix('+t.join(' ')+')">'+piece+'</g>').join('');
  const finalId=id+'-final';
  const finalMask=adapted?'<mask id="'+finalId+'" x="-50" y="-50" width="100" height="100" maskUnits="userSpaceOnUse" style="mask-type:alpha"><image href="'+asset(r)+'" x="-50" y="-50" width="100" height="100"/></mask>':'';
