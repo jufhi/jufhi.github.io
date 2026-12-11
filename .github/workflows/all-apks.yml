@@ -32,6 +32,7 @@ jobs:
               ('TidepoolTrio', 'claude/project-thread-pqlpzx', 'tidepool-trio-test-apk'),
               ('Glowjar', 'claude/project-thread-i1i90w', 'glowjar-test-apk'),
               ('Ornek', 'codex/ornek-2048', 'ornek-test-apk'),
+              ('Sheber', 'codex/sheber-merge', 'sheber-test-apk'),
           ]
           def api(path):
               return subprocess.check_output(['gh', 'api', f'repos/{repo}/{path}'])
@@ -60,7 +61,7 @@ jobs:
                   apks = [n for n in z.namelist() if n.lower().endswith('.apk')]
                   assert len(apks) == 1, (name, apks)
                   apk = z.read(apks[0])
-              folder = {'TwistyOrchard': 'spinlet', 'FrostFit': 'frostfit', 'Grimdelve': 'grimdelve', 'BlastDig': 'blastdig', 'TidePairs': 'tidepairs', 'TidepoolTrio': 'tidepool', 'Glowjar': 'glowjar', 'Ornek': 'ornek'}[name]
+              folder = {'TwistyOrchard': 'spinlet', 'FrostFit': 'frostfit', 'Grimdelve': 'grimdelve', 'BlastDig': 'blastdig', 'TidePairs': 'tidepairs', 'TidepoolTrio': 'tidepool', 'Glowjar': 'glowjar', 'Ornek': 'ornek', 'Sheber': 'sheber'}[name]
               tree = json.loads(api(f'git/trees/{head}?recursive=1'))
               assert not tree.get('truncated'), 'Cannot verify a truncated source tree'
               checked = []
@@ -82,12 +83,12 @@ jobs:
               (out / filename).write_bytes(apk)
               manifest.append({'game': name, 'file': filename, 'sha256': hashlib.sha256(apk).hexdigest(), 'source_head': head, 'build_commit': selected['workflow_run']['head_sha'], 'run_id': selected['workflow_run']['id']})
               print(f"Verified {filename}: {len(apk)} bytes, {len(checked)} source files", flush=True)
-          assert len(manifest) == 8
+          assert len(manifest) == 9
           (out / 'manifest.json').write_text(json.dumps(manifest, indent=2))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: all-eight-games-test-apks
+          name: all-nine-games-test-apks
           path: out/*
           if-no-files-found: error
           retention-days: 30
