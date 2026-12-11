@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#233e36"><title>Шебер — мастерская узоров</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"></head>
+<body>
+<main id="app">
+ <header class="topbar"><div class="wordmark"><span class="brand-icon" id="brand"></span><div><h1>Шебер</h1><p>МАСТЕРСКАЯ УЗОРОВ</p></div></div><div class="top-actions"><button id="sound" class="icon-button" aria-label="Включить звук"></button><button id="help" class="icon-button" aria-label="Как играть"></button></div></header>
+ <div id="save-warning" role="status" hidden></div>
+ <section class="studio" aria-label="Ваша мастерская"><div class="studio-art"><div id="decor" aria-hidden="true"></div></div><div class="studio-shade"></div><div class="studio-caption"><span class="eyebrow">ИЗ ЗАВИТКА — В ИСТОРИЮ</span><strong id="studio-title">Первые узоры</strong><button id="room-open" class="room-link">Обустройство <span id="room-count">0/5</span> ↗</button></div><div class="wallet"><span id="coins" aria-label="Монеты"></span><span id="thread" aria-label="Нити"></span></div></section>
+ <section class="orders-section" aria-labelledby="orders-title"><div class="section-line"><h2 id="orders-title">Заказы соседей</h2><span id="delivered">0 выполнено</span></div><div id="orders" class="orders"></div></section>
+ <section class="workbench" aria-labelledby="board-title"><div class="section-line"><h2 id="board-title">Рабочий стол</h2><span id="space"></span></div><div id="board" role="group" aria-label="Поле слияния, 5 на 5"></div><div class="selection-line"><span id="selection">Соедините два одинаковых завитка</span><button id="recycle" hidden>Разобрать</button></div></section>
+ <div class="create-row"><button id="produce" class="produce"><span class="producer-icon" id="producer-icon"></span><span><strong>Вырезать узор</strong><small id="producer-detail">Бесплатно · без ожидания</small></span><span id="next-piece"></span></button><button id="undo" class="undo icon-button" aria-label="Отменить последнее действие"></button></div>
+ <p id="hint" class="hint" role="status" aria-live="polite">Перетащите завиток на такой же или нажмите на оба по очереди.</p>
+ <nav class="bottom-nav" aria-label="Мастерская"><button id="tools-open"></button><button id="collection-open"></button><button id="palette-open"></button></nav>
+ <footer>Каждый узор — частичка вашего дома</footer>
+</main>
+<div id="ghost" aria-hidden="true" hidden></div>
+<dialog id="dialog"><div class="modal-top"><span class="eyebrow" id="dialog-kicker">ШЕБЕР</span><button id="dialog-close" class="icon-button" aria-label="Закрыть"></button></div><h2 id="dialog-title"></h2><div id="dialog-body"></div></dialog>
+<script src="logic.js"></script><script src="art.js"></script><script src="game.js"></script>
+</body></html>

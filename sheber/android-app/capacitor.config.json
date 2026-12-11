@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.sheber",
+  "appName": "Шебер",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#233e36"
+  }
+}
