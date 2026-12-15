@@ -1,9 +1,5 @@
 name: Sheber Android build
 on:
-  push:
-    paths:
-      - 'sheber/**'
-      - '.github/workflows/sheber-android.yml'
   workflow_dispatch:
 permissions:
   contents: read

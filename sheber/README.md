@@ -27,6 +27,9 @@ BASE_URL=http://127.0.0.1:3004 node sheber/tools/test-browser.cjs
 ```
 
 The browser check and branding script accept `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH`.
+The warm theme uses a scrolling viewport inside the system safe area; dialogs also
+respect all four insets. Capacitor SystemBars supplies Android inset variables,
+with browser `env(safe-area-inset-*)` as fallback. APK builds are manual only.
 The Android workflow builds package `com.spinletgames.sheber` independently of the
 other games. See `android-app/README.md` for local build requirements.
 
