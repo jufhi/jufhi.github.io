@@ -12,17 +12,11 @@
   const CONFIG = {
     useTestAds: true,
     android: {
-      banner: 'ca-app-pub-3940256099942544/6300978111',
-      interstitial: 'ca-app-pub-3940256099942544/1033173712',
       rewarded: 'ca-app-pub-3940256099942544/5224354917',
     },
     removeAdsProduct: 'remove_ads',
-    // Consumable packs: create managed products with these ids in Play Console (prices are set there).
+    // Retain previously purchased, pending consumables. No new orders for packs.
     coinPacks: [{ id: 'gold_small', coins: 1500 }, { id: 'gold_medium', coins: 5000 }, { id: 'gold_large', coins: 14000 }],
-    // Interstitial rules
-    firstInterstitialRun: 3, // no interstitials before the player's 3rd finished run
-    runsBetween: 2, // at most one interstitial every N finished runs
-    minSecondsBetween: 120, // and never more often than this
   };
 
   const cap = root.Capacitor;
@@ -31,10 +25,6 @@
 
   const state = {
     noAds: false,
-    runsSince: 0,
-    lastShown: 0,
-    bannerOn: false,
-    ready: false,
     price: '',
   };
   try { state.noAds = localStorage.getItem('grim.noAds') === '1'; } catch (e) { /* ignore */ }
@@ -44,23 +34,20 @@
   function setNoAds(v) {
     state.noAds = v;
     try { localStorage.setItem('grim.noAds', v ? '1' : '0'); } catch (e) { /* ignore */ }
-    if (v) hideBanner();
     changed();
   }
 
   // ---- web stand-ins ----
-  function webOverlay(kind) {
+  function webOverlay() {
     return new Promise((resolve) => {
       const ru = (navigator.language || '').toLowerCase().startsWith('ru');
       const el = document.createElement('div');
       el.className = 'ad-stub';
-      const secs = kind === 'rewarded' ? 5 : 3;
+      const secs = 5;
       el.innerHTML = '<div class="ad-stub-box"><div class="ad-stub-tag">' + (ru ? 'ТЕСТ' : 'TEST') + '</div>' +
-        '<div class="ad-stub-title">' + (kind === 'rewarded'
-          ? (ru ? 'Здесь будет видео за награду' : 'A rewarded video plays here')
-          : (ru ? 'Здесь будет межстраничная реклама' : 'An interstitial ad shows here')) + '</div>' +
+        '<div class="ad-stub-title">' + (ru ? 'Здесь будет видео за награду' : 'A rewarded video plays here') + '</div>' +
         '<div class="ad-stub-count">' + secs + '</div>' +
-        '<button class="btn ghost ad-stub-close" disabled>' + (ru ? 'Закрыть' : 'Close') + '</button></div>';
+        '<button class="btn ghost ad-stub-close">' + (ru ? 'Закрыть' : 'Close') + '</button></div>';
       document.body.appendChild(el);
       let left = secs;
       const count = el.querySelector('.ad-stub-count');
@@ -69,117 +56,69 @@
       const timer = setInterval(() => {
         left--;
         count.textContent = left > 0 ? left : '✓';
-        if (left <= 0) { clearInterval(timer); done = true; btn.disabled = false; }
+        if (left <= 0) { clearInterval(timer); done = true; }
       }, 1000);
       btn.onclick = () => { clearInterval(timer); el.remove(); resolve(done); };
     });
   }
 
   // ---- AdMob ----
+  // Load advertising only when a free player explicitly opts in.
+  let initialized = false;
   async function init() {
-    if (!AdMob) { state.ready = true; return; }
-    try {
-      await AdMob.initialize({ initializeForTesting: CONFIG.useTestAds });
-      const info = await AdMob.requestConsentInfo();
-      if (info && info.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
-    } catch (e) { /* consent or init failed: ads may still work non-personalized */ }
-    state.ready = true;
-    // Adaptive banners differ in height (about 50-90 dp); the layout reads it from --banner-h.
-    try {
-      AdMob.addListener('bannerAdSizeChanged', (s) => {
-        if (s && s.height > 0) document.documentElement.style.setProperty('--banner-h', s.height + 'px');
-      });
-    } catch (e) { /* older plugin: keep the default */ }
-    prepareInterstitial();
-    prepareRewarded();
+    if (initialized) return;
+    await AdMob.initialize({ initializeForTesting: CONFIG.useTestAds });
+    initialized = true;
   }
 
-  let interReady = false, rewardReady = false;
-  async function prepareInterstitial() {
-    if (!AdMob || state.noAds) return;
-    try { await AdMob.prepareInterstitial({ adId: CONFIG.android.interstitial, isTesting: CONFIG.useTestAds }); interReady = true; } catch (e) { interReady = false; }
-  }
-  async function prepareRewarded() {
-    if (!AdMob) return;
-    try { await AdMob.prepareRewardVideoAd({ adId: CONFIG.android.rewarded, isTesting: CONFIG.useTestAds }); rewardReady = true; } catch (e) { rewardReady = false; }
-  }
-
-  // Call when the player leaves the results screen of a run. Shows an interstitial if the rules allow.
-  async function runFinished(runNumber) {
-    if (state.noAds) return;
-    state.runsSince++;
-    const now = Date.now();
-    if (runNumber < CONFIG.firstInterstitialRun) return;
-    if (state.runsSince < CONFIG.runsBetween) return;
-    if (now - state.lastShown < CONFIG.minSecondsBetween * 1000) return;
-    if (AdMob && !interReady) { prepareInterstitial(); return; }
-    // Count the break before showing, so a second call while the ad is open does nothing.
-    state.runsSince = 0;
-    state.lastShown = now;
-    duck(true);
-    if (AdMob) {
-      try { await AdMob.showInterstitial(); } catch (e) { /* ignore */ }
-      interReady = false;
-      prepareInterstitial();
-    } else {
-      await webOverlay('interstitial');
+  async function consent() {
+    let info = await AdMob.requestConsentInfo();
+    if (info?.status === 'REQUIRED') {
+      if (!info.isConsentFormAvailable) return false;
+      info = await AdMob.showConsentForm();
     }
-    duck(false);
-    state.lastShown = Date.now();
+    return info?.canRequestAds === true;
   }
 
-  // Shows a rewarded video. Resolves true only if the player earned the reward.
   const duck = (on) => { try { if (root.Retention) root.Retention.duck(on); } catch (e) { /* ignore */ } };
 
-  async function showRewarded() {
-    let earned = false;
+  let showing = false;
+  async function showRewarded(active = () => true) {
+    if (showing || !active()) return false;
+    if (state.noAds) return true;
+    showing = true;
     duck(true);
-    if (AdMob) {
-      if (!rewardReady) await prepareRewarded();
-      try {
-        const res = await AdMob.showRewardVideoAd();
-        earned = !!res;
-      } catch (e) { earned = false; }
-      rewardReady = false;
-      prepareRewarded();
-    } else {
-      earned = await webOverlay('rewarded');
+    try {
+      if (!native) return await webOverlay();
+      if (!AdMob) return false;
+      await init();
+      if (!active() || !(await consent()) || !active()) return false;
+      if (state.noAds) return true;
+      await AdMob.prepareRewardVideoAd({ adId: CONFIG.android.rewarded, isTesting: CONFIG.useTestAds });
+      if (!active()) return false;
+      if (state.noAds) return true;
+      const reward = await AdMob.showRewardVideoAd();
+      return reward?.amount > 0;
+    } catch (e) {
+      return false;
+    } finally {
+      showing = false;
+      duck(false);
     }
-    // A rewarded view also counts as a break, so no interstitial right after it.
-    state.lastShown = Date.now();
-    state.runsSince = 0;
-    duck(false);
-    return earned;
-  }
-
-  async function showBanner() {
-    if (state.noAds || state.bannerOn) return;
-    state.bannerOn = true;
-    if (AdMob) {
-      try {
-        await AdMob.showBanner({ adId: CONFIG.android.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: CONFIG.useTestAds });
-        // The real banner floats over the WebView, so reserve room for it like the web stand-in does.
-        document.body.classList.add('has-banner', 'native-banner');
-      } catch (e) { state.bannerOn = false; }
-    } else {
-      document.body.classList.add('has-banner');
-    }
-  }
-  async function hideBanner() {
-    if (!state.bannerOn) return;
-    state.bannerOn = false;
-    if (AdMob) { try { await AdMob.removeBanner(); } catch (e) { /* ignore */ } }
-    document.body.classList.remove('has-banner');
   }
 
   async function privacySettings() {
     if (!AdMob) return false;
-    try { await AdMob.showConsentForm(); return true; } catch (e) { return false; }
+    try {
+      await init();
+      await AdMob.requestConsentInfo();
+      await AdMob.showPrivacyOptionsForm();
+      return true;
+    } catch (e) { return false; }
   }
 
   // ---- Purchases (Google Play Billing via cordova-plugin-purchase) ----
-  // "Remove ads" is bought once; coin packs are consumable and can be bought again.
-  const coinPrice = {};
+  // The permanent entitlement is the only product available for new orders.
   const coinListeners = [];
   const packOf = (id) => CONFIG.coinPacks.find((p) => p.id === id);
   function alreadyGranted(id) {
@@ -190,18 +129,25 @@
     } catch (e) { /* storage blocked: grant anyway */ }
     return false;
   }
+  let storeStarted = false;
+  function syncOwnership() {
+    const store = root.CdvPurchase?.store;
+    if (!state.noAds && store?.owned(CONFIG.removeAdsProduct)) setNoAds(true);
+  }
   function initStore() {
     const P = root.CdvPurchase;
-    if (!P || !native) return;
+    if (!P?.store || !native || storeStarted) return;
+    storeStarted = true;
     const { store, ProductType, Platform } = P;
     store.register([{ id: CONFIG.removeAdsProduct, type: ProductType.NON_CONSUMABLE, platform: Platform.GOOGLE_PLAY }]
       .concat(CONFIG.coinPacks.map((p) => ({ id: p.id, type: ProductType.CONSUMABLE, platform: Platform.GOOGLE_PLAY }))));
     store.when()
+      .receiptsReady(syncOwnership)
+      .receiptUpdated(syncOwnership)
       .productUpdated((p) => {
         const offer = p.getOffer && p.getOffer();
         const price = offer && offer.pricingPhases && offer.pricingPhases[0] ? offer.pricingPhases[0].price : '';
-        if (p.id === CONFIG.removeAdsProduct) { state.price = price; if (p.owned) setNoAds(true); }
-        else if (packOf(p.id)) coinPrice[p.id] = price;
+        if (p.id === CONFIG.removeAdsProduct) { state.price = typeof price === 'string' ? price.trim() : ''; if (p.owned) setNoAds(true); }
         changed();
       })
       .approved((t) => t.verify())
@@ -214,38 +160,46 @@
           if (pack && !alreadyGranted(t.transactionId || (x.id + ':' + Date.now()))) coinListeners.forEach((f) => { try { f(pack.coins, pack.id); } catch (e) { /* ignore */ } });
         });
       });
-    store.initialize([Platform.GOOGLE_PLAY]);
+    store.initialize([Platform.GOOGLE_PLAY]).catch(() => { state.price = ''; changed(); });
+    changed();
   }
+  let purchasing = false;
   async function order(id) {
     const P = root.CdvPurchase;
-    if (!P || !native) return 'unavailable';
+    if (!P || !native || state.noAds || !state.price || purchasing) return 'unavailable';
     const p = P.store.get(id, P.Platform.GOOGLE_PLAY);
     const offer = p && p.getOffer();
-    if (!offer) return 'unavailable';
-    const err = await offer.order();
-    return err ? 'failed' : 'ok';
+    if (!offer || p.owned || offer.pricingPhases?.[0]?.price?.trim() !== state.price) return 'unavailable';
+    purchasing = true;
+    try {
+      const err = await offer.order();
+      return err ? 'failed' : 'ok';
+    } finally { purchasing = false; }
   }
   const buyRemoveAds = () => order(CONFIG.removeAdsProduct);
-  const buyCoins = (id) => order(id);
-  const coinPacks = () => CONFIG.coinPacks.map((p) => ({ id: p.id, coins: p.coins, price: coinPrice[p.id] || '' }));
   async function restore() {
     const P = root.CdvPurchase;
     if (!P || !native) return;
-    try { await P.store.restorePurchases(); } catch (e) { /* ignore */ }
+    try { await P.store.restorePurchases(); syncOwnership(); } catch (e) { /* ignore */ }
   }
 
-  document.addEventListener('deviceready', initStore, false);
-  init();
+  // CdvPurchase may attach its store on the next task after deviceready.
+  function scheduleStore() {
+    if (!native || storeStarted) return;
+    for (const delay of [0, 250, 1500]) setTimeout(initStore, delay);
+  }
+  document.addEventListener('deviceready', scheduleStore, false);
+  document.addEventListener('resume', scheduleStore, false);
+  scheduleStore();
 
   root.GrimAds = {
     native: native,
     get noAds() { return state.noAds; },
     get price() { return state.price; },
-    canBuy: () => !!(root.CdvPurchase && native),
+    canBuy: () => storeStarted,
     hasPrivacySettings: () => !!AdMob,
-    runFinished, showRewarded, showBanner, hideBanner, privacySettings, buyRemoveAds, restore,
-    buyCoins, coinPacks, onCoins: (f) => coinListeners.push(f),
+    showRewarded, privacySettings, buyRemoveAds, restore,
+    onCoins: (f) => coinListeners.push(f),
     onChange: (f) => listeners.push(f),
-    _debugSetNoAds: setNoAds,
   };
 })(this);

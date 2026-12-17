@@ -68,7 +68,7 @@ img { image-rendering: pixelated; }
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
   padding: calc(12px + var(--safe-top)) 16px calc(18px + var(--safe-bottom)); }
 #menu { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 0%, rgba(10,6,4,.35) 60%, rgba(10,6,4,.8) 100%); }
-body.has-banner #menu, body.has-banner .panel-screen { padding-bottom: calc(70px + var(--safe-bottom)); }
+
 .top { width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .top h2 { margin: 0; font-size: 1.4rem; flex: 1; text-align: center; }
 .logo { margin-top: 4vh; text-align: center; }
@@ -163,11 +163,6 @@ body.has-banner #menu, body.has-banner .panel-screen { padding-bottom: calc(70px
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 /* ---- web ad stand-ins (browser only) ---- */
-body.has-banner::after { content: 'TEST BANNER'; position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; justify-content: center;
-  background: repeating-linear-gradient(45deg, #333, #333 10px, #3a3a3a 10px, #3a3a3a 20px); color: #aaa; font-size: .8rem; letter-spacing: .1em; z-index: 15; }
-/* In the app the real AdMob banner sits here: hide the stand-in, keep the room. */
-body.native-banner::after { display: none; }
-body.native-banner #menu, body.native-banner .panel-screen { padding-bottom: calc(var(--banner-h, 60px) + 12px + var(--safe-bottom)); }
 .ad-stub { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.86); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ad-stub-box { width: 100%; max-width: 340px; text-align: center; color: #fff; padding: 28px 20px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.5); }
 .ad-stub-tag { display: inline-block; padding: 3px 10px; border-radius: 8px; background: #ffcf3a; color: #5a2a00; font-size: .75rem; letter-spacing: .1em; }
@@ -266,7 +261,7 @@ body.fade::before { content: ''; position: fixed; inset: 0; background: #000; z-
 .quest .btn { padding: 8px 10px; min-width: 76px; font-size: .9rem; }
 .quest .btn img { width: 18px; height: 18px; }
 .quest .qdone { color: #8fe06a; font-size: 1.4rem; font-weight: 900; padding: 0 10px; }
-#goldtotal { cursor: pointer; }
+
 
 /* ---- level-up cards ---- */
 .ucards { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; perspective: 800px; }
@@ -503,7 +498,30 @@ body:has(.rt-ov) #bigmsg, body:has(.rt-ov) #toast { visibility: hidden; }
 .forge-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .forge-actions .btn { flex: 1 1 110px; min-height: 44px; padding: 8px; font-size: 9px; line-height: 1.5; }
 .forge-row.targeted { border-color: #ffd35a; }
-.cargo-result { margin: 12px 0; }
+.cargo-result { margin: 10px 0 0; }
+.card .cargo-result .sub, .card .forge-goal .sub { margin: 0 0 4px; }
+.forge-goal { padding: 7px; background: #1e140e; border: 2px solid #654831; color: #ffd35a; font-size: 9px; line-height: 1.5; }
+.forge-goal > div:first-child, .goal-cost, .goal-cost > span { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.goal-cost:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.forge-goal img { width: 24px; height: 24px; }
+.goal-cost { flex-wrap: wrap; gap: 6px 10px; }
+.goal-cost > span { background: #402f21; color: #fff4dc; font: 14px monospace; padding: 2px 6px 6px; gap: 3px; position: relative; }
+.goal-cost > span::after { content: ''; position: absolute; left: 0; bottom: 0; width: var(--progress); height: 3px; background: #8fe06a; }
+.goal-cost .resource-icon, .goal-cost img { width: 20px; height: 20px; flex-basis: 20px; }
+.goal-ready { font: 16px/1.4 'PixelSmall', monospace; color: #8fe06a; }
+@media (max-width: 340px) { .forge-goal { font-size: 8px; } }
+@media (max-height: 620px) {
+  .card:has(.cargo-result) { padding-block: 10px; }
+  .card:has(.cargo-result) .sub { margin-bottom: 4px; }
+  .card:has(.cargo-result) .loadout img { width: 26px; height: 26px; }
+  .card:has(.cargo-result) .stats div { padding-block: 6px; }
+  .card:has(.cargo-result) .btn { min-height: 44px; }
+  .card:has(.cargo-result) .btns { margin-top: 8px; gap: 6px; }
+  .card:has(.cargo-result) .goldline { margin: 1px 0; }
+  .cargo-result .resource-chip { padding-block: 0; }
+  .goal-cost { row-gap: 4px; }
+  .forge-goal { padding-block: 4px; }
+}
 #dwarflist .row { flex-wrap: wrap; }
 #dwarflist .row .info { min-width: 120px; }
 #dwarflist .row .btn { margin-left: auto; }
@@ -515,6 +533,27 @@ body:has(.rt-ov) #bigmsg, body:has(.rt-ov) #toast { visibility: hidden; }
   .banner-big { font-size: 10px; margin-top: 5px; }
   #forge-help { font-size: 12px; }
 }
+/* Two portrait rows. Allow an extra line for unusually long localized counts. */
+@media (orientation: portrait) {
+  #hud { display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    padding: calc(4px + var(--safe-top)) 8px 0; gap: 7px 8px; }
+  .xpbar { flex: 0 0 100%; height: 7px; margin: 3px 0 0; }
+  .hud-row, .timer-wrap { display: contents; }
+  .hud-left { flex: 1 0 102px; }
+  .lvl { width: 30px; height: 30px; }
+  .hpbar { max-width: none; }
+  .timer { min-width: 56px; white-space: nowrap; }
+  .timer.lift { font-size: 12px; word-spacing: -9px; }
+  .timer.lift::first-letter { font-family: "DejaVu Sans", sans-serif; font-variant-emoji: text; }
+  .hud-right { flex: 0 0 auto; gap: 8px; }
+  .hud-right .pill { gap: 2px; padding: 4px 3px; }
+  .hud-right .pill img { width: 18px; height: 18px; }
+  .hud-right .pill b { font: 12px monospace; max-width: 5ch; overflow-wrap: anywhere; text-align: center; }
+  .layerline { order: 1; margin: 0; padding: 4px 5px; }
+  #cargo-hud { order: 1; margin: 0; gap: 4px; }
+  #cargo-hud > span { gap: 2px; padding: 2px 3px; }
+  .bossbar, .banner-big { order: 2; flex: 0 0 100%; margin-top: 0; }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   .hud-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; }
   .timer-wrap { grid-row: 1; grid-column: 2; flex-direction: column; gap: 4px; }
@@ -522,3 +561,6 @@ body:has(.rt-ov) #bigmsg, body:has(.rt-ov) #toast { visibility: hidden; }
   #cargo-hud { margin: 4px 0; }
   .banner-big { margin-top: 3px; padding: 3px; }
 }
+
+#revbtn, #dblbtn { flex-wrap: wrap; font-size: .95rem; line-height: 1.5; }
+#revbtn .ad, #dblbtn .ad { white-space: nowrap; }

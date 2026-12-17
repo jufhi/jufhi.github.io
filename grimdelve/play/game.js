@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.GD_DATA, A = window.GD_ART, S = window.GD_AUDIO;
-  const Ads = window.GrimAds || { noAds: true, showRewarded: async () => true, runFinished: async () => {}, showBanner() {}, hideBanner() {}, onChange() {}, canBuy: () => false, hasPrivacySettings: () => false };
+  const Ads = window.GrimAds || { noAds: false, showRewarded: async () => false, onChange() {}, canBuy: () => false, hasPrivacySettings: () => false };
 
   // ---------- constants ----------
   const C = window.GD_COLLISION, E = window.GD_ECONOMY;
@@ -334,7 +334,7 @@
       depth, di: depth - 1, mult: 1 + 0.5 * (depth - 1), t: 0,
       tiles: m.tiles, hp: m.hp, flow: new Float32Array(MW * MH), flowT: 0, flowDirty: true, flowTile: -1,
       player: { x: (MW / 2) * T, y: (MH / 2) * T, r: 11, hp: 100, inv: 0, fx: 1, fy: 0, moving: false, mineT: 0, walkT: 0 },
-      dwarf: dw.id, cargo: E.bag(), weapons: [], perks: {}, perkPicks: {}, adReroll: 3, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
+      dwarf: dw.id, cargo: E.bag(), weapons: [], perks: {}, perkPicks: {}, enemies: [], shots: [], foes: [], pickups: [], parts: [], texts: [], lights: [], rings: [], dustT: 0,
       level: 1, xp: 0, pendingLevels: 0, gold: 0, kills: 0, spawnT: 1.5, swarms: [45, 105, 165, 225, 285, 335], zaps: [], rocks: [],
       layer: 1, layerT: LAYER_TIME[1], lift: null, pod: null, podT: 40, embers: 0, objDone: false,
       boss: null, bossSpawned: false, revived: false, rerolls: save.forge.reroll || 0, over: false, shake: 0, stats: null,
@@ -1845,10 +1845,9 @@
     let h = '<div class="burst"></div><h3>' + tr(kind === 'chest' ? 'chest' : 'levelUp') + '</h3><div class="sub">' + tr('chooseOne') + '</div><div class="ucards">';
     choices.forEach((o, k) => { h += choiceHtml(o, k); });
     h += '</div>';
-    if (choices[0].kind !== 'heal') {
+    if (choices[0].kind !== 'heal' && run.rerolls > 0) {
       h += '<div class="rerolls">';
-      if (run.rerolls > 0) h += '<button class="btn dark" id="rerollbtn"><img src="' + A.icon('reroll') + '" alt="">' + tr('reroll') + ' (' + run.rerolls + ')</button>';
-      if (run.adReroll > 0) h += '<button class="btn green" id="adreroll"><img src="' + A.icon('reroll') + '" alt="">' + tr('moreCards') + ' <span class="ad">▶</span></button>';
+      h += '<button class="btn dark" id="rerollbtn"><img src="' + A.icon('reroll') + '" alt="">' + tr('reroll') + ' (' + run.rerolls + ')</button>';
       h += '</div>';
     }
     h += loadoutHtml();
@@ -1865,13 +1864,6 @@
     }));
     const rb = $('rerollbtn');
     if (rb) rb.addEventListener('click', () => { run.rerolls--; S.play('click'); openLevelUp(kind, true); });
-    const ab = $('adreroll');
-    if (ab) ab.addEventListener('click', async () => {
-      ab.disabled = true;
-      const ok = await Ads.showRewarded();
-      if (!ok) { toast(tr('noVideo')); ab.disabled = false; return; }
-      run.adReroll--; openLevelUp(kind, true);
-    });
   }
   function openChest(x, y) {
     run.player.hp = Math.min(run.stats.maxHp, run.player.hp + (run.stats.forgeBonus?.chestHeal || 0));
@@ -1893,6 +1885,10 @@
     $('quitbtn').onclick = () => { closeModal(); endRun(false); };
   }
 
+  function rewardLabel() {
+    return Ads.noAds ? '' : '<span class="ad">' + tr('watch') + '</span>';
+  }
+
   function playerDown() {
     if (run.over) return;
     clearCheckpoint();
@@ -1900,11 +1896,13 @@
       paused = true;
       S.play('lose');
       openModal('<h3>' + tr('revive') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + '</div>' +
-        '<div class="btns"><button class="btn green big" id="revbtn">' + tr('reviveBtn') + ' <span class="ad">▶ ' + tr('watch') + '</span></button><button class="btn dark" id="giveup">' + tr('giveUp') + '</button></div>');
+        '<div class="btns"><button class="btn green big" id="revbtn">' + tr('reviveBtn') + rewardLabel() + '</button><button class="btn dark" id="giveup">' + tr('giveUp') + '</button></div>');
       $('revbtn').onclick = async () => {
-        $('revbtn').disabled = true;
-        const ok = await Ads.showRewarded();
-        if (!ok) { toast(tr('noVideo')); $('revbtn').disabled = false; return; }
+        const revive = $('revbtn');
+        revive.disabled = true;
+        const ok = await Ads.showRewarded(() => revive.isConnected);
+        if (!revive.isConnected || !run || run.ended || run.revived) return;
+        if (!ok) { toast(tr('noVideo')); revive.disabled = false; return; }
         run.revived = true;
         const p = run.player;
         p.hp = Math.ceil(run.stats.maxHp * 0.6); p.inv = 2.5;
@@ -1928,6 +1926,27 @@
     S.play('win');
     run.over = true;
     setTimeout(() => endRun(true), 1800);
+  }
+
+  function forgeGoalHtml() {
+    // Follow the same mining goal that sets ore spawns for the next run.
+    const target = E.plan(save, save.depth, D.FORGE).target;
+    const skill = D.FORGE.find(f => f.id === target);
+    if (!skill) return '';
+    const level = save.forge[target] || 0, cost = E.recipe(skill, level);
+    const progress = Object.keys(cost).filter(id => cost[id]).map(id => {
+      const gold = id === 'gold';
+      const icon = gold ? '<img src="' + A.icon('gold') + '" alt="">' : resourceIcon(id);
+      const name = gold ? (lang === 'ru' ? 'Золото' : 'Gold') : L(E.MATERIALS[id].name);
+      const have = Math.min(cost[id], gold ? save.gold : save.resources[id]);
+      return '<span aria-label="' + esc(name) + ' ' + have + '/' + cost[id] + '" style="--progress:' +
+        Math.floor(have / cost[id] * 100) + '%">' + icon + have + '/' + cost[id] + '</span>';
+    }).join('');
+    return '<div class="forge-goal"><div><img src="' + A.icon(skill.icon) + '" alt="">' +
+      tr('forge') + ' · ' + esc(L(skill.name)) + '&nbsp;' + (level + 1) + '</div>' +
+      '<div class="sub">' + esc(L(skill.desc)) + '</div>' +
+      (E.canBuy(save, skill) ? '<div class="goal-ready">' + (lang === 'ru' ? 'Можно улучшить в Кузне' : 'Ready to upgrade at the Forge') + '</div>'
+        : '<div class="goal-cost">' + progress + '</div>') + '</div>';
   }
 
   function endRun(won) {
@@ -1955,21 +1974,22 @@
       '<div class="goldline"><img src="' + A.icon('gold') + '" alt=""><b>+' + (doubled ? gold * 2 : gold) + '</b></div>' +
       (bonus ? '<div class="sub">' + tr('bonus') + ': +' + bonus + '</div>' : '') +
       (unlocked ? '<div class="sub" style="color:#8fe06a">' + tr('unlockDepth') + '</div>' : '') +
-      '<div class="btns">' + (!doubled && gold > 0 ? '<button class="btn green" id="dblbtn">' + tr('double') + ' <span class="ad">▶ ' + tr('watch') + '</span></button>' : '') +
+      forgeGoalHtml() +
+      '<div class="btns">' + (!doubled && gold > 0 ? '<button class="btn green" id="dblbtn">' + tr('double') + rewardLabel() + '</button>' : '') +
       '<button class="btn gold" id="contbtn">' + tr('cont') + '</button></div>';
     const wire = () => {
       const db = $('dblbtn');
       if (db) db.onclick = async () => {
         db.disabled = true;
-        const ok = await Ads.showRewarded();
+        const ok = await Ads.showRewarded(() => db.isConnected);
+        if (!db.isConnected || !run || doubled) return;
         if (!ok) { toast(tr('noVideo')); db.disabled = false; return; }
         doubled = true; save.gold += gold; store();
         S.play('gold');
         openModal(html()); wire();
       };
-      $('contbtn').onclick = async () => {
+      $('contbtn').onclick = () => {
         closeModal();
-        await Ads.runFinished(save.runs);
         goMenu();
       };
     };
@@ -2012,12 +2032,10 @@
     $('hud').classList.add('hidden'); $('joy').classList.add('hidden');
     showScreen('menu');
     buildMenuScene(); refreshMenu();
-    Ads.showBanner();
     setTimeout(() => { if (mode === 'menu' && modal.classList.contains('hidden')) window.Retention.daily(); }, 600);
   }
   function startRun() {
     S.unlock();
-    Ads.hideBanner();
     mode = 'game';
     const resumed = restoreRun();
     if (!resumed) newRun(Math.min(save.depth, save.unlocked));
@@ -2089,7 +2107,9 @@
 
   function openSettings() {
     const adsLine = Ads.noAds ? '<div class="sub">' + tr('adsRemoved') + '</div>'
-      : '<button class="btn gold" id="buyads">' + tr('removeAds') + (Ads.price ? ' · ' + esc(Ads.price) : '') + '</button>';
+      : Ads.canBuy() && Ads.price
+        ? '<div class="sub">' + tr('purchaseBenefits') + '</div><button class="btn gold" id="buyads">' + tr('removeAds') + ' · ' + esc(Ads.price) + '</button>'
+        : '';
     openModal('<h3>' + tr('settings') + '</h3>' +
       '<div class="setrow"><span>' + tr('sound') + '</span><button class="btn dark" id="sndbtn">' + tr(save.sound ? 'on' : 'off') + '</button></div>' +
       '<div class="setrow"><span>' + (lang === 'ru' ? 'Музыка' : 'Music') + '</span><button class="btn dark" id="musbtn">' + tr(window.Retention.music ? 'on' : 'off') + '</button></div>' +
@@ -2110,16 +2130,23 @@
     $('langbtn').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; save.lang = lang; store(); refreshMenu(); openSettings(); };
     const ba = $('buyads');
     if (ba) ba.onclick = async () => {
-      if (!Ads.canBuy()) { toast(lang === 'ru' ? 'Покупка доступна в приложении из Google Play.' : 'Purchases work in the Google Play app.'); return; }
-      const r = await Ads.buyRemoveAds();
-      if (r === 'failed') toast(tr('noVideo'));
+      if (ba.disabled || Ads.noAds || !Ads.canBuy() || !Ads.price) return;
+      ba.disabled = true;
+      try {
+        if (await Ads.buyRemoveAds() !== 'ok') toast(tr('purchaseFailed'));
+      } catch (e) { toast(tr('purchaseFailed')); }
+      finally { ba.disabled = false; }
     };
     const rs = $('restorebtn'); if (rs) rs.onclick = () => Ads.restore();
     const ap = $('adprivbtn'); if (ap) ap.onclick = () => Ads.privacySettings();
     $('privbtn').onclick = () => window.open(PRIVACY_URL, '_blank');
     $('closeset').onclick = closeModal;
   }
-  Ads.onChange(() => { if (mode === 'menu' && !modal.classList.contains('hidden') && $('closeset')) openSettings(); });
+  Ads.onChange(() => {
+    if (modal.classList.contains('hidden')) return;
+    if (mode === 'menu' && $('langbtn')) openSettings();
+    if (Ads.noAds) card.querySelectorAll('#revbtn .ad, #dblbtn .ad').forEach(el => el.remove());
+  });
 
   // ---------- input ----------
   const joy = $('joy'), knob = $('joyknob');
@@ -2178,7 +2205,7 @@
     requestAnimationFrame(frame);
   }
 
-  // ---------- daily quests and the free video chest ----------
+  // ---------- daily quests and the free chest ----------
   const QUESTS = [
     { id: 'kill', n: [120, 250, 400], r: 60 }, { id: 'dig', n: [60, 120, 200], r: 50 }, { id: 'ember', n: [5, 10, 15], r: 70 },
     { id: 'chest', n: [2, 3, 5], r: 60 }, { id: 'elite', n: [3, 6, 10], r: 80 }, { id: 'layer', n: [2, 3, 4], r: 90, max: true },
@@ -2246,40 +2273,35 @@
     const n = questsReady();
     $('questbtn').innerHTML = '<span>' + qt('btn') + '</span>' + (n ? '<i class="badge">' + n + '</i>' : '');
     const left = chestLeft(), cb = $('chestbtn');
-    if (left <= 0) { cb.disabled = false; cb.innerHTML = '<img src="' + A.icon('gold') + '" alt=""><span>' + qt('chestFree') + ' ▶</span>'; }
+    if (left <= 0) { cb.disabled = false; cb.innerHTML = '<img src="' + A.icon('gold') + '" alt=""><span>' + qt('chestFree') + '</span>'; }
     else {
       const m = Math.ceil(left / 60000);
       cb.disabled = true; cb.innerHTML = '<span>' + qt('chestIn', { t: m >= 60 ? Math.floor(m / 60) + (lang === 'ru' ? ' ч ' : 'h ') + (m % 60) + (lang === 'ru' ? ' мин' : 'm') : m + (lang === 'ru' ? ' мин' : 'm') }) + '</span>';
     }
   }
   $('questbtn').onclick = () => { S.play('click'); openQuests(); };
-  $('chestbtn').onclick = async () => {
+  $('chestbtn').onclick = () => {
     if (chestLeft() > 0) return;
     S.play('click');
-    const cb = $('chestbtn'); cb.disabled = true;
-    const ok = await Ads.showRewarded();
-    if (!ok) { toast(qt('noVideo')); refreshExtras(); return; }
     const g = 40 + 25 * save.unlocked;
     save.gold += g; save.vchest = Date.now(); store();
     S.play('chest'); window.Retention.buzz('big'); toast(qt('chestGot', { n: g }));
     refreshMenu();
   };
   setInterval(() => { if (mode === 'menu') refreshExtras(); }, 30000);
-  $('goldtotal').parentNode.addEventListener('click', () => window.Retention.coinShop());
-
   // ---------- daily reward, Android Back, Play rating ----------
   window.Retention.init({
     music: { bpm: 72, root: 45, scale: 'minor', chords: [0, 0, 5, 6], pad: 'triangle', lead: 'sine', leadVol: 0.05, density: 0.35, bass: 0.11, bright: 1500 },
-    shopTitle: lang === 'ru' ? 'Золото' : 'Gold',
-    store: Ads.coinPacks && { canBuy: () => Ads.canBuy(), packs: () => Ads.coinPacks(), buy: (id) => Ads.buyCoins(id), onCoins: (fn) => Ads.onCoins(fn) },
+    // Deliver outstanding consumables from the old shop without offering new packs.
+    store: Ads.onCoins && { canBuy: () => false, onCoins: Ads.onCoins },
     key: 'grim', lang, rewards: [30, 40, 50, 70, 90, 120, 250], reviewAt: 6,
     coinHtml: '<img class="rt-coin" src="' + A.icon('gold') + '" alt="">',
     theme: { card: '#2a1d14', text: '#f3e6cf', sub: '#bda88a', accent: '#ffcf4a', accentText: '#4a2a00', good: '#4f9e3a', tile: 'rgba(255,220,160,.08)', back: 'rgba(0,0,0,.7)' },
     ready: () => save.runs > 0,
     grant: (n) => { save.gold += n; store(); refreshMenu(); S.play('gold'); },
-    showRewarded: () => Ads.showRewarded(), toast,
+    toast,
     onBack: () => {
-      if (document.querySelector('.ad-stub')) return true;
+      if (document.querySelector('.ad-stub')) { document.querySelector('.ad-stub-close').click(); return true; }
       if (!modal.classList.contains('hidden')) {
         const b = $('closeset') || $('resumebtn') || $('tutok');
         if (b) b.click();
