@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const L=SheberLogic,A=SheberArt,$=id=>document.getElementById(id),KEY='sheber.save.v1';
+const L=SheberLogic,A=SheberArt,D=SheberDyes,$=id=>document.getElementById(id),KEY='sheber.save.v1';
 let state=L.fresh(),selected=-1,modal=null,drag=null,toastTimer,audio,storageFailed=false;
 try{const raw=localStorage.getItem(KEY);if(raw){const restored=L.restore(raw);if(restored)state=restored;else storageWarning('Сохранение не удалось прочитать. Новая мастерская будет сохранена после первого действия.');}}catch{storageWarning();}
 function storageWarning(message){storageFailed=true;$('save-warning').hidden=false;$('save-warning').textContent=message||'Не удаётся сохранить игру на устройстве. Прогресс доступен до закрытия игры.';}
@@ -12,7 +12,7 @@ const fmt=n=>new Intl.NumberFormat('ru-RU',{notation:n>=10000?'compact':'standar
 const cost=(coins,thread)=>'<span class="cost">'+A.icon('coin')+coins+' <span>·</span> '+A.icon('thread')+thread+'</span>';
 function decor(){return (state.room>=1?'<div class="room-panel">'+A.piece(4)+'</div>':'')+(state.room>=2?'<div class="room-cushion">'+A.piece(5)+'</div>':'')+(state.room>=3?'<div class="room-rug">'+A.piece(6)+'</div>':'')+(state.room>=4?'<div class="room-grand">'+A.piece(7)+'</div>':'')+(state.room>=5?'<div class="room-banner">'+A.piece(3)+'</div>':'');}
 function render(pop=-1){
- const p=L.palettes[state.pigment];document.documentElement.style.setProperty('--cloth',p.cloth);document.documentElement.style.setProperty('--ink',p.ink);
+ const p=D.current()||L.palettes[state.pigment];document.documentElement.style.setProperty('--cloth',p.cloth);document.documentElement.style.setProperty('--ink',p.ink);
  $('coins').innerHTML=A.icon('coin')+fmt(state.coins);$('coins').setAttribute('aria-label',state.coins+' монет');$('thread').innerHTML=A.icon('thread')+fmt(state.thread);$('thread').setAttribute('aria-label',state.thread+' нитей');
  $('room-count').textContent=state.room+'/5';$('studio-title').textContent=['Первые узоры','Своя мастерская','Дом становится теплее','Место для гостей','Узоры рассказывают','Мастерская расцвела'][state.room];$('decor').innerHTML=decor();document.querySelector('.studio').classList.toggle('room-final',state.room===5);
  $('delivered').textContent=state.delivered+' выполнено';
@@ -32,7 +32,7 @@ function activate(i){
 function actMove(from,to){const rank=state.board[from],merge=rank===state.board[to];const next=L.move(state,from,to);if(!next){if(merge&&rank===7)say('Это готовый ковёр. Отдайте его по заказу или сохраните на столе.');return;}
  const unlocked=next.discovered>state.discovered;commit(next,merge?'Готово: '+L.names[rank+1]+'.':(state.board[to]?'Заготовки поменялись местами.':'Заготовка перемещена.'),merge?'merge':'move',merge?to:-1);if(unlocked)toast('Новая ступень: '+L.names[rank+1]);
 }
-function open(kind,arg){modal={kind,arg};drawModal();if(!$('dialog').open)$('dialog').showModal();}
+function open(kind,arg){modal={kind,arg};drawModal();$('dialog').scrollTop=0;if(!$('dialog').open)$('dialog').showModal();}
 function close(){$('dialog').close();modal=null;}
 function modalBase(title,kicker,body){$('dialog-title').textContent=title;$('dialog-kicker').textContent=kicker;$('dialog-body').innerHTML=body;}
 function drawModal(){
@@ -47,7 +47,16 @@ function drawModal(){
  }else if(kind==='collection'){
   modalBase('От завитка до ковра','КОЛЛЕКЦИЯ · '+state.discovered+'/7','<p>Две одинаковые заготовки создают следующую ступень. Готовый большой ковёр — последняя стадия цепочки.</p><div class="chain">'+L.names.slice(1).map((name,i)=>'<div class="chain-item '+(i+1>state.discovered?'locked':'')+'">'+A.piece(i+1)+'<strong>'+name+'</strong><small>'+(i+1>state.discovered?'Ещё не открыт':'Ступень '+(i+1))+'</small></div>').join('')+'</div><p>Орнаменты вдохновлены казахским ою-өрнек. Цепочка слияний — игровая условность, а не инструкция по изготовлению традиционных изделий.</p>');
  }else if(kind==='palette'){
-  modalBase('Цвета мастерской','ПАЛИТРА','<p>Цвет меняет ваши заготовки и украшения дома. Новые краски открываются при обустройстве мастерской; на слияние цвет не влияет.</p><div class="swatches">'+L.palettes.map((p,i)=>'<button class="swatch '+(state.pigment===i?'active':'')+'" style="--cloth:'+p.cloth+';--ink:'+p.ink+'" data-pigment="'+i+'" '+(state.room<p.unlock?'disabled':'')+'>'+A.piece(5)+'<strong>'+p.name+'</strong><small>'+(state.room<p.unlock?'Мастерская '+p.unlock+'/5':state.pigment===i?'Выбрано ✓':'Выбрать')+'</small></button>').join('')+'</div>');
+  const baseActive=!D.current();
+  const colors=L.palettes.map((p,i)=>{
+   const active=baseActive&&state.pigment===i,locked=state.room<p.unlock;
+   return '<button class="swatch '+(active?'active':'')+'" style="--cloth:'+p.cloth+';--ink:'+p.ink+'" data-pigment="'+i+'" '+(locked?'disabled':'')+'>'+A.piece(5)+'<strong>'+p.name+'</strong><small>'+(locked?'Мастерская '+p.unlock+'/5':active?'Выбрано ✓':'Выбрать')+'</small></button>';
+  }).join('');
+  modalBase('Цвета мастерской','ПАЛИТРА','<p>Эти четыре цвета открываются бесплатно по мере обустройства мастерской.</p><div class="swatches">'+colors+'</div>'+D.entry());
+ }else if(kind==='dyes'){
+  modalBase('Краски степи',D.billing.owned?'МОЯ ПАЛИТРА':'РАЗОВАЯ ПОКУПКА',D.view());
+  $('shop-note').textContent=D.billing.message;
+  if($('dye-price'))$('dye-price').textContent=D.billing.price;
  }else if(kind==='recycle'){
   if(!state.board[arg])return close();modalBase('Разобрать заготовку?','МАТЕРИАЛЫ ВЕРНУТСЯ В РАБОТУ','<div class="mini-demo">'+A.piece(state.board[arg])+'</div><p>«'+L.names[state.board[arg]]+'» исчезнет со стола. Вы получите '+(state.board[arg]>=4?2:1)+' нити. Это действие можно отменить сразу после разбора.</p><button class="primary" data-action="recycle">Разобрать</button><button class="secondary" data-action="close">Оставить</button>');
  }else if(kind==='reset'){
@@ -59,9 +68,15 @@ function drawModal(){
  }
 }
 $('dialog-body').addEventListener('click',e=>{
- const sw=e.target.closest('[data-pigment]');if(sw){const i=Number(sw.dataset.pigment);if(state.room>=L.palettes[i].unlock){state.pigment=i;save();render();drawModal();}return;}
+ const sample=e.target.closest('[data-sample]');
+ if(sample){D.preview(Number(sample.dataset.sample));drawModal();$('dialog-body').querySelector('[aria-pressed=true]').focus({preventScroll:true});return;}
+ const sw=e.target.closest('[data-pigment]');if(sw){const i=Number(sw.dataset.pigment);if(state.room>=L.palettes[i].unlock){D.choose(-1);state.pigment=i;save();render();drawModal();}return;}
  const button=e.target.closest('[data-action]');if(!button||button.disabled||!modal)return;const action=button.dataset.action,arg=modal.arg;
  if(action==='close')close();
+ else if(action==='palette'||action==='dyes')open(action);
+ else if(action==='apply-dye'&&D.billing.owned){D.choosePreview();render();close();}
+ else if(action==='buy-dyes')D.billing.buy();
+ else if(action==='restore-dyes')D.billing.restore();
  else if(action==='deliver'){const o=L.order(state.orders[arg]),coins=L.reward(state,o);if(commit(L.deliver(state,arg),o.client+' благодарит за работу. Новый заказ уже на столе.','deliver')){close();toast('Заказ выполнен · +'+coins+' монет · +'+o.thread+' нитей');}}
  else if(action.startsWith('upgrade-')){const kind=action.slice(8);if(commit(L.upgrade(state,kind),kind==='room'?'Мастерская стала уютнее.':'Инструменты улучшены.','deliver')){drawModal();toast(kind==='room'?'Новое украшение в мастерской':'Инструменты улучшены');}}
  else if(action==='recycle'){commit(L.recycle(state,arg),'Нити возвращены в мастерскую.');close();}
@@ -88,5 +103,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearDrag(
 $('brand').innerHTML=A.glyph(2);$('help').innerHTML=A.icon('help');$('undo').innerHTML=A.icon('undo');$('dialog-close').innerHTML=A.icon('close');$('producer-icon').innerHTML=A.icon('scissors');
 $('tools-open').innerHTML=A.icon('scissors')+'Инструменты';$('collection-open').innerHTML=A.icon('book')+'Коллекция';$('palette-open').innerHTML=A.icon('leaf')+'Палитра';
 render();
+D.billing.init(()=>{
+ if(!drag)render();
+ if($('dialog').open&&['palette','dyes'].includes(modal?.kind))drawModal();
+});
 try{window.Capacitor?.Plugins?.App?.addListener('backButton',()=>{if($('dialog').open)close();else{save();open('exit');}});}catch{}
 })();

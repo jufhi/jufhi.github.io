@@ -154,3 +154,34 @@ body{height:100vh;height:100dvh;overflow:hidden;padding:var(--safe-top) var(--sa
 dialog{position:fixed;inset:calc(var(--safe-top) + 12px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 12px);margin:auto;height:fit-content;width:min(440px,calc(100% - var(--safe-left) - var(--safe-right) - 24px));max-height:calc(100vh - var(--safe-top) - var(--safe-bottom) - 24px);max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);overscroll-behavior:contain}
 @media(max-width:360px){#app{padding-inline:12px}.workbench{padding-inline:6px}}
 @media(orientation:landscape) and (max-height:550px){#board{width:100%}}
+
+/* Optional dyes live inside the palette. */
+.dye-link, .dye, .samples {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+}
+.dye-link { width: 100%; gap: 12px; text-align: left; margin-top: 12px; padding: 12px; font-size: 14px; }
+.dye-link small { display: block; color: var(--muted); }
+.dye-link i { width: 20px; height: 20px; display: inline-block; border-radius: 50%; border: 1px solid white; }
+.dye-link i+i { margin-left: -6px; }
+.dye-link svg { margin-left: auto; color: var(--clay); }
+.samples {
+  justify-content: space-evenly;
+  padding: 14px 5px;
+  background: repeating-linear-gradient(45deg,#ffffff15 0 2px,transparent 2px 4px),#ecdac0;
+  border-block: 5px double var(--cloth);
+}
+.samples .craft { width: min(23vw,88px); height: min(23vw,88px); }
+.samples .craft-3 { padding: 0; height: min(8vw,30px); }
+.samples .craft-4 { padding: 5px; }
+.samples .craft-6 { padding: 0 6%; }
+.dyes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-top: 12px; }
+.dye { flex-direction: column; gap: 6px; padding: 10px 0; font-weight: 800; font-size: 12px; }
+.dye .craft { width: 48px; height: 48px; }
+.dye[aria-pressed=true] { background: white; box-shadow: inset 0 0 0 2px var(--cloth); }
+.shop-note { font-size: 12px; text-align: center; color: var(--muted); }
+.restore { display: block; border: none; background: none; margin: 6px auto 0; color: var(--clay); font-size: 13px; min-height: 40px; }

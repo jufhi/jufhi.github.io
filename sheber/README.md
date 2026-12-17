@@ -16,14 +16,31 @@ One-step undo includes production, merges, swaps, dismantling, upgrades and deli
 
 Progress and undo are saved locally under `sheber.save.v1`. Sound is optional and off
 by default. Reduced motion is supported. Storage failures show a visible warning.
-Reset requires confirmation. There are no accounts, purchases, tracking or external
-runtime resources. This is a test build; it has not been tested on physical phones.
+Reset requires confirmation. No account, ads or tracking are needed. The whole
+game works offline. This build has not been tested on physical phones.
+
+## Optional dyes
+
+On Google Play, create one **non-consumable** one-time product
+`sheber_steppe_dyes` (Краски степи) for package `com.spinletgames.sheber`.
+Set localized Play prices and enable it for the test track before testing
+purchase, pending, cancellation and restoration with a license tester.
+The only offer lives in Palette. Players can preview all three colors first.
+All four original colors remain free and cosmetic choices never change rewards.
+
+The client uses Capacitor with cordova-plugin-purchase. The displayed price
+comes from the current Play offer. Ownership uses local Play transactions,
+without a remote receipt validator. Only the preferred color name is stored
+in `sheber.dye`. When Play cannot confirm ownership the game falls back to the
+free color. Reopening the app or restoring purchases will check Play again.
+The browser check below simulates billing and does not make a purchase.
 
 Serve the repo and open `/sheber/play/`. Checks:
 
 ```
 node sheber/tools/test-logic.cjs
 BASE_URL=http://127.0.0.1:3004 node sheber/tools/test-browser.cjs
+BASE_URL=http://127.0.0.1:3004 node sheber/tools/test-dyes.cjs
 ```
 
 The browser check and branding script accept `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH`.
