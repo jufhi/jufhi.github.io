@@ -73,6 +73,8 @@
     const s = w / 48;
     g.scale(flip ? -s : s, s);
     g.translate(-24, -16);
+    g.lineJoin = 'round'; g.lineWidth = 3.8; g.strokeStyle = '#983617';
+    g.stroke(FISH_TAIL); g.stroke(FISH_BODY);
     g.fillStyle = '#ff7a1c'; g.fill(FISH_TAIL);
     g.fillStyle = '#ff9a3c'; g.fill(FISH_BODY);
     g.strokeStyle = '#ff7a1c'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke(FISH_FIN);
@@ -113,12 +115,12 @@
     },
     fish(g, p) {
       cube(g, p, '#effcff', '#a6e6fb', '#5fb4d9');
-      drawFish(g, p * 0.5, p * 0.47, p * 0.66, 1, false);
+      drawFish(g, p * 0.47, p * 0.49, p * 0.95, 1, false);
       g.fillStyle = 'rgba(255,255,255,.75)';
       g.beginPath(); g.arc(p * 0.76, p * 0.3, p * 0.045, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.arc(p * 0.83, p * 0.2, p * 0.03, 0, Math.PI * 2); g.fill();
       // ice over the fish
-      g.save(); g.globalAlpha = 0.18; rr(g, p * 0.1, p * 0.1, p * 0.8, p * 0.7, p * 0.15); g.fillStyle = '#e6f8ff'; g.fill(); g.restore();
+      g.save(); g.globalAlpha = 0.08; rr(g, p * 0.1, p * 0.1, p * 0.8, p * 0.7, p * 0.15); g.fillStyle = '#e6f8ff'; g.fill(); g.restore();
       shine(g, p, 0.85);
     },
     thick(g, p) {
@@ -128,8 +130,8 @@
     },
     thickFish(g, p) {
       cube(g, p, '#ffffff', '#d4ecfb', '#8fbfe0');
-      drawFish(g, p * 0.5, p * 0.5, p * 0.6, 0.55, false);
-      g.save(); g.globalAlpha = 0.35; rr(g, p * 0.1, p * 0.1, p * 0.8, p * 0.7, p * 0.15); g.fillStyle = '#ffffff'; g.fill(); g.restore();
+      drawFish(g, p * 0.47, p * 0.51, p * 0.93, 0.9, false);
+      g.save(); g.globalAlpha = 0.23; rr(g, p * 0.1, p * 0.1, p * 0.8, p * 0.7, p * 0.15); g.fillStyle = '#ffffff'; g.fill(); g.restore();
       frost(g, p);
     },
     // ice bomb: a dark blue frost orb with a spark fuse; the countdown is drawn by the game

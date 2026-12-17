@@ -19,7 +19,6 @@
     scoreGoal: ['Reach', 'Наберите'],
     score: ['Score', 'Очки'],
     bestShort: ['Best', 'Рекорд'],
-    bannerStub: ['TEST · banner ad', 'ТЕСТ · баннер'],
     chapters: [['Snowy Shore', 'Снежный берег'], ['Frozen Lake', 'Замёрзшее озеро'], ['Ice Caves', 'Ледяные пещеры'], ['Aurora Peaks', 'Вершины сияния'], ['Crystal Palace', 'Хрустальный дворец']],
     win: ['Level complete!', 'Уровень пройден!'],
     lose: ['Out of space', 'Нет места'],
@@ -41,16 +40,18 @@
     soundOff: ['Sound: off', 'Звук: выкл'],
     vibroOn: ['Vibration: on', 'Вибрация: вкл'],
     vibroOff: ['Vibration: off', 'Вибрация: выкл'],
-    removeAds: ['Remove ads', 'Убрать рекламу'],
-    adsRemoved: ['Ads removed ✓', 'Реклама отключена ✓'],
+    removeAds: ['Bonuses without videos', 'Бонусы без видео'],
+    adsRemoved: ['Bonuses without videos ✓', 'Бонусы без видео ✓'],
+    once: ['One-time purchase', 'Разовая покупка'],
+    video: ['Watch video', 'За видео'],
+    noneToRestore: ['No purchases found', 'Покупки не найдены'],
+    restoreFailed: ['Could not check purchases', 'Не удалось проверить покупки'],
     restore: ['Restore purchases', 'Восстановить покупки'],
     privacy: ['Privacy settings', 'Настройки конфиденциальности'],
     policy: ['Privacy policy', 'Политика конфиденциальности'],
     close: ['Close', 'Закрыть'],
-    buyWeb: ['Purchases work in the Android app', 'Покупки работают в приложении для Android'],
     buyFailed: ['Purchase did not go through', 'Покупка не прошла'],
-    thanks: ['Thank you! Ads are off', 'Спасибо! Реклама отключена'],
-    noReward: ['Watch to the end to get the reward', 'Досмотрите до конца, чтобы получить награду'],
+    noReward: ['Video unavailable or closed. No bonus.', 'Видео недоступно или закрыто. Бонус не начислен.'],
     notEnough: ['Not enough coins', 'Не хватает монет'],
     hammer: ['Hammer', 'Молот'],
     rotate: ['Turn', 'Поворот'],
@@ -59,8 +60,7 @@
     rotateHint: ['Tap a piece to turn it', 'Нажмите на фигуру, чтобы повернуть её'],
     boosterLocked: ['Opens at level {n}', 'Откроется на уровне {n}'],
     getBooster: ['Get more', 'Получить ещё'],
-    boosterText: ['Watch a short video for 1 free, or buy one for {n} coins.', 'Посмотрите короткое видео и получите 1 бесплатно или купите за {n} монет.'],
-    watch: ['Watch', 'Смотреть'],
+    boosterText: ['Get one for {n} coins.', 'Один помощник за {n} монет.'],
     gotIt: ['Got it!', 'Понятно!'],
     great: ['Great!', 'Отлично!'],
     excellent: ['Excellent!', 'Великолепно!'],
@@ -130,8 +130,7 @@
   function show(id) {
     screen = id;
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
-    if (id === 'game') { ADS.hideBanner(); requestAnimationFrame(() => { resize(); }); }
-    else ADS.showBanner();
+    if (id === 'game') requestAnimationFrame(resize);
     if (id === 'menu') { renderMenu(); setTimeout(() => { if (screen === 'menu' && $('modal').classList.contains('hidden')) window.Retention.daily(); }, 500); }
     if (id === 'map') renderMap();
   }
@@ -398,8 +397,7 @@
       back: closeModal,
       title: t(b.id), body: `<svg viewBox="0 0 48 48" width="84" height="84" style="margin:0 auto"><use href="#${b.icon}"/></svg><p>${t('boosterText', { n: BOOSTER_PRICE })}</p>`,
       buttons: [
-        { text: icoText('i-video', t('watch')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) { S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); renderBoosters(); SND.coin(); } else toast(t('noReward')); } },
-        { text: icoText('i-coin', BOOSTER_PRICE), cls: 'gold', fn: () => { if (S.coins < BOOSTER_PRICE) { window.Retention.coinShop() || toast(t('notEnough')); return; } setCoins(S.coins - BOOSTER_PRICE, true); S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); closeModal(); renderBoosters(); SND.coin(); } },
+        { text: icoText('i-coin', BOOSTER_PRICE), cls: 'gold', fn: () => { if (S.coins < BOOSTER_PRICE) { toast(t('notEnough')); return; } setCoins(S.coins - BOOSTER_PRICE, true); S.boost[b.id] = (S.boost[b.id] || 0) + 1; save(); closeModal(); renderBoosters(); SND.coin(); } },
         { text: t('close'), cls: 'ghost', fn: closeModal },
       ],
     });
@@ -647,6 +645,20 @@
     saveClassic();
   }
 
+  // The permanent purchase changes only the way players claim an existing bonus.
+  function bonusLabel(key) {
+    return ADS.noAds ? t(key) : icoText('i-video', t(key)) + '<small>' + t('video') + '</small>';
+  }
+  // Keep the usual exits available while a video loads. Leaving cancels the request.
+  async function claimBonus(btn, grant) {
+    const active = () => btn.isConnected && !$('modal').classList.contains('hidden');
+    btn.disabled = true;
+    const earned = await ADS.showRewarded(active);
+    if (!active()) return;
+    if (earned) grant();
+    else { toast(t('noReward')); btn.disabled = false; }
+  }
+
   // ---------- end of level ----------
   function winLevel() {
     G.busy = false;
@@ -666,20 +678,17 @@
         <p class="sub">${t('piecesUsed', { n: G.pieces })} · ${t('par3', { n: G.level.par })}</p>
         <div class="reward"><svg viewBox="0 0 24 24"><use href="#i-coin"/></svg>+<b id="reward-val">${coins}</b></div>`,
       buttons: [
-        { text: icoText('i-video', t('double')), cls: 'gold', id: 'btn-double', fn: async (btn) => {
-          btn.disabled = true;
-          if (await ADS.showRewarded()) { setCoins(S.coins + coins, true); $('reward-val').textContent = coins * 2; SND.coin(); btn.remove(); }
-          else { toast(t('noReward')); btn.disabled = false; }
-        } },
+        { bonus: 'double', text: bonusLabel('double'), cls: 'ghost', id: 'btn-double', fn: (btn) => claimBonus(btn, () => {
+          setCoins(S.coins + coins, true); $('reward-val').textContent = coins * 2; SND.coin(); btn.remove();
+        }) },
         { row: [
-          { text: t('map'), cls: 'ghost', fn: () => { closeModal(); afterLevel(n, () => show('map')); } },
-          { text: t('next'), cls: 'green', fn: () => { closeModal(); afterLevel(n, () => (n < LV.LEVELS.length ? startLevel(n + 1) : show('map'))); } },
+          { text: t('map'), cls: 'ghost', fn: () => { closeModal(); show('map'); } },
+          { text: t('next'), cls: 'green', fn: () => { closeModal(); if (n < LV.LEVELS.length) startLevel(n + 1); else show('map'); } },
         ] },
       ],
     });
     if (!coins && $('btn-double')) $('btn-double').remove(); // nothing to double on a replay
   }
-  function afterLevel(n, go) { Promise.resolve(ADS.levelFinished(n)).then(go, go); }
 
   function loseLevel(why) {
     G.over = true;
@@ -693,12 +702,12 @@
     const coinKey = why === 'boom' ? 'refreezeCoins' : why === 'pieces' ? 'morePiecesCoins' : 'continueCoins';
     const canContinue = why ? (G.continues || 0) < 2 : !G.continued;
     if (canContinue) {
-      buttons.push({ text: icoText('i-video', t(adKey)), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) fix(); else { toast(t('noReward')); loseLevel(why); } } });
-      buttons.push({ text: icoText('i-coin', t(coinKey, { n: CONTINUE_PRICE })), cls: 'gold', fn: () => { if (S.coins < CONTINUE_PRICE) { window.Retention.coinShop() || toast(t('notEnough')); return; } setCoins(S.coins - CONTINUE_PRICE, true); closeModal(); fix(); } });
+      buttons.push({ bonus: adKey, text: bonusLabel(adKey), cls: 'ghost', fn: (btn) => claimBonus(btn, () => { closeModal(); fix(); }) });
+      if (!ADS.noAds) buttons.push({ id: 'coin-continue', text: icoText('i-coin', t(coinKey, { n: CONTINUE_PRICE })), cls: 'gold', fn: () => { if (S.coins < CONTINUE_PRICE) { toast(t('notEnough')); return; } setCoins(S.coins - CONTINUE_PRICE, true); closeModal(); fix(); } });
     }
     buttons.push({ row: [
-      { text: t('map'), cls: 'ghost', fn: () => { closeModal(); afterLevel(G.n, () => show('map')); } },
-      { text: t('retry'), cls: '', fn: () => { const n = G.n; closeModal(); afterLevel(n, () => startLevel(n)); } },
+      { text: t('map'), cls: 'ghost', fn: () => { closeModal(); show('map'); } },
+      { text: t('retry'), cls: '', fn: () => { const n = G.n; closeModal(); startLevel(n); } },
     ] });
     const txt = why === 'boom' ? t('boomText') : why === 'pieces' ? t('outPiecesText') : t('loseText');
     const body = G.level.goal === 'fish'
@@ -719,10 +728,10 @@
       return coins;
     };
     const buttons = [];
-    if (!G.continued) buttons.push({ text: icoText('i-video', t('continueAd')), cls: 'green', fn: async () => { closeModal(); if (await ADS.showRewarded()) meltIce(); else { toast(t('noReward')); classicOver(); } } });
+    if (!G.continued) buttons.push({ bonus: 'continueAd', text: bonusLabel('continueAd'), cls: 'ghost', fn: (btn) => claimBonus(btn, () => { closeModal(); meltIce(); }) });
     buttons.push({ row: [
-      { text: t('menu'), cls: 'ghost', fn: () => { finish(); closeModal(); afterLevel(99, () => show('menu')); } },
-      { text: t('playAgain'), cls: '', fn: () => { const d = G.daily; finish(); closeModal(); afterLevel(99, () => (d ? startDaily() : startClassic(false))); } },
+      { text: t('menu'), cls: 'ghost', fn: () => { finish(); closeModal(); show('menu'); } },
+      { text: t('playAgain'), cls: '', fn: () => { const d = G.daily; finish(); closeModal(); if (d) startDaily(); else startClassic(false); } },
     ] });
     modal({
       title: t('gameOver'), ribbon: isBest ? 'win' : 'lose', mascot: isBest ? 'happy' : 'sad',
@@ -821,6 +830,7 @@
       el.className = 'btn ' + (b.cls || '');
       el.innerHTML = b.text;
       if (b.id) el.id = b.id;
+      if (b.bonus) el.dataset.bonus = b.bonus;
       el.onclick = () => { SND.pick(); b.fn(el); };
       return el;
     };
@@ -841,26 +851,41 @@
   // ---------- settings ----------
   $('settings').addEventListener('click', () => { SND.unlock(); SND.pick(); openSettings(); });
   function openSettings() {
-    const price = ADS.price ? ' · ' + ADS.price : '';
     const RT = window.Retention;
     const buttons = [
       { text: RT.toggleHtml('sound', S.sound), cls: 'ghost rt-trow', fn: (el) => { S.sound = !S.sound; SND.enabled = S.sound; save(); RT.toggle(el, 'sound', S.sound); } },
       { text: RT.toggleHtml('music', RT.music), cls: 'ghost rt-trow', fn: (el) => { RT.setMusic(!RT.music); RT.toggle(el, 'music', RT.music); } },
       { text: RT.toggleHtml('vibro', S.vibro), cls: 'ghost rt-trow', fn: (el) => { S.vibro = !S.vibro; save(); RT.toggle(el, 'vibro', S.vibro); vibrate(20); } },
     ];
-    if (ADS.noAds) buttons.push({ text: t('adsRemoved'), cls: 'green', fn: () => {} });
-    else buttons.push({ text: t('removeAds') + price, cls: 'gold', fn: async () => {
-      if (!ADS.canBuy()) { toast(t('buyWeb')); return; }
-      const r = await ADS.buyRemoveAds();
-      if (r === 'ok') { toast(t('thanks')); closeModal(); } else if (r === 'failed') toast(t('buyFailed'));
+    if (!ADS.noAds && ADS.canBuy() && ADS.price) {
+      buttons.push({ text: t('removeAds') + '<small>' + t('once') + ' · ' + ADS.price + '</small>', cls: 'gold', fn: async (btn) => {
+        btn.disabled = true;
+        const r = await ADS.buyRemoveAds();
+        if (r !== 'ok') toast(t('buyFailed'));
+        btn.disabled = false;
+      } });
+    }
+    if (ADS.canBuy()) buttons.push({ text: t('restore'), cls: 'ghost', fn: async (btn) => {
+      btn.disabled = true;
+      const ok = await ADS.restore();
+      toast(ADS.noAds ? t('adsRemoved') : t(ok ? 'noneToRestore' : 'restoreFailed'));
+      btn.disabled = false;
     } });
-    if (ADS.native) buttons.push({ text: t('restore'), cls: 'ghost', fn: () => ADS.restore() });
     if (ADS.hasPrivacySettings()) buttons.push({ text: t('privacy'), cls: 'ghost', fn: () => ADS.privacySettings() });
     buttons.push({ text: t('close'), cls: '', fn: closeModal });
-    modal({ back: closeModal, title: t('settings'), body: '', buttons });
+    modal({ back: closeModal, title: t('settings'), body: ADS.noAds ? '<p>' + t('adsRemoved') + '</p>' : '', buttons });
+    $('modal-buttons').lastElementChild.id = 'close-settings';
     $('modal-buttons').lastElementChild.insertAdjacentHTML('beforebegin', `<p class="set-note"><a href="https://jufhi.github.io/frostfit/privacy-policy.html" target="_blank" rel="noopener">${t('policy')}</a> · Spinlet Games</p>`);
   }
-  ADS.onChange(() => { if (ADS.noAds) ADS.hideBanner(); });
+  ADS.onChange(() => {
+    if ($('modal').classList.contains('hidden')) return;
+    if ($('close-settings')) openSettings();
+    if (ADS.noAds) {
+      const reward = $('modal-buttons').querySelector('[data-bonus]');
+      if (reward) reward.textContent = t(reward.dataset.bonus);
+      $('coin-continue')?.remove();
+    }
+  });
 
   // ---------- effects ----------
   const parts = [];
@@ -1105,8 +1130,8 @@
     theme: { card: '#f4f9ff', text: '#1f3a63', sub: '#5a7398', accent: '#ffd84a', accentText: '#5a3a00', good: '#3fc46a', tile: 'rgba(40,90,160,.09)' },
     ready: () => S.unlocked > 1 || S.best > 0,
     grant: (n) => { setCoins(S.coins + n, true); SND.coin(); },
-    store: ADS && { canBuy: () => ADS.canBuy(), packs: () => ADS.coinPacks(), buy: (id) => ADS.buyCoins(id), onCoins: (fn) => ADS.onCoins(fn) },
-    showRewarded: () => ADS.showRewarded(), toast,
+    toast,
+    store: { onCoins: (fn) => ADS.onCoins(fn) },
     onBack: () => {
       if (document.querySelector('.ad-stub')) return true;
       if (!$('modal').classList.contains('hidden')) { if (modalBack) { SND.pick(); modalBack(); } return true; }
@@ -1115,9 +1140,6 @@
       return false;
     },
   });
-  // tapping the coin counter opens the coin shop (only in the Play Store app)
-  document.querySelectorAll('.coins').forEach((el) => el.addEventListener('click', () => { if (window.Retention.coinShop()) el.style.cursor = 'pointer'; }));
-
   // ---------- start ----------
   setCoins(S.coins);
   show('menu');

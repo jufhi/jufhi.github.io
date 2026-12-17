@@ -1,5 +1,5 @@
 /* Retention helpers shared by Spinlet Games titles (one copy per game, configured in game.js):
-   - Daily reward: a 7-day streak calendar, the reward can be doubled with a rewarded video.
+   - Daily reward: a 7-day streak calendar with a direct claim.
    - Android Back button: the game decides (pause, close a window, leave a level);
      on the main menu the app is sent to the background instead of being killed.
    - Google Play in-app review: asked after the Nth win (Google decides whether to show it).
@@ -15,28 +15,27 @@
 
   const TXT = {
     ru: {
-      title: 'Ежедневная награда', day: 'День {n}', claim: 'Забрать', double: '×2 за видео',
+      title: 'Ежедневная награда', day: 'День {n}', claim: 'Забрать',
       note: 'Заходите каждый день: на 7-й день большой приз!', restart: 'Серия прервалась, начинаем с первого дня.',
-      noVideo: 'Видео не досмотрено, вот обычная награда', got: '+{n}',
+      got: '+{n}',
       exitTitle: 'Выйти из уровня?', exitText: 'Прогресс этого уровня не сохранится.', exitYes: 'Выйти', exitNo: 'Играть дальше',
       chestTitle: 'Звёздный сундук', chestMore: 'Ещё {n}★ до сундука', chestText: 'Вы собрали {n}★! Внутри:', open: 'Открыть',
-      shop: 'Монеты', best: 'Выгодно', thanks: 'Спасибо! +{n}', buyFail: 'Покупка не прошла', close: 'Закрыть', loading: '…',
+      thanks: 'Спасибо! +{n}', close: 'Закрыть',
       musicOn: 'Музыка: вкл', musicOff: 'Музыка: выкл', vibroOn: 'Вибрация: вкл', vibroOff: 'Вибрация: выкл',
       sound: 'Звук', music: 'Музыка', vibro: 'Вибрация', chestLeft: 'до сундука',
     },
     en: {
-      title: 'Daily reward', day: 'Day {n}', claim: 'Claim', double: '×2 with a video',
+      title: 'Daily reward', day: 'Day {n}', claim: 'Claim',
       note: 'Come back every day: day 7 has a big prize!', restart: 'Your streak was broken, back to day 1.',
-      noVideo: 'The video didn’t finish, here is the normal reward', got: '+{n}',
+      got: '+{n}',
       exitTitle: 'Leave this level?', exitText: 'Progress on this level will be lost.', exitYes: 'Leave', exitNo: 'Keep playing',
       chestTitle: 'Star chest', chestMore: '{n} more ★ to the chest', chestText: 'You collected {n}★! Inside:', open: 'Open',
-      shop: 'Coins', best: 'Best value', thanks: 'Thank you! +{n}', buyFail: 'The purchase didn’t go through', close: 'Close', loading: '…',
+      thanks: 'Thank you! +{n}', close: 'Close',
       musicOn: 'Music: on', musicOff: 'Music: off', vibroOn: 'Vibration: on', vibroOff: 'Vibration: off',
       sound: 'Sound', music: 'Music', vibro: 'Vibration', chestLeft: 'to the chest',
     },
   };
   const COIN = '<svg viewBox="0 0 24 24" class="rt-coin"><circle cx="12" cy="12" r="10" fill="#f4b528"/><circle cx="12" cy="12" r="7.2" fill="#ffd44a"/><path d="M12 7.5v9M9.5 9.5h4a1.6 1.6 0 010 3.2h-3a1.6 1.6 0 000 3.2h4" fill="none" stroke="#c98a0c" stroke-width="1.7" stroke-linecap="round"/></svg>';
-  const VIDEO = '<svg viewBox="0 0 24 24" class="rt-ico"><rect x="2.5" y="5" width="19" height="14" rx="3.5" fill="currentColor" opacity=".25"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
 
   let cfg = null, T = TXT.en, st = { last: '', streak: 0, wins: 0, asked: 0, music: true, vibro: true }, dailyShown = false;
   const stack = []; // open windows, topmost last: { el, onBack }
@@ -86,12 +85,6 @@
 .rt-chest.ready i{background:${th.good};color:${th.goodText}}
 .rt-bigchest{width:110px;height:110px;margin:4px auto 6px;display:block;animation:rt-pulse 1.4s ease-in-out infinite}
 .rt-gain{display:flex;align-items:center;justify-content:center;gap:6px;font-size:1.6rem;font-weight:900;margin-bottom:14px}.rt-gain .rt-coin{width:30px;height:30px}
-.rt-packs{display:flex;flex-direction:column;gap:8px;margin:6px 0 14px}
-.rt-pack{position:relative;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:16px;background:${th.tile}}
-.rt-pack .rt-stack{display:flex;width:58px;justify-content:center}.rt-pack .rt-stack .rt-coin{width:26px;height:26px;margin-left:-9px}
-.rt-pack b{flex:1;text-align:left;font-size:1.25rem;font-weight:900}
-.rt-pack .rt-btn{min-width:104px;padding:10px 12px;font-size:1rem}
-.rt-tag{position:absolute;left:10px;top:-8px;background:${th.good};color:${th.goodText};font-size:.68rem;font-weight:900;padding:2px 8px;border-radius:8px}
 .rt-day{box-shadow:inset 0 -3px 0 rgba(0,0,0,.08)}
 .rt-dn{opacity:.85}
 .rt-day.done{opacity:.6}
@@ -163,11 +156,9 @@
       tiles += '<div class="rt-day' + cls + (d === 7 ? ' big' : '') + '"><span class="rt-dn">' + tx('day', { n: d }) + '</span>' + pic + '<b>' + rewardFor(d) + '</b></div>';
     }
     const amount = rewardFor(day);
-    const canVideo = !!cfg.showRewarded;
     const w = open(head(tx('title')) + '<p class="rt-sub">' + (broke ? tx('restart') : tx('note')) + '</p>' +
       '<div class="rt-days">' + tiles + '</div><div class="rt-btns">' +
-      (canVideo ? '<button class="rt-btn rt-good" data-a="double">' + VIDEO + tx('double') + ' · ' + coin + (amount * 2) + '</button>' : '') +
-      '<button class="rt-btn ' + (canVideo ? 'rt-plain' : 'rt-main') + '" data-a="claim">' + tx('claim') + ' · ' + coin + amount + '</button></div>', () => finish(1));
+      '<button class="rt-btn rt-main" data-a="claim">' + tx('claim') + ' · ' + coin + amount + '</button></div>', () => finish(1));
     let done = false;
     function finish(mult) {
       if (done) return;
@@ -177,16 +168,6 @@
       try { cfg.grant(amount * mult, day); } catch (e) { /* ignore */ }
     }
     w.el.querySelector('[data-a="claim"]').onclick = () => finish(1);
-    const dbl = w.el.querySelector('[data-a="double"]');
-    if (dbl) dbl.onclick = async () => {
-      dbl.disabled = true;
-      w.el.style.visibility = 'hidden';
-      let ok = false;
-      try { ok = await cfg.showRewarded(); } catch (e) { ok = false; }
-      w.el.style.visibility = '';
-      if (!ok && cfg.toast) cfg.toast(tx('noVideo'));
-      finish(ok ? 2 : 1);
-    };
     return true;
   }
 
@@ -270,12 +251,11 @@
     if (stack.length) return;
     const got = st.chests || 0, need = (got + 1) * chestEvery();
     if (chestTotal < need) { chestTip(chestTotal - got * chestEvery(), need - chestTotal); buzz('tap'); return; }
-    const amount = chestReward(got), coin = cfg.coinHtml || COIN, canVideo = !!cfg.showRewarded;
+    const amount = chestReward(got), coin = cfg.coinHtml || COIN;
     buzz('good');
     const w = open(head(tx('chestTitle')) + '<p class="rt-sub">' + tx('chestText', { n: need }) + '</p>' + CHEST_SVG.replace('<svg ', '<svg class="rt-bigchest" ') +
       '<div class="rt-gain">' + coin + '+' + amount + '</div><div class="rt-btns">' +
-      (canVideo ? '<button class="rt-btn rt-good" data-a="double">' + VIDEO + tx('double') + ' · ' + coin + (amount * 2) + '</button>' : '') +
-      '<button class="rt-btn ' + (canVideo ? 'rt-plain' : 'rt-main') + '" data-a="open">' + tx('open') + '</button></div>', () => take(1));
+      '<button class="rt-btn rt-main" data-a="open">' + tx('open') + '</button></div>', () => take(1));
     let done = false;
     function take(mult) {
       if (done) return;
@@ -287,43 +267,6 @@
       if (chestEl) starChest(chestTotal, chestEl.parentNode);
     }
     w.el.querySelector('[data-a="open"]').onclick = () => take(1);
-    const dbl = w.el.querySelector('[data-a="double"]');
-    if (dbl) dbl.onclick = async () => {
-      dbl.disabled = true; w.el.style.visibility = 'hidden';
-      let ok = false;
-      try { ok = await cfg.showRewarded(); } catch (e) { ok = false; }
-      w.el.style.visibility = '';
-      if (!ok && cfg.toast) cfg.toast(tx('noVideo'));
-      take(ok ? 2 : 1);
-    };
-  }
-
-  // ---------- coin shop (real-money packs, Google Play only) ----------
-  function canShop() { try { return !!(cfg && cfg.store && cfg.store.canBuy()); } catch (e) { return false; } }
-  function coinShop() {
-    if (!canShop() || stack.length) return false;
-    const coin = cfg.coinHtml || COIN;
-    const packs = cfg.store.packs();
-    let rows = '';
-    packs.forEach((p, i) => {
-      rows += '<div class="rt-pack">' + (i === packs.length - 1 ? '<span class="rt-tag">' + tx('best') + '</span>' : '') +
-        '<span class="rt-stack">' + coin.repeat(i + 1) + '</span><b>' + p.coins.toLocaleString() + '</b>' +
-        '<button class="rt-btn rt-main" data-id="' + p.id + '"' + (p.price ? '' : ' disabled') + '>' + (p.price || tx('loading')) + '</button></div>';
-    });
-    const w = open(head((cfg.shopTitle || tx('shop'))) + '<div class="rt-packs">' + rows + '</div>' +
-      '<button class="rt-btn rt-plain" data-a="close" style="width:100%">' + tx('close') + '</button>');
-    w.el.querySelector('[data-a="close"]').onclick = () => close(w);
-    w.el.querySelectorAll('[data-id]').forEach((b) => {
-      b.onclick = async () => {
-        b.disabled = true;
-        let r = 'failed';
-        try { r = await cfg.store.buy(b.dataset.id); } catch (e) { r = 'failed'; }
-        b.disabled = false;
-        if (r === 'ok') close(w);
-        else if (r === 'failed' && cfg.toast) cfg.toast(tx('buyFail'));
-      };
-    });
-    return true;
   }
 
   // ---------- vibration ----------
@@ -477,7 +420,7 @@
   }
 
   root.Retention = {
-    init, daily, dailyDue, confirm, toggle, toggleHtml, back, win, review, buzz, coinShop, canShop, starChest, duck, setMusic, setVibro, settingsButtons,
+    init, daily, dailyDue, confirm, toggle, toggleHtml, back, win, review, buzz, starChest, duck, setMusic, setVibro, settingsButtons,
     get music() { return st.music; }, get vibro() { return st.vibro; },
     isOpen: () => stack.length > 0,
     get state() { return st; },

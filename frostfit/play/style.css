@@ -93,21 +93,19 @@ svg { display: block; }
 .penguin .wing-r { transform-origin: 96px 70px; animation: wave 1.3s ease-in-out infinite; }
 @keyframes hop { 0%, 70%, 100% { transform: translateY(0) scale(1, 1); } 78% { transform: translateY(0) scale(1.06, .94); } 86% { transform: translateY(-14px) scale(.97, 1.03); } }
 @keyframes wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-28deg); } }
-.hero-blocks { position: absolute; inset: 0; }
+.hero-blocks { position: absolute; inset: 0; container-type: size; }
 .hb { position: absolute; width: 13vw; max-width: 56px; aspect-ratio: 1; border-radius: 22%; box-shadow: inset 0 -5px 0 rgba(0,0,0,.18), inset 0 4px 0 rgba(255,255,255,.55); animation: float 4s ease-in-out infinite; }
 .hb::after { content: ''; position: absolute; left: 16%; top: 14%; width: 30%; height: 18%; border-radius: 40%; background: rgba(255,255,255,.7); transform: rotate(-20deg); }
 .b1 { left: 8%; top: 18%; background: linear-gradient(160deg, #a8ecff, #29b6f0); }
 .b2 { right: 10%; top: 10%; background: linear-gradient(160deg, #ffb3d8, #ff4f9e); animation-delay: -1s; }
 .b3 { left: 15%; bottom: 12%; background: linear-gradient(160deg, #fff0a0, #ffb31f); animation-delay: -2s; }
 .b4 { right: 6%; bottom: 22%; background: linear-gradient(160deg, #a5ffd8, #1fcf8a); animation-delay: -3s; }
-.b5 { left: 44%; top: 0; width: 9vw; max-width: 38px; background: linear-gradient(160deg, #d4c0ff, #8a5cff); animation-delay: -1.6s; }
+.b5 { left: 44%; top: 22px; width: 9vw; max-width: 38px; background: linear-gradient(160deg, #d4c0ff, #8a5cff); animation-delay: -1.6s; }
+/* Leave room above the mascot even at the peak of its jump. */
+@container (max-height: 307px) { .b5 { display: none; } }
 @keyframes float { 50% { transform: translateY(-10px) rotate(8deg); } }
 .menu-buttons { display: flex; flex-direction: column; gap: 16px; padding: 0 6px 6px; max-width: 420px; width: 100%; margin: 0 auto; }
 
-.banner-stub { display: none; height: 54px; margin: 8px -12px calc(-10px - var(--safe-bottom)); align-items: center; justify-content: center; font-size: .8rem; color: #2a3e5e; background: repeating-linear-gradient(45deg, #f2f6fb, #f2f6fb 10px, #e4ecf6 10px, #e4ecf6 20px); border-top: 2px dashed #9fb3cc; }
-body.has-banner .banner-stub { display: flex; }
-/* In the app the real AdMob banner sits here: keep the space, hide the stand-in. */
-body.native-banner .banner-stub { visibility: hidden; height: var(--banner-h, 60px); }
 
 /* ---- top bars ---- */
 .topbar { display: flex; align-items: center; gap: 10px; }
@@ -240,7 +238,7 @@ body.native-banner .banner-stub { visibility: hidden; height: var(--banner-h, 60
 .hero { align-items: flex-end; }
 .hero::after { content: ''; position: absolute; left: 50%; bottom: 18px; width: min(58vw, 240px); height: 36px; margin-left: calc(min(58vw, 240px) / -2); border-radius: 50%; z-index: 0;
   background: radial-gradient(ellipse at 50% 35%, #ffffff, #c6e8fb 60%, #8cc6ec); box-shadow: 0 10px 0 #6fa9d6, 0 18px 24px rgba(0,20,60,.35); }
-.penguin { z-index: 1; margin-bottom: 26px; }
+.penguin { z-index: 1; margin-bottom: 26px; max-height: calc(100% - 54px); }
 .btn.big .lbl { display: inline-flex; align-items: center; gap: 10px; }
 .btn.big .lbl svg { width: 26px; height: 26px; }
 .logo { position: relative; display: inline-block; }
@@ -252,3 +250,14 @@ body.native-banner .banner-stub { visibility: hidden; height: var(--banner-h, 60
 .daily-btn small { font-size: .72rem; opacity: .85; }
 #score-val.low { color: #ff6a5a; animation: lowpulse .8s ease-in-out infinite; }
 @keyframes lowpulse { 50% { transform: scale(1.15); } }
+
+/* Fit the optional rewards and settings inside short screens. */
+#modal { padding: calc(32px + var(--safe-top)) 16px calc(18px + var(--safe-bottom)); overflow-y: auto; align-items: safe center; }
+#modal .card { flex-shrink: 0; }
+#modal-buttons .btn { line-height: 1.2; }
+@media (max-height: 740px) {
+  #modal-buttons { gap: 10px; margin-top: 12px; }
+  #modal-buttons .btn { min-height: 42px; padding: 7px 9px; font-size: 1rem; }
+  #modal .mascot { display: none; }
+  #modal .card:has(.mascot) { margin-top: 0; }
+}
