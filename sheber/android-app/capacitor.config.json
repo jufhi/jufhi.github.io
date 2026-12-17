@@ -3,7 +3,7 @@
   "appName": "Шебер",
   "webDir": "../play",
   "android": {
-    "backgroundColor": "#f2e5d1"
+    "backgroundColor": "#f6f1e9"
   },
   "plugins": {
     "SystemBars": {
