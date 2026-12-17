@@ -13,7 +13,10 @@ try{
   p.on('pageerror',e=>errors.push(e.message));p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url());});
   await p.goto(base);await p.evaluate(()=>document.fonts.ready);assert.equal(await p.locator('.cell').count(),25);
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await p.locator('#selection strong').textContent(),L.names[2]);
   await cell(p,0).tap();await cell(p,1).tap();let s=await read(p);assert.equal(s.board[1],2);assert.equal(s.board[0],0);
+  assert.equal(await p.locator('#selection strong').textContent(),L.names[3]);
+  assert.equal(await p.locator('[data-order="0"].new-order-ready').count(),1);
   await p.locator('[data-order="0"]').tap();await p.locator('[data-action="deliver"]').tap();s=await read(p);assert.equal(s.coins,8);assert.equal(s.delivered,1);
   await p.locator('#undo').tap();s=await read(p);assert.equal(s.coins,0);assert.equal(s.board[1],2);
   await p.locator('#produce').tap();s=await read(p);assert.equal(s.board[0],1);

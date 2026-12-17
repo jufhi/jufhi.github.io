@@ -222,3 +222,20 @@ dialog{position:fixed;inset:calc(var(--safe-top) + 12px) calc(var(--safe-right) 
   .undo { height: 48px; }
   .bottom-nav { padding-block: 2px; }
 }
+
+/* Next discovery, or the current pair when a piece is selected. */
+.selection-line { padding-block: 2px; }
+#selection { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; flex: 1; }
+#selection strong { color: var(--text); }
+#selection b { color: var(--clay); }
+.sample-piece { width: 24px; height: 24px; flex: none; }
+.discovery-count { margin-left: auto; color: var(--ready); font-weight: 800; }
+@media(max-width:355px) {
+  #selection { font-size: 10px; gap: 2px; }
+  .sample-piece { width: 20px; height: 20px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .first-pair .cell:has(.craft-1) { animation: glint 1.4s ease-in-out 2; }
+  .new-order-ready { animation: glint .85s ease-in-out 2; }
+  @keyframes glint { 50% { box-shadow: 0 0 0 2px #bf702e, 0 0 9px #e8a4459e; } }
+}

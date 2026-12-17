@@ -11,6 +11,21 @@ function chime(kind){if(!state.sound)return;try{audio=audio||new (window.AudioCo
 const fmt=n=>new Intl.NumberFormat('ru-RU',{notation:n>=10000?'compact':'standard',maximumFractionDigits:1}).format(n);
 const cost=(coins,thread)=>'<span class="cost">'+A.icon('coin')+coins+' <span>·</span> '+A.icon('thread')+thread+'</span>';
 function decor(){return (state.room>=1?'<div class="room-panel">'+A.piece(4)+'</div>':'')+(state.room>=2?'<div class="room-cushion">'+A.piece(5)+'</div>':'')+(state.room>=3?'<div class="room-rug">'+A.piece(6)+'</div>':'')+(state.room>=4?'<div class="room-grand">'+A.piece(7)+'</div>':'')+(state.room>=5?'<div class="room-banner">'+A.piece(3)+'</div>':'');}
+function showRecipe(){
+ const line=$('selection'),rank=selected>=0?state.board[selected]:state.discovered;
+ $('recycle').hidden=selected<0;
+ if(rank===L.MAX){
+  line.removeAttribute('aria-label');
+  const ready=state.orders.filter(id=>L.matching(state,L.order(id))).length;
+  line.textContent=selected>=0?L.names[rank]+' · готовое изделие':ready?'Готовые заказы · '+ready:'Коллекция собрана · '+L.MAX+' из '+L.MAX;
+  return;
+ }
+ const tile=r=>'<span class="sample-piece" aria-hidden="true">'+A.piece(r)+'</span>';
+ const count='Открыто '+state.discovered+'/'+L.MAX;
+ line.setAttribute('aria-label',L.names[rank]+' плюс '+L.names[rank]+' даёт '+L.names[rank+1]+(selected<0?'. '+count:''));
+ line.innerHTML=tile(rank)+'<b>+</b>'+tile(rank)+'<b>→</b>'+tile(rank+1)+'<strong>'+L.names[rank+1]+'</strong>'+
+  (selected<0?'<span class="discovery-count">'+count+'</span>':'');
+}
 function render(pop=-1){
  const p=D.current()||L.palettes[state.pigment];document.documentElement.style.setProperty('--cloth',p.cloth);document.documentElement.style.setProperty('--ink',p.ink);
  $('coins').innerHTML=A.icon('coin')+fmt(state.coins);$('coins').setAttribute('aria-label',state.coins+' монет');$('thread').innerHTML=A.icon('thread')+fmt(state.thread);$('thread').setAttribute('aria-label',state.thread+' нитей');
@@ -19,7 +34,8 @@ function render(pop=-1){
  $('orders').innerHTML=state.orders.map((id,slot)=>{const o=L.order(id),ready=!!L.matching(state,o),counts={};return '<button class="order '+(ready?'ready':'')+'" data-order="'+slot+'" aria-label="'+o.title+'. '+o.needs.map(r=>L.names[r]).join(', ')+'. '+(ready?'Можно отдать':'Посмотреть заказ')+'"><span class="order-client">'+o.client+'</span><strong class="order-name">'+o.title+'</strong><span class="order-needs">'+o.needs.map(r=>{counts[r]=(counts[r]||0)+1;const have=state.board.filter(n=>n===r).length>=counts[r];return '<span class="need '+(have?'done':'')+'">'+A.piece(r)+'</span>';}).join('')+'</span><span class="order-bottom"><span class="reward">'+A.icon('coin')+L.reward(state,o)+'</span><span class="order-action">'+(ready?'Отдать '+A.icon('arrow'):'Собрать')+'</span></span></button>';}).join('');
  $('board').innerHTML=state.board.map((r,i)=>'<button class="cell '+(r?'filled ':'')+(selected===i?'selected ':'')+(selected>=0&&selected!==i&&r&&r<7&&r===state.board[selected]?'match ':'')+(pop===i?'merge-pop':'')+'" data-index="'+i+'" aria-label="Ячейка '+(i+1)+(r?': '+L.names[r]+', ступень '+r:': пусто')+'" aria-pressed="'+(selected===i)+'">'+(r?A.piece(r)+'<span class="rank">'+r+'</span>':'')+'</button>').join('');
  const free=state.board.filter(r=>!r).length;$('space').textContent=free+' свободно';$('produce').disabled=!free;$('producer-detail').textContent=free?'Бесплатно · без ожидания':'Стол заполнен';$('next-piece').innerHTML=A.piece(L.nextRank(state));$('undo').disabled=!state.previous;
- $('selection').textContent=selected>=0?L.names[state.board[selected]]+' · ступень '+state.board[selected]:(state.tutorial?'Соедините два одинаковых завитка':'Одинаковые узоры сливаются');$('recycle').hidden=selected<0;
+ showRecipe();
+ $('board').classList.toggle('first-pair',state.tutorial&&selected<0&&state.board.filter(r=>r===1).length===2);
  $('sound').innerHTML=A.icon(state.sound?'sound':'muted');$('sound').setAttribute('aria-label',state.sound?'Выключить звук':'Включить звук');$('sound').setAttribute('aria-pressed',String(state.sound));
  if(!free)say('Стол заполнен. Соедините пару, отдайте заказ или разберите выбранную заготовку.');
 }
@@ -30,7 +46,13 @@ function activate(i){
  actMove(selected,i);
 }
 function actMove(from,to){const rank=state.board[from],merge=rank===state.board[to];const next=L.move(state,from,to);if(!next){if(merge&&rank===7)say('Это готовый ковёр. Отдайте его по заказу или сохраните на столе.');return;}
- const unlocked=next.discovered>state.discovered;commit(next,merge?'Готово: '+L.names[rank+1]+'.':(state.board[to]?'Заготовки поменялись местами.':'Заготовка перемещена.'),merge?'merge':'move',merge?to:-1);if(unlocked)toast('Новая ступень: '+L.names[rank+1]);
+ const unlocked=next.discovered>state.discovered;
+ commit(next,merge?'Готово: '+L.names[rank+1]+'.':(state.board[to]?'Заготовки поменялись местами.':'Заготовка перемещена.'),merge?'merge':'move',merge?to:-1);
+ if(unlocked){
+  const slot=state.orders.findIndex(id=>L.matching(state,L.order(id))?.includes(to));
+  if(slot>=0)$('orders').children[slot].classList.add('new-order-ready');
+  toast('Новый узор «'+L.names[rank+1]+'»'+(slot>=0?' · заказ готов!':'!'));
+ }
 }
 function open(kind,arg){modal={kind,arg};drawModal();$('dialog').scrollTop=0;if(!$('dialog').open)$('dialog').showModal();}
 function close(){$('dialog').close();modal=null;}
