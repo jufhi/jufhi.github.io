@@ -185,3 +185,40 @@ dialog{position:fixed;inset:calc(var(--safe-top) + 12px) calc(var(--safe-right) 
 .dye[aria-pressed=true] { background: white; box-shadow: inset 0 0 0 2px var(--cloth); }
 .shop-note { font-size: 12px; text-align: center; color: var(--muted); }
 .restore { display: block; border: none; background: none; margin: 6px auto 0; color: var(--clay); font-size: 13px; min-height: 40px; }
+
+/* Keep the hanging textiles clear of the caption, purse and floor rug. */
+.room-banner .craft { padding: 0; }
+.studio-caption { left: 10px; max-width: 42%; }
+.studio-caption strong { font-size: clamp(17px, 5vw, 21px); line-height: 1.1; }
+.studio .room-banner { left: 8%; top: 3%; width: 29%; height: 15%; }
+.studio .room-panel { left: 44%; top: 6%; width: 11%; height: 34%; }
+.studio .room-grand { left: 55%; top: 5%; width: 11%; height: 39%; }
+.studio .room-rug { left: 43%; top: 47%; width: 45%; height: 50%; }
+.studio .room-cushion { left: 81%; top: 62%; width: 11%; height: 32%; }
+.studio .wallet { right: 6px; top: 5px; gap: 3px; max-width: 31%; flex-wrap: wrap; justify-content: flex-end; }
+.studio .wallet > span { gap: 3px; font-size: 11px; padding: 3px 5px; white-space: nowrap; }
+#decor-modal .room-banner { top: 6%; height: 13%; left: 27%; width: 33%; }
+#decor-modal .room-panel { top: 21%; left: 34%; width: 19%; height: 30%; }
+#decor-modal .room-grand { top: 6%; left: 60%; height: 45%; }
+#decor-modal .room-cushion { left: 73%; top: 54%; }
+#decor-modal .room-rug { top: 51%; height: 47%; }
+@media(max-width:335px) {
+  .room-link { padding-inline: 4px; font-size: 10px; }
+  .studio .wallet > span { padding-inline: 4px; }
+}
+@media(orientation:portrait) and (max-height:805px) {
+  #app { padding-block: 6px; }
+  .topbar { margin-bottom: 6px; }
+  .studio { height: 98px; }
+  .studio-caption { bottom: 5px; gap: 3px; }
+  .studio-caption strong { font-size: 17px; }
+  .orders-section .section-line, .workbench > .section-line { margin-block: 5px; }
+  .order { padding-block: 4px; min-height: 96px; }
+  .order-name { margin-block: 1px; }
+  .order-needs { margin-block: 2px 4px; }
+  .workbench { margin-top: 6px; }
+  .create-row { margin-top: 6px; }
+  .produce { padding-block: 6px; }
+  .undo { height: 48px; }
+  .bottom-nav { padding-block: 2px; }
+}
