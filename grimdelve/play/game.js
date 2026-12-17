@@ -67,6 +67,7 @@
     const sh = (draw) => A.sprite(T, T, ps, 0, 0, draw);
     sprites = {
       P,
+      biome: window.GD_BIOMES.create(P),
       tiles: A.makeTiles(P, ps, T),
       walls: {},
       actors: A.makeActors(D.DWARVES, ps, heroN),
@@ -154,7 +155,7 @@
       hero: [['#000000', 2], ['#ffffff', 1]], foe: [['#000000', 2], ['#ff4a2a', 1]], elite: [['#000000', 2], ['#ff2a2a', 1], ['#ffea2a', 1]], loot: '#000000', shot: '#000000', acid: '#000000',
       edge: '#000000', edgeW: 2, lip: 'rgba(255,255,255,.6)', fog: 0.2, lamp: 1.5, glow: 0.3, vig: 0 },
   ];
-  let gfxN = +((location.search.match(/[?&]gfx=(\d)/) || [])[1] ?? save.gfx ?? 6) || 0;
+  let gfxN = +((location.search.match(/[?&]gfx=(\d)/) || [])[1] ?? save.gfx ?? 0) || 0;
   let G = GFX[gfxN] || GFX[0];
   let heroN = +((location.search.match(/[?&]hero=(\d)/) || [])[1] ?? save.heroArt ?? 2) || 0;
   function setHero(n) { heroN = n | 0; spriteKey = ''; }
@@ -490,6 +491,8 @@
   // gentle early on, steeper after level 14 so a run doesn't end with every weapon maxed
   function xpNeed(l) { return Math.floor(3 + (l - 1) * 3.2 + Math.pow(l - 1, 1.6) * 0.5 + Math.pow(Math.max(0, l - 14), 2) * 1.0); }
 
+  const Evo = window.GD_EVOLUTIONS;
+  const evolved = (w) => Evo.active(w, run.perkPicks);
   function wstats(w) {
     const s = Object.assign({}, D.WEAPONS[w.id].lv(w.lvl));
     if (w.oc) { s.dmg *= 1.4; if (s.cd > 0.2) s.cd *= 0.8; else if (s.cd) s.dmg *= 1.25; }
@@ -712,6 +715,7 @@
   function spawner(dt) {
     const t = run.t;
     run.spawnT -= dt;
+    if (run.bossSpawned && run.enemies.length >= 7 + Math.floor(run.di / 2)) return;
     if (run.swarms.length && t >= run.swarms[0]) {
       run.swarms.shift();
       showBig(tr('swarm'), 1600);
@@ -720,7 +724,7 @@
     }
     if (run.spawnT > 0 || run.enemies.length > 180) return;
     let interval = Math.max(0.17, 1.15 - 0.95 * (t / D.RUN_TIME)) / ((1 + 0.15 * run.di) * 1.06);
-    if (run.bossSpawned) interval *= 2.2;
+    if (run.bossSpawned) interval = 2.8 - .08 * run.di;
     if (run.lift) interval *= 0.6;
     if (run.dark) interval *= 0.7;
     run.spawnT = interval;
@@ -733,25 +737,90 @@
     if (t > 110) weights.push({ id: 'golem', weight: 1.6 });
     if (t > 130) weights.push({ id: 'shroom', weight: 1.1 });
     if (t > 150) weights.push({ id: 'gloom', weight: 3 });
-    for (const w of weights) if (w.id === run.feat) w.weight *= 3;
-    if (run.feat && !weights.some((w) => w.id === run.feat) && t > 20) weights.push({ id: run.feat, weight: 3 });
-    const group = 1 + Math.floor(t / 48);
+    const earlyBiome = run.depth <= 6 && run.layer === 1;
+    const bias = earlyBiome ? 1.8 : 3;
+    for (const w of weights) if (w.id === run.feat) w.weight *= bias;
+    if (run.feat && !weights.some((w) => w.id === run.feat) && t > 20) weights.push({ id: run.feat, weight: bias });
+    const group = run.bossSpawned ? 1 : 1 + Math.floor(t / 48);
     for (let k = 0; k < group; k++) {
       const s = spawnPoint(260, 380);
       if (!s) continue;
-      const e = spawnEnemy(pickWeighted(weights).id, s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10);
+      let type = pickWeighted(weights).id;
+      // Early mushroom healers should not sustain each other before the first evolution.
+      if (earlyBiome && type === 'shroom' && run.enemies.some(e => e.type === type && e.hp > 0)) type = 'mite';
+      const e = spawnEnemy(type, s.x + (Math.random() - 0.5) * 10, s.y + (Math.random() - 0.5) * 10);
       if (t > 75 && e.type !== 'bat' && e.type !== 'gloom' && Math.random() < 0.05 + run.di * 0.01) makeElite(e);
     }
   }
   function spawnBoss() {
     run.bossSpawned = true;
+    // Keep nearby fights intact. Retire distant waves without kills or loot
+    // so the final encounter isn't buried under the previous wave.
+    const p = run.player;
+    run.enemies = run.enemies.filter(e => Math.hypot(e.x - p.x, e.y - p.y) < 265);
+    run.swarms = [];
+    run.spawnT = 5;
     const s = spawnPoint(280, 320) || { x: run.player.x + 300, y: run.player.y };
     run.boss = spawnEnemy('boss', s.x, s.y);
-    showBig(tr('bossWarn'), 2400);
+    const { cycle } = GD_BOSSES.get(run.depth);
+    showBig(GD_BOSSES.label(cycle[0], lang, true), 2400);
     S.play('roar');
     run.shake = 10;
     document.getElementById('bossbar').classList.remove('hidden');
-    document.getElementById('bossname').textContent = tr('boss');
+    document.getElementById('bossname').textContent = GD_BOSSES.name(run.depth, lang);
+  }
+
+  function releaseBossAttack(e) {
+    const cast = e.cast, p = run.player;
+    const damage = 12 + 1.6 * run.di;
+    let hit = false;
+    for (const l of cast.lines) {
+      if (l.shot) {
+        const speed = 115 + 4 * run.di;
+        // Limit travel to the preview even if the player dug out the wall during windup.
+        run.foes.push({ bossDepth: run.depth, x: l.x, y: l.y, vx: l.dx * speed, vy: l.dy * speed,
+          life: Math.hypot(l.x2 - l.x, l.y2 - l.y) / speed, dmg: damage });
+      } else if (C.circleHit(l.x,l.y,l.x2,l.y2,p.x,p.y,l.r) !== null && lineClear(l.x,l.y,p.x,p.y)) {
+        hit = true;
+      }
+    }
+    for (const d of cast.disks) {
+      if (cast.minion) {
+        if (run.enemies.length < 180 && Math.hypot(p.x-d.x,p.y-d.y) > 36) spawnEnemy(cast.minion,d.x,d.y);
+      } else if (Math.hypot(p.x-d.x,p.y-d.y) < d.r && lineClear(d.x,d.y,p.x,p.y)) hit = true;
+      flash(d.x,d.y,d.r * 1.4,.2);
+    }
+    // The dwarf's centre must still be on a mark. Intersections only hit once.
+    S.play(cast.minion ? 'roar' : cast.disks.length ? 'stomp' : 'throw', 80);
+    if (hit) hurtPlayer(damage * 1.2);
+  }
+
+  function updateBoss(e, dt, dist) {
+    const p = run.player;
+    if (!e.rage && e.hp < e.max / 2) {
+      e.rage = true; e.speed *= 1.2;
+      e.turn = GD_BOSSES.get(run.depth).cycle.length;
+      S.play('roar'); ring(e.x,e.y,58,'#ff764f',.5);
+    }
+    if (e.cast) {
+      const prev = e.cast.left;
+      e.cast.left -= dt;
+      if (prev > 0 && e.cast.left <= 0) releaseBossAttack(e);
+      if (e.cast.left < -.16) {
+        e.cast = null;
+        e.recovery = (e.rage ? 1.65 : 2.2) - .045 * run.di;
+      }
+      return 0;
+    }
+    // Old snapshots have no turn, recovery or cast. Resume with a full warning.
+    e.recovery = (e.recovery ?? 2) - dt;
+    if (e.recovery > 0 || dist > 160 || !lineClear(e.x,e.y,p.x,p.y)) return e.speed;
+    e.cast = GD_BOSSES.prepare(run.depth,e,p,wallHit);
+    e.turn = (e.turn || 0) + 1;
+    if (!e.cast.lines.length && !e.cast.disks.length) {
+      e.cast = null; e.recovery = .45; return e.speed;
+    }
+    return 0;
   }
 
   function hurtEnemy(e, dmg, kx, ky) {
@@ -856,23 +925,8 @@
         const c = Math.cos(w), s = Math.sin(w);
         [mx, my] = [mx * c - my * s, mx * s + my * c];
       } else if (e.type === 'boss') {
-        e.a1 -= dt; e.a2 -= dt;
-        const rage = e.hp < e.max * 0.5;
-        if (rage && !e.rage) { e.rage = true; showBig('!!!', 900); S.play('roar'); run.shake = 10; e.speed *= 1.35; }
-        if (rage) { e.a3 -= dt; if (e.a3 <= 0) { // rock rain
-          e.a3 = 4.5;
-          for (let k = 0; k < 8 + run.di * 2; k++) { const a = Math.random() * 6.283, d = Math.random() * 170; run.rocks.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, t: 0.9 + Math.random() * 0.6, max: 1.3 }); }
-        } }
-        if (e.a1 <= 0) { // acid ring
-          e.a1 = rage ? 2.3 : 3.4;
-          for (let k = 0; k < (rage ? 16 : 12); k++) { const a = (k / 12) * 6.28 + time; run.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, life: 3, dmg: 10 * (1 + 0.25 * run.di) }); }
-        }
-        if (e.a2 <= 0) { // call the brood
-          e.a2 = 5.5;
-          for (let k = 0; k < 4 + run.di; k++) spawnEnemy('mite', e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40);
-          S.play('roar', 2000);
-        }
-        // the broodmother bores straight through rock
+        sp = updateBoss(e, dt, dist);
+        // Guardians bore through ordinary rock as they approach.
         const r = e.r * 0.8;
         for (let ty = Math.floor((e.y - r) / T); ty <= Math.floor((e.y + r) / T); ty++) for (let tx = Math.floor((e.x - r) / T); tx <= Math.floor((e.x + r) / T); tx++) {
           if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) { const i = ty * MW + tx; if (run.tiles[i] !== EMPTY && !sealed(run.tiles[i])) damageTile(i, b.chew * dt, 'enemy'); }
@@ -964,7 +1018,10 @@
         }
       }
       e.x = Math.max(T, Math.min((MW - 1) * T, e.x)); e.y = Math.max(T, Math.min((MH - 1) * T, e.y));
-      if (dist < e.r + p.r - 2 && b.dmg > 0 && !e.under && !(e.stun > 0)) hurtPlayer(e.dmg);
+      if (dist < e.r + p.r - 2 && b.dmg > 0 && !e.under && !(e.stun > 0)) {
+        if (e.type !== 'boss') hurtPlayer(e.dmg);
+        else if (lineClear(e.x,e.y,p.x,p.y)) hurtPlayer(Math.min(e.dmg, 28 + 2 * run.di));
+      }
     }
     // keep foes from stacking on one spot
     for (let a = 0; a < list.length; a++) {
@@ -986,10 +1043,50 @@
   }
 
   // ---------- weapons ----------
+  // Secondary hits originate at the impact, never on the far side of a wall.
+  function branchHit(from, count, range, dmg, id) {
+    const targets = run.enemies.filter(e => e !== from && e.hp > 0 && !e.under &&
+      Math.hypot(e.x - from.x, e.y - from.y) < range && lineClear(from.x, from.y, e.x, e.y));
+    const dist = e => (e.x - from.x) ** 2 + (e.y - from.y) ** 2;
+    targets.sort((a, b) => dist(a) - dist(b));
+    for (const e of targets.slice(0, count)) {
+      run.zaps.push({ pts: [[from.x, from.y], [e.x, e.y]], life: 0.14, color: Evo.recipes[id].color, straight: id === 'rivet' });
+      hurtEnemy(e, dmg, 0, 0);
+    }
+  }
+  function pulse(x, y, radius, dmg, push, id) {
+    const color = Evo.recipes[id].color;
+    for (const e of run.enemies.slice()) {
+      const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
+      if (d < radius + e.r && lineClear(x, y, e.x, e.y)) hurtEnemy(e, dmg, dx / d * push, dy / d * push);
+    }
+    // Rays end at the first solid tile, including along diagonals in tight tunnels.
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12, ux = Math.cos(a), uy = Math.sin(a);
+      const wall = wallHit(x, y, x + ux * radius, y + uy * radius);
+      const d = wall ? Math.max(0, Math.hypot(wall.x - x, wall.y - y) - 3) : radius;
+      part(x + ux * d, y + uy * d, -ux * 48, -uy * 48, 0.29, color, 4, 0, true);
+      run.parts[run.parts.length - 1].blockedByWalls = true;
+    }
+  }
+  function mothWeb(w, s, orbit) {
+    w.links = [];
+    for (let i = 0; i < orbit.length; i++) {
+      const a = orbit[i], b = orbit[(i + 1) % orbit.length];
+      if (!a || !b || !lineClear(...a, ...b)) continue;
+      w.links.push([a, b]);
+      for (const e of run.enemies) {
+        if (e.under || e.hp <= 0 || e.cd.web > 0 ||
+            C.circleHit(...a, ...b, e.x, e.y, e.r + 2) === null || !lineClear(...a, e.x, e.y)) continue;
+        e.cd.web = 0.6;
+        hurtEnemy(e, s.dmg * 0.45, 0, 0);
+      }
+    }
+  }
   function updateWeapons(dt) {
     const p = run.player, st = run.stats;
     for (const w of run.weapons) {
-      const s = wstats(w);
+      const s = wstats(w), evo = evolved(w);
       w.t -= dt;
       if (w.id === 'pick') {
         if (w.t > 0) continue;
@@ -997,7 +1094,7 @@
         const base = tg ? Math.atan2(tg.y - p.y, tg.x - p.x) : Math.atan2(p.fy, p.fx);
         for (let k = 0; k < s.count; k++) {
           const a = base + (k - (s.count - 1) / 2) * 0.55;
-          run.shots.push({ kind: 'pick', x: p.x, y: p.y, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, life: 0.45, back: false, dmg: s.dmg, hit: new Set(), spin: 0 });
+          run.shots.push({ kind: 'pick', evo, x: p.x, y: p.y, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, life: 0.45, back: false, dmg: s.dmg, hit: new Set(), spin: 0 });
         }
         S.play('throw', 80);
         w.t = s.cd * st.cd;
@@ -1008,7 +1105,7 @@
         const base = Math.atan2(tg.y - p.y, tg.x - p.x);
         for (let k = 0; k < s.count; k++) {
           const a = base + (k - (s.count - 1) / 2) * 0.14;
-          run.shots.push({ kind: 'rivet', x: p.x, y: p.y - 4, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 0.7, dmg: s.dmg, ang: a });
+          run.shots.push({ kind: 'rivet', evo, x: p.x, y: p.y - 4, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 0.7, dmg: s.dmg, ang: a });
         }
         S.play('shoot', 60);
         w.t = s.cd * st.cd;
@@ -1032,21 +1129,28 @@
           let da2 = Math.atan2(dy, dx) - w.aim; while (da2 > Math.PI) da2 -= 6.283; while (da2 < -Math.PI) da2 += 6.283;
           if ((Math.abs(da2) < s.arc || d < e.r + 14) && lineClear(p.x, p.y, e.x, e.y)) hurtEnemy(e, s.dmg, 0, 0);
         }
+        if (evo) {
+          w.bursts = ((w.bursts || 0) + 1) % 5;
+          if (!w.bursts) pulse(p.x, p.y, s.range * 0.8, s.dmg, 0, 'flame');
+        }
         const wall = wallHit(p.x, p.y, p.x + Math.cos(w.aim) * s.range, p.y + Math.sin(w.aim) * s.range);
         if (wall) damageTile(wall.i, s.dmg * 0.6, 'player');
       } else if (w.id === 'wisp') {
         w.ang += dt * 3.3;
         w.pos = [];
+        const orbit = evo && new Array(s.count);
         for (let k = 0; k < s.count; k++) {
           const a = w.ang + (k / s.count) * 6.283;
           const x = p.x + Math.cos(a) * s.radius, y = p.y + Math.sin(a) * s.radius;
           if (!lineClear(p.x, p.y, x, y)) continue;
           w.pos.push([x, y]);
+          if (evo) orbit[k] = w.pos[w.pos.length - 1];
           for (const e of run.enemies) {
             if ((e.cd.wisp || 0) > 0) continue;
             if (Math.abs(e.x - x) < e.r + 10 && Math.abs(e.y - y) < e.r + 10 && lineClear(x, y, e.x, e.y)) { e.cd.wisp = 0.45; hurtEnemy(e, s.dmg, (e.x - p.x) * 0.8, (e.y - p.y) * 0.8); }
           }
         }
+        if (evo) mothWeb(w, s, orbit);
       } else if (w.id === 'dyna') {
         if (w.t > 0) continue;
         w.t = s.cd * st.cd;
@@ -1055,7 +1159,7 @@
           let tx, ty;
           if (near.length) { const e = near[Math.floor(Math.random() * near.length)]; tx = e.x; ty = e.y; }
           else { const a = Math.random() * 6.28; tx = p.x + Math.cos(a) * 90; ty = p.y + Math.sin(a) * 90; }
-          run.shots.push({ kind: 'dyna', x: p.x, y: p.y, sx: p.x, sy: p.y, tx, ty, t: 0, dur: 0.55, fuse: 0.3 + k * 0.12, dmg: s.dmg, radius: s.radius });
+          run.shots.push({ kind: 'dyna', evo, x: p.x, y: p.y, sx: p.x, sy: p.y, tx, ty, t: 0, dur: 0.55, fuse: 0.3 + k * 0.12, dmg: s.dmg, radius: s.radius });
         }
         S.play('throw', 80);
       } else if (w.id === 'quake') {
@@ -1064,6 +1168,7 @@
         S.play('stomp');
         run.shake = Math.max(run.shake, 3);
         run.shots.push({ kind: 'ring', x: p.x, y: p.y, r: 10, max: s.radius, life: 0.35 });
+        if (evo) run.shots.push({ kind: 'echo', x: p.x, y: p.y, delay: 0.48, radius: s.radius * 1.15, dmg: s.dmg * 0.4 });
         for (const e of run.enemies.slice()) {
           const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
           if (d < s.radius + e.r && lineClear(p.x, p.y, e.x, e.y)) hurtEnemy(e, s.dmg, (dx / d) * 260, (dy / d) * 260);
@@ -1073,7 +1178,8 @@
         let tg = nearest(p.x, p.y, 260, true);
         if (!tg) { w.t = 0.15; continue; }
         w.t = s.cd * st.cd;
-        const hit = new Set(), pts = [[p.x, p.y - 8]];
+        const first = tg;
+        const hit = new Set(), pts = [[p.x, p.y]];
         for (let j = 0; j <= s.jumps && tg; j++) {
           hit.add(tg); pts.push([tg.x, tg.y]);
           hurtEnemy(tg, s.dmg * (j ? 0.85 : 1), 0, 0);
@@ -1082,16 +1188,26 @@
           tg = nb;
         }
         run.zaps.push({ pts, life: 0.18 });
+        if (evo) branchHit(first, 2, 112, s.dmg * 0.55, 'bolt');
         flash(pts[1][0], pts[1][1], 90, 0.2);
         S.play('shoot', 60);
       } else if (w.id === 'spikes') {
         if (w.t > 0) continue;
         w.t = s.cd * st.cd;
-        run.shots.push({ kind: 'spike', x: p.x, y: p.y, r: s.radius, life: s.life, max: s.life, dmg: s.dmg, seed: Math.random() * 100 });
+        run.shots.push({ kind: 'spike', evo, x: p.x, y: p.y, r: s.radius, life: s.life, max: s.life, dmg: s.dmg, seed: Math.random() * 100 });
       }
     }
   }
 
+  function returnPick(s) {
+    s.back = true; s.hit.clear();
+    if (!s.evo) return;
+    const back = Math.atan2(-s.vy, -s.vx);
+    for (const ang of [back - 0.53, back + 0.53]) {
+      run.shots.push({ kind: 'rivet', shard: true, x: s.x, y: s.y, ang,
+        vx: Math.cos(ang) * 280, vy: Math.sin(ang) * 280, life: 0.27, dmg: s.dmg * 0.35 });
+    }
+  }
   function updateShots(dt) {
     const p = run.player;
     for (let n = run.shots.length - 1; n >= 0; n--) {
@@ -1099,7 +1215,8 @@
       let dead = false;
       if (s.kind === 'pick' || s.kind === 'rivet') {
         const pick = s.kind === 'pick', x0 = s.x, y0 = s.y;
-        let dx = s.vx * dt, dy = s.vy * dt;
+        const travel = s.shard ? Math.min(dt, s.life) : dt;
+        let dx = s.vx * travel, dy = s.vy * travel;
         if (pick) {
           s.spin += dt * 18;
           if (!(s.hit instanceof Set)) s.hit = new Set();
@@ -1117,19 +1234,20 @@
         s.x = x1; s.y = y1;
         for (const { e, t } of targets) {
           if (pick) s.hit.add(e);
+          else if (s.evo) branchHit(e, 1, 94, s.dmg * 0.45, 'rivet');
           hurtEnemy(e, s.dmg, s.vx * (pick ? 0.15 : 0.08), s.vy * (pick ? 0.15 : 0.08));
           if (!pick) { s.x = x0 + (x1 - x0) * t; s.y = y0 + (y1 - y0) * t; dead = true; break; }
         }
         if (wall && !dead) {
           if (pick && s.back) dead = true; // returning picks cannot cut across a corner
           else {
-            damageTile(wall.i, s.dmg * 0.9 * (pick ? run.stats.mine / 24 : 1), 'player');
-            if (pick) { s.back = true; s.hit.clear(); } else dead = true;
+            if (!s.shard) damageTile(wall.i, s.dmg * 0.9 * (pick ? run.stats.mine / 24 : 1), 'player');
+            if (pick) returnPick(s); else dead = true;
           }
         }
         if (!pick || !s.back) {
           s.life -= dt;
-          if (s.life <= 0) { if (pick) { s.back = true; s.hit.clear(); } else dead = true; }
+          if (s.life <= 0) { if (pick) returnPick(s); else dead = true; }
         }
       } else if (s.kind === 'dyna') {
         if (s.t < s.dur) {
@@ -1143,7 +1261,18 @@
         } else {
           s.height = 0; s.fuse -= dt;
           if (Math.random() < 0.6) part(s.x + 2, s.y - 10, (Math.random() - 0.5) * 40, -60, 0.25, '#ffe58a', 2, 0, true);
-          if (s.fuse <= 0) { explode(s.x, s.y, s.radius, s.dmg, 'player'); dead = true; }
+          if (s.fuse <= 0) {
+            explode(s.x, s.y, s.radius, s.dmg, 'player'); dead = true;
+            if (s.evo) run.shots.push({ kind: 'cloud', x: s.x, y: s.y, radius: s.radius * 0.78, dmg: s.dmg * 0.1, delay: 0.35, ticks: 3 });
+          }
+        }
+      } else if (s.kind === 'cloud' || s.kind === 'echo') {
+        s.delay -= dt;
+        if (s.delay <= 0) {
+          const echo = s.kind === 'echo';
+          pulse(s.x, s.y, s.radius, s.dmg, echo ? 120 : 0, echo ? 'quake' : 'dyna');
+          if (echo || --s.ticks <= 0) dead = true;
+          else s.delay += 0.35;
         }
       } else if (s.kind === 'ring') {
         s.life -= dt; s.r += (s.max - s.r) * Math.min(1, dt * 14);
@@ -1151,8 +1280,13 @@
       } else if (s.kind === 'spike') {
         s.life -= dt;
         for (const e of run.enemies) {
-          if (e.under || (e.cd.spike || 0) > 0 || D.ENEMIES[e.type].fly) continue;
-          if (Math.abs(e.x - s.x) < s.r + e.r * 0.5 && Math.abs(e.y - s.y) < s.r * 0.7 + e.r * 0.5 && lineClear(s.x, s.y, e.x, e.y)) { e.cd.spike = 0.4; hurtEnemy(e, s.dmg, 0, 0); }
+          if (e.under || (e.cd.spike || 0) > 0 || (!s.evo && D.ENEMIES[e.type].fly)) continue;
+          const dx = e.x - s.x, dy = e.y - s.y;
+          if (Math.abs(dx) < s.r + e.r * 0.5 && Math.abs(dy) < s.r * 0.7 + e.r * 0.5 && lineClear(s.x, s.y, e.x, e.y)) {
+            e.cd.spike = 0.4;
+            const push = s.evo ? 85 / (Math.hypot(dx, dy) || 1) : 0;
+            hurtEnemy(e, s.dmg, dx * push, dy * push);
+          }
         }
         if (s.life <= 0) dead = true;
       }
@@ -1386,7 +1520,7 @@
     ensureSprites(R.di);
     const P = sprites.P, p = R.player;
     const vw = cv.width / ps, vh = cv.height / ps;
-    let camX = p.x - vw / 2, camY = p.y - vh / 2 + (mode === 'menu' ? -vh * 0.06 : 0);
+    let camX = p.x - vw / 2, camY = p.y - (R === menuScene ? menuAnchor / scale : vh / 2);
     camX = Math.max(-T, Math.min(MW * T + T - vw, camX)); camY = Math.max(-T, Math.min(MH * T + T - vh, camY));
     if (R.shake) { camX += (Math.random() - 0.5) * R.shake; camY += (Math.random() - 0.5) * R.shake; }
     camX = Math.round(camX * ps) / ps; camY = Math.round(camY * ps) / ps;
@@ -1412,7 +1546,9 @@
       let v = (tx * 73856093) ^ (ty * 19349663); v = Math.imul(v ^ (v >>> 16), 0x45d9f3b); v = Math.imul(v ^ (v >>> 16), 0x45d9f3b); v = ((v ^ (v >>> 16)) >>> 0) % 14;
       if (v > 7) v = v === 8 ? 1 : 4 + (v & 3); // plain floor most often, mushrooms a bit more than bones
       if (t === EMPTY || t === CHEST) {
-        c.drawImage(sprites.tiles[t][v], sx, sy, ts, ts);
+        // Keep the old mushroom floor detail in the two fungal caves.
+        const floorArt = v===1 && P.id!==3 && P.id!==9 ? 4 : v;
+        c.drawImage(sprites.tiles[t][floorArt], sx, sy, ts, ts);
         if (t === EMPTY) {
           if (ty > 0 && tiles[i - MW] !== EMPTY) c.drawImage(sprites.shadowTop, sx, sy, ts, ts);
           if (tx > 0 && tiles[i - 1] !== EMPTY) c.drawImage(sprites.shadowL, sx, sy, ts, ts);
@@ -1439,11 +1575,17 @@
         if (t === GOLD || t === IRON || t === CRYSTAL || t === EMBER) {
           const material = t === IRON ? 'iron' : t === CRYSTAL ? 'crystal' : t === EMBER ? 'ember' : 'gold';
           drawOre(c, material, sx + ts / 2, sy + ts / 2, ts * .72);
+          sprites.biome.ore(c, material, sx + ts / 2, sy + ts / 2, time);
         }
         if (t === CRYSTAL) glow.push([tx * T + 16, ty * T + 16, 38]);
         else if (t === EMBER) glow.push([tx * T + 16, ty * T + 16, 46 + Math.sin(time * 4 + tx) * 6]);
         else if (t === GOLD) glow.push([tx * T + 16, ty * T + 16, 18]);
       }
+    }
+    if (R === menuScene) {
+      sprites.biome.entrance(c, Math.round(X(p.x)), Math.round(Y(p.y)), time);
+    } else {
+      sprites.biome.scenery(c, tiles, MW, tx0, ty0, tx1, ty1, X, Y, glow, time, R.layer);
     }
     const draw = (spr, x, y, flip, sc, white) => { // snapped to whole art pixels
       sc = sc || 1;
@@ -1499,10 +1641,11 @@
       c.fillStyle = 'rgba(40,120,160,.35)'; pxEll(X(s.x), Y(s.y), s.r * ps, s.r * 0.55 * ps);
       for (let k = 0; k < 6; k++) {
         const ox = Math.sin(s.seed + k * 2.3) * s.r * 0.7, oy = Math.cos(s.seed * 1.7 + k * 1.9) * s.r * 0.35, h = Math.round((7 + (k % 3) * 3) * (0.5 + 0.5 * fade)) * u;
+        if (s.evo && !lineClear(s.x, s.y, s.x + ox, s.y + oy)) continue;
         const bx = Math.round(X(s.x + ox)), by = Math.round(Y(s.y + oy));
         c.fillStyle = '#123a50'; c.fillRect(bx - 3 * u, by - h - u, 6 * u, h + u);
-        c.fillStyle = '#2f8ab8'; c.fillRect(bx - 2 * u, by - h, 4 * u, h);
-        c.fillStyle = '#8af0ff'; c.fillRect(bx, by - h, 2 * u, h - u);
+        c.fillStyle = s.evo ? '#644bb5' : '#2f8ab8'; c.fillRect(bx - 2 * u, by - h, 4 * u, h);
+        c.fillStyle = s.evo ? Evo.recipes.spikes.color : '#8af0ff'; c.fillRect(bx, by - h, 2 * u, h - u);
         c.fillStyle = '#ffffff'; c.fillRect(bx, by - h, u, u * 2);
       }
       c.globalAlpha = 1;
@@ -1519,6 +1662,7 @@
         c.fillStyle = '#8f877e'; c.fillRect(bx - 5 * u, by - 10 * u, 4 * u, 2 * u);
       }
     }
+    if (R.boss?.cast) GD_BOSSES.telegraph(c, R.boss.cast, X, Y, ps);
     // shadows
     c.fillStyle = 'rgba(0,0,0,.35)';
     const shadow = (x, y, r) => pxEll(X(x), Y(y + r * 0.8), r * ps, r * 0.38 * ps);
@@ -1540,6 +1684,10 @@
       }
       if (e.elite && ((time * 4) | 0) % 2) { c.fillStyle = '#ff3a50'; pxRing(X(e.x), Y(e.y + e.r * 0.7), e.r * 1.1 * ps, e.r * 0.42 * ps, 1); }
       const flash = Math.max(Math.min(0.85, e.pop * 8), (e.fuse >= 0 || e.tele > 0) && ((time * 14) | 0) % 2 ? 0.7 : 0);
+      if (e.type === 'boss') {
+        draw(GD_BOSSES.sprite(R.depth, f), e.x, e.y, false, 1, Math.min(.48, flash));
+        continue;
+      }
       const spr = (e.elite ? sprites.actors.elite : sprites.actors.enemy)[e.type][f];
       if (e.small) c.globalAlpha = 0.7;
       draw(spr, e.x, e.y + (e.pop > 0 ? -1 / ps : 0), (e.tele > 0 || e.dash > 0) ? e.cx < 0 : e.vx < 0, 1, flash);
@@ -1556,14 +1704,20 @@
     const turn = (a) => ((Math.round(a / (Math.PI / 8)) % 16) + 16) % 16;
     if (R.shots) for (const s of R.shots) {
       if (s.kind === 'pick') draw(B.pick[turn(s.spin)], s.x, s.y);
-      else if (s.kind === 'rivet') draw(B.rivet[turn(s.ang)], s.x, s.y);
+      else if (s.shard) {
+        c.fillStyle = Evo.recipes.pick.color; pxEll(X(s.x), Y(s.y), 4 * ps, 4 * ps);
+        c.fillStyle = '#fff'; c.fillRect(X(s.x) - 1, Y(s.y) - 1, 2, 2);
+      } else if (s.kind === 'rivet') draw(B.rivet[turn(s.ang)], s.x, s.y);
       else if (s.kind === 'dyna') draw(B.dyna[turn(s.t < s.dur ? s.t * 12 : 0)], s.x, s.y - (s.height || 0));
       else if (s.kind === 'ring') {
         c.fillStyle = 'rgba(255,220,140,' + (s.life / 0.35) * 0.8 + ')';
         pxRing(X(s.x), Y(s.y), s.r * ps, s.r * 0.8 * ps, 3);
       }
     }
-    if (R.foes) for (const f of R.foes) draw(B.acid, f.x, f.y);
+    if (R.foes) for (const f of R.foes) {
+      if (f.bossDepth) GD_BOSSES.bolt(c, f.bossDepth, X(f.x), Y(f.y));
+      else draw(B.acid, f.x, f.y);
+    }
     // chain lightning: jagged pixel lines
     if (R.zaps) for (const z of R.zaps) {
       for (let q = 0; q < z.pts.length - 1; q++) {
@@ -1571,19 +1725,29 @@
         const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
         let px0 = X(x0), py0 = Y(y0);
         for (let j = 1; j <= n; j++) {
-          const jit = j < n ? (Math.random() - 0.5) * 14 * ps : 0;
+          const jit = j < n && !z.straight ? (Math.random() - 0.5) * 14 * ps : 0;
           const px1 = X(x0 + (x1 - x0) * j / n) + jit, py1 = Y(y0 + (y1 - y0) * j / n) + jit;
           const m = Math.max(Math.abs(px1 - px0), Math.abs(py1 - py0)) | 0;
           for (let i = 0; i <= m; i++) {
             const x = Math.round(px0 + (px1 - px0) * i / (m || 1)), y = Math.round(py0 + (py1 - py0) * i / (m || 1));
-            c.fillStyle = '#7fd0ff'; c.fillRect(x - 1, y - 1, 3, 3);
+            c.fillStyle = z.color || '#7fd0ff'; c.fillRect(x - 1, y - 1, 3, 3);
             c.fillStyle = '#ffffff'; c.fillRect(x, y, 1, 1);
           }
           px0 = px1; py0 = py1;
         }
       }
     }
-    if (R.weapons) for (const w of R.weapons) if (w.id === 'wisp' && w.pos) for (const [x, y] of w.pos) draw(B.moth, x, y + Math.sin(time * 9 + x) * 2);
+    if (R.weapons) for (const w of R.weapons) if (w.id === 'wisp' && w.pos) {
+      c.fillStyle = Evo.recipes.wisp.color;
+      for (const [a, b] of w.links || []) {
+        const steps = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) * ps);
+        for (let j = 0; j < steps; j++) {
+          if ((j + Math.floor(time * 14)) % 7 > 4) continue;
+          c.fillRect(X(a[0] + (b[0] - a[0]) * j / steps), Y(a[1] + (b[1] - a[1]) * j / steps), 1, 1);
+        }
+      }
+      for (const [x, y] of w.pos) draw(B.moth, x, y + Math.sin(time * 9 + x) * 2);
+    }
     // rings (kills, level ups, chests)
     if (R.rings) for (const q of R.rings) {
       const k = 1 - q.life / q.max;
@@ -1624,6 +1788,7 @@
       if (w.id === 'flame' && w.on) hole(p.x + Math.cos(w.aim) * 50, p.y + Math.sin(w.aim) * 50, 85, 0.9);
     }
     if (R.shots) for (const s of R.shots) if (s.kind === 'dyna') hole(s.x, s.y, 40, 0.6);
+    if (R.boss) hole(R.boss.x, R.boss.y, 94, 1);
     if (R.foes) for (const f of R.foes) hole(f.x, f.y, 22, 0.6);
     if (R.lift) hole(R.lift.x, R.lift.y - Math.max(0, R.lift.arrive) * 260, 110, 0.95);
     if (R.pod) hole(R.pod.x, R.pod.y - Math.max(0, R.pod.fall) * 320, 60, 0.85);
@@ -1661,6 +1826,7 @@
     c.globalAlpha = 1;
     // eyes in the dark: the sprite's own eye pixels glow
     if (R.enemies) for (const e of R.enemies) {
+      if (e.type === 'boss') continue;
       const blinkE = ((time * 0.7 + e.seed) % 3) < 0.08;
       if (blinkE) continue;
       const art = A.ENEMY_ART[e.type], flip = e.vx < 0;
@@ -1747,12 +1913,16 @@
     if (hudCache.ec !== ec) { hudCache.ec = ec; $('embertext').className = ec; }
     setText('goldnow', compactCount(Math.floor(run.gold)));
     for (const id in E.MATERIALS) setText('cargo-' + id, compactCount((run.cargo || {})[id] || 0));
-    if (run.boss) setWidth('bossfill', run.boss.hp / run.boss.max);
+    if (run.boss) {
+      const move = run.boss.cast?.move;
+      setText('bossname', GD_BOSSES.name(run.depth, lang) + (move ? ' · ' + GD_BOSSES.label(move, lang) : ''));
+      setWidth('bossfill', run.boss.hp / run.boss.max);
+    }
     const lk = run.weapons.map((w) => w.id + w.lvl + (w.oc ? '*' : '')).join() + '|' + Object.keys(run.perkPicks).map((k) => k + run.perkPicks[k]).join();
     if (hudCache.load !== lk) {
       hudCache.load = lk;
       let h = '';
-      for (const w of run.weapons) h += '<span class="slot w' + (w.oc ? ' oc' : '') + '"><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + (w.oc ? '★' : w.lvl) + '</b></span>';
+      for (const w of run.weapons) h += weaponIcon(w, 'slot w' + (w.oc ? ' oc' : ''));
       for (const id in run.perkPicks) h += '<span class="slot p"><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perkPicks[id] + '</b></span>';
       $('loadbar').innerHTML = h;
     }
@@ -1788,7 +1958,10 @@
     if (run.weapons.length < MAX_WEAPONS) for (const id in D.WEAPONS) if (!run.weapons.some((w) => w.id === id)) pool.push({ kind: 'w', id, lvl: 1, weight: 2, r: 1 });
     const owned = Object.keys(run.perkPicks);
     for (const id of owned) if (run.perkPicks[id] < 5) pool.push({ kind: 'p', id, lvl: run.perkPicks[id] + 1, weight: 2 });
-    if (owned.length < MAX_PERKS) for (const id in D.PERKS) if (!run.perkPicks[id]) pool.push({ kind: 'p', id, lvl: 1, weight: 1.4 });
+    if (owned.length < MAX_PERKS) for (const id in D.PERKS) if (!run.perkPicks[id]) {
+      const match = run.weapons.find(w => Evo.recipes[w.id].perk === id);
+      pool.push({ kind: 'p', id, lvl: 1, weight: match ? (match.lvl >= Evo.level ? 3 : 2) : 1.4 });
+    }
     const out = [];
     while (out.length < n && pool.length) {
       const o = Object.assign({}, pickWeighted(pool));
@@ -1800,6 +1973,43 @@
     return out;
   }
   function fmtNum(v) { return Math.round(v * 10) / 10; }
+  const evoText = (ru, en) => lang === 'ru' ? ru : en;
+  function weaponIcon(w, classes = '') {
+    const on = evolved(w), item = D.WEAPONS[w.id], recipe = Evo.recipes[w.id];
+    return '<span class="' + classes + (on ? ' evolved' : '') + '" style="--evo:' + recipe.color + '">' +
+      '<img src="' + A.icon(item.icon) + '" alt="' + esc(L(on ? recipe.name : item.name)) + '"><b>' + (w.oc ? '★' : w.lvl) + '</b></span>';
+  }
+  // Preview only the missing half of a recipe. Already-owned perks never re-trigger it.
+  function evoHint(o) {
+    const weapon = o.kind === 'w';
+    const w = weapon ? o : o.kind === 'p' && o.lvl === 1 && run.weapons.find(w => Evo.recipes[w.id].perk === o.id);
+    if (!w) return '';
+    const rec = Evo.recipes[w.id], perk = D.PERKS[rec.perk], item = D.WEAPONS[w.id];
+    const has = run.perkPicks[rec.perk] > 0;
+    if (weapon && ((has && w.lvl > Evo.level) || (!has && Object.keys(run.perkPicks).length >= MAX_PERKS))) return '';
+    const ready = w.lvl >= Evo.level && (!weapon || has);
+    const need = [];
+    if (!weapon) need.push(L(item.name));
+    if (w.lvl < Evo.level) need.push(evoText('ур. ', 'Lv. ') + Evo.level);
+    if (weapon && !has) need.push(L(perk.name));
+    const msg = ready ? evoText('Эволюция', 'Evolve') : need.join(weapon ? ' + ' : ' ');
+    return '<span class="evo-hint' + (ready ? ' ready' : '') + '"><img src="' + A.icon((weapon ? perk : item).icon) + '" alt="">' +
+      '<span>' + esc(msg) + ' → <b>' + esc(L(rec.name)) + '</b>' + (ready ? '<br>' + esc(L(rec.effect)) : '') + '</span></span>';
+  }
+  function evoGuide() {
+    let html = '<div class="evo-guide"><div>' + evoText('Эволюции', 'Evolutions') + '</div>';
+    for (const w of run.weapons) {
+      const rec = Evo.recipes[w.id], perk = D.PERKS[rec.perk], on = evolved(w);
+      const full = !run.perkPicks[rec.perk] && Object.keys(run.perkPicks).length >= MAX_PERKS;
+      const status = on ? evoText('Активно', 'Active') : full ? evoText('Нет мест', 'No slots') : '';
+      html += '<div class="evo-row' + (on ? ' ready' : '') + '"><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt="">' +
+        '<div><b>' + esc(L(rec.name)) + '</b>' + (status ? ' · <strong>' + status + '</strong>' : '') + '<br>' +
+        esc(L(D.WEAPONS[w.id].name)) + ' <em class="' + (w.lvl >= Evo.level ? 'met' : '') + '">' + Math.min(w.lvl, Evo.level) + '/' + Evo.level + '</em> + ' +
+        '<em class="' + (run.perkPicks[rec.perk] ? 'met' : '') + '">' + esc(L(perk.name)) + '</em><br>' +
+        esc(L(rec.effect)) + '</div></div>';
+    }
+    return html + '</div>';
+  }
   function choiceHtml(o, k) {
     let ic, name, desc, tag;
     const R = D.RARITY[o.r || 0];
@@ -1822,11 +2032,11 @@
       '<span class="utag">' + esc(tag) + '</span>' +
       '<span class="uname">' + esc(name) + '</span>' +
       '<span class="udesc">' + esc(desc) + '</span>' +
-      (pips ? '<span class="upips">' + pips + '</span>' : '') + '</button>';
+      (pips ? '<span class="upips">' + pips + '</span>' : '') + evoHint(o) + '</button>';
   }
   function loadoutHtml() {
     let h = '<div class="loadout">';
-    for (const w of run.weapons) h += '<span><img src="' + A.icon(D.WEAPONS[w.id].icon) + '" alt=""><b>' + (w.oc ? '★' : w.lvl) + '</b></span>';
+    for (const w of run.weapons) h += weaponIcon(w);
     for (const id in run.perkPicks) h += '<span><img src="' + A.icon(D.PERKS[id].icon) + '" alt=""><b>' + run.perkPicks[id] + '</b></span>';
     return h + '</div>';
   }
@@ -1854,6 +2064,7 @@
     openModal(h);
     card.querySelectorAll('.ucard').forEach((b) => b.addEventListener('click', () => {
       const o = choices[+b.dataset.k];
+      const before = run.weapons.filter(evolved);
       S.play('click');
       if (o.kind === 'w') addWeapon(o.id);
       else if (o.kind === 'oc') { const w = run.weapons.find((x) => x.id === o.id); if (w) w.oc = true; flash(run.player.x, run.player.y, 260, 0.7); ring(run.player.x, run.player.y, 140, '#ffb02e', 0.6); }
@@ -1861,6 +2072,12 @@
       else { run.player.hp = Math.min(run.stats.maxHp, run.player.hp + 40); run.gold += 15; }
       delete run.choice;
       closeModal(); paused = false; checkpointRun();
+      const changed = run.weapons.find(w => !before.includes(w) && evolved(w));
+      if (changed) {
+        const recipe = Evo.recipes[changed.id];
+        ring(run.player.x, run.player.y, 84, recipe.color, 0.5);
+        toast(evoText('Эволюция · ', 'Evolution · ') + L(recipe.name));
+      }
     }));
     const rb = $('rerollbtn');
     if (rb) rb.addEventListener('click', () => { run.rerolls--; S.play('click'); openLevelUp(kind, true); });
@@ -1880,6 +2097,7 @@
     paused = true;
     checkpointRun();
     openModal('<h3>' + tr('paused') + '</h3><div class="sub">' + esc(L(D.DEPTHS[run.di].name)) + ' · ' + fmtTime(run.t) + '</div>' + loadoutHtml() + resourceRow(run.cargo || E.bag(), true) +
+      evoGuide() +
       '<div class="btns"><button class="btn gold" id="resumebtn">' + tr('resume') + '</button><button class="btn dark" id="quitbtn">' + tr('quit') + '</button></div>');
     $('resumebtn').onclick = () => { closeModal(); paused = false; };
     $('quitbtn').onclick = () => { closeModal(); endRun(false); };
@@ -1919,6 +2137,7 @@
 
   function victoryBlast(boss) {
     run.boss = null;
+    run.foes = run.foes.filter(f => !f.bossDepth);
     flash(boss.x, boss.y, 400, 1.2);
     for (let k = 0; k < 60; k++) { const a = Math.random() * 6.28, s = 80 + Math.random() * 300; part(boss.x, boss.y, Math.cos(a) * s, Math.sin(a) * s, 0.9, k % 2 ? '#e59bff' : '#ffe58a', 4, 0, true); }
     for (const e of run.enemies) e.hp = 0;
@@ -2000,33 +2219,83 @@
   function showScreen(id) {
     for (const s of ['menu', 'forge', 'dwarves']) $(s).classList.toggle('hidden', s !== id);
   }
+  const stage = document.querySelector('#menu .spacer');
+  let menuAnchor = cssH / 2;
+  function placeGate() {
+    const bounds = stage.getBoundingClientRect();
+    if (bounds.height) menuAnchor = bounds.top + bounds.height / 2 + 16 * px;
+  }
+  new ResizeObserver(placeGate).observe(stage);
+  $('menu').addEventListener('scroll', placeGate, { passive: true });
   function buildMenuScene() {
     const di = Math.min(save.depth, save.unlocked) - 1;
     const m = genMap(di + 1, 1234 + di * 77);
     // open a small cave around the dwarf for the title scene
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (Math.hypot(x - MW / 2, (y - MH / 2) * 1.3) < 4.4) { m.tiles[y * MW + x] = EMPTY; m.hp[y * MW + x] = 0; }
     menuScene = { di, tiles: m.tiles, hp: m.hp, dwarf: save.dwarf, player: { x: (MW / 2) * T, y: (MH / 2) * T + 8, fx: 1, fy: 0, moving: false, inv: 0, walkT: 0 }, enemies: [], pickups: [], shake: 0 };
-    // a few watchers in the dark
-    const eyes = [['mite', -150, -60], ['bat', 140, -150], ['spit', 160, 90], ['mite', -130, 150]];
-    for (const [type, dx, dy] of eyes) menuScene.enemies.push({ type, x: menuScene.player.x + dx, y: menuScene.player.y + dy, r: D.ENEMIES[type].r, vx: dx > 0 ? -1 : 1, seed: Math.random() * 10, pop: 0, fuse: -1 });
   }
   function refreshMenu() {
     const d = Math.min(save.depth, save.unlocked);
     save.depth = d;
     const P = D.DEPTHS[d - 1];
     $('dnum').textContent = d;
+    $('max-depth').textContent = ' / ' + D.DEPTHS.length;
+    $('dname').style.color = P.accent;
     $('dname').textContent = L(P.name);
+    const portrait = $('guardian-icon').getContext('2d');
+    portrait.clearRect(0,0,48,48);
+    portrait.drawImage(window.GD_BOSSES.sprite(d),0,0,48,48);
+    $('guardian-name').textContent = window.GD_BOSSES.name(d,lang);
+    $('guardian-name').parentNode.title = lang === 'ru' ? 'Страж глубины' : 'Depth guardian';
     const b = save.best[d];
     $('dbest').textContent = b ? (b.won ? '✓ ' : '') + tr('best') + ': ' + fmtTime(b.t) : '';
     $('dprev').disabled = d <= 1;
     $('dnext').disabled = d >= save.unlocked;
-    $('goldtotal').textContent = save.gold;
+    const won = D.DEPTHS.filter(p => save.best[p.id]?.won).length;
+    $('guardians').textContent = (lang === 'ru' ? 'Стражи ' : 'Guardians ') + won + '/' + D.DEPTHS.length;
+    $('goldtotal').textContent = compactCount(save.gold);
     if ($('questbtn')) refreshExtras();
     document.querySelectorAll('.goldtotal2').forEach((el) => { el.textContent = save.gold; });
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
     if (save.activeRun) $('playbtn').textContent = lang === 'ru' ? 'Продолжить забег' : 'Continue run';
     $('dwarficon').src = A.dwarfPortrait(dwarfById(save.dwarf), 56, heroN);
+    placeGate();
   }
+  // A field guide, independent of depth selection. Previewing a locked guardian
+  // must never change the next run or the checkpoint being resumed.
+  $('guardians').onclick = () => {
+    const bosses = window.GD_BOSSES, ru = lang === 'ru';
+    openModal('<h3>' + $('guardians').textContent + '</h3><div class="guardian-grid"></div>' +
+      '<div id="guardian-facts" aria-live="polite"></div>' +
+      '<button class="btn gold" id="closeset">' + tr('close') + '</button>');
+    const grid = card.querySelector('.guardian-grid');
+    const select = d => {
+      for (const b of grid.children) b.setAttribute('aria-pressed', String(+b.value === d));
+      const guard = bosses.get(d), profile = D.DEPTHS[d-1];
+      const status = save.best[d]?.won ? (ru ? 'Победа' : 'Defeated') :
+        d > save.unlocked ? (ru ? 'Пройдите глубину ' : 'Clear depth ') + (d - 1) :
+        (ru ? 'Открыто' : 'Unlocked');
+      const attack = move => '<div><b>' + bosses.label(move, lang) + '</b> · ' +
+        bosses.label(move, lang, true) + '</div>';
+      $('guardian-facts').innerHTML = '<strong>' + esc(bosses.name(d,lang)) + '</strong>' +
+        '<p>' + tr('depth') + ' ' + d + ' · ' + esc(L(profile.name)) + '<br>' + status + '</p>' +
+        guard.cycle.map(attack).join('') + '<div class="rage">' +
+        (ru ? 'Ярость · ' : 'Rage · ') + bosses.label(guard.rage,lang,true) + '</div>';
+    };
+    for (const {id} of D.DEPTHS) {
+      const b = document.createElement('button'), art = document.createElement('canvas');
+      b.value = id;
+      b.setAttribute('aria-label', id + ' · ' + bosses.name(id,lang));
+      b.classList.toggle('cleared', !!save.best[id]?.won);
+      art.width = art.height = 48;
+      art.getContext('2d').drawImage(bosses.sprite(id),0,0);
+      b.append(art);
+      b.onclick = () => select(id);
+      grid.append(b);
+    }
+    select(save.depth);
+    $('closeset').onclick = closeModal;
+  };
   function goMenu() {
     mode = 'menu'; run = null; paused = false;
     $('hud').classList.add('hidden'); $('joy').classList.add('hidden');

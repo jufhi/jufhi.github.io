@@ -447,8 +447,46 @@ body.crt #crt { display: block; }
 /* Layout boundaries: HUD rows, hints and dialogs never share the same space. */
 .screen { height: 100dvh; }
 .screen > .top, #menu > :not(.spacer) { flex-shrink: 0; }
-#menu { overflow-y: auto; touch-action: pan-y; }
-#menu .spacer { min-height: 12px; }
+#menu { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; }
+#menu .spacer { min-height: calc(69 * var(--pxs)); }
+#menu { background: linear-gradient(#110915bd, #13091544 20%, transparent 34% 52%, #120a15ab 73%); }
+#menu .guardian { color: #fce8c7; margin-top: 4px; display:flex; align-items:center; justify-content:center; gap:6px; font: 16px/1 PixelSmall, monospace; }
+#guardian-icon { width: 32px; height: 32px; image-rendering:pixelated; }
+#menu .depthpick { margin-bottom: 12px; }
+#menu .depthinfo { padding: 7px 4px; }
+#menu .depthbest:empty { display:none; }
+#menu .depthbest { margin-top: 3px; }
+#menu .depthname { font-size: clamp(9px, 2.7vw, 12px); line-height: 1.25; }
+#menu .arrow { width: 44px; }
+#menu .arrow:disabled { opacity: .55; }
+#menu #guardians { color: #ffe4a3; font: 16px/1 PixelSmall, monospace; min-height: 40px; padding: 6px 10px; }
+#menu .pill.big { font-variant-numeric: tabular-nums; max-width: 38%; }
+#menu #goldtotal { font: 19px/1 PixelSmall, monospace; white-space:nowrap; }
+.guardian-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:12px 0; }
+.guardian-grid button { padding:2px; background:#1c1421; border:2px solid #634635; position:relative; }
+.guardian-grid button[aria-pressed="true"] { background:#4b2a22; border-color:var(--gold); }
+.guardian-grid canvas { width:clamp(38px,7vh,60px); max-width:100%; image-rendering:pixelated; display:block; margin:auto; }
+.guardian-grid .cleared::after { content:'✓'; position:absolute; color:#99ed80; right:0; bottom:0; background:#1d2f29; font:16px/1 sans-serif; }
+#guardian-facts { font:16px/1.1 PixelSmall, monospace; margin-bottom:14px; text-align:left; }
+#guardian-facts strong { font:12px/1.25 Pixel, monospace; color:#ffda62; }
+#guardian-facts p { margin:3px 0 9px; color:var(--muted); }
+#guardian-facts div { margin-top:4px; }
+#guardian-facts b { color:#ffda98; }
+#guardian-facts .rage { color:#ffa384; }
+@media(max-width:365px) {
+  #menu .pill.big { padding-inline:6px; gap:4px; }
+  #menu #goldtotal { font-size:17px; }
+  #menu .pill.big img { width:20px; height:20px; }
+  #menu #guardians { padding-inline:5px; }
+}
+@media(max-height:720px) {
+  #menu .menu-row { margin-top: 9px; }
+  #menu .depthinfo { padding: 4px; }
+  #menu .guardian { margin-top: 1px; }
+  #guardian-icon { width: 24px; height: 24px; }
+  #menu .logo-tag { display:none; }
+  #menu .depthpick { margin-bottom: 8px; }
+}
 #menu .logo { margin-top: clamp(8px, 3vh, 26px); }
 .panel-screen .list { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 6px 6px 20px; }
 .top h2 { min-width: 0; overflow-wrap: anywhere; font-size: 1.15rem; }
@@ -564,3 +602,44 @@ body:has(.rt-ov) #bigmsg, body:has(.rt-ov) #toast { visibility: hidden; }
 
 #revbtn, #dblbtn { flex-wrap: wrap; font-size: .95rem; line-height: 1.5; }
 #revbtn .ad, #dblbtn .ad { white-space: nowrap; }
+
+/* Evolution recipes use the existing weapon and perk art. */
+.loadbar .slot.evolved { --hi: var(--evo); --lo: var(--evo); }
+.loadout .evolved img { box-shadow: inset 0 0 0 2px var(--evo); }
+.loadout .evolved::before, .loadbar .evolved::before {
+  content: ""; position: absolute; top: -2px; left: -2px; width: 7px; height: 7px;
+  background: var(--evo); box-shadow: 0 0 0 2px #160e08; transform: rotate(45deg);
+}
+.ucard {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-areas: "rar rar tag" "icon name name" "icon desc desc" "pips desc desc";
+  gap: 3px 8px; padding: 7px 9px 9px;
+}
+.ucard .uname { line-height: 1.35; }
+.ucard .udesc { line-height: 1.08; }
+.ucard .uic { justify-self: center; }
+.ucard .upips { justify-self: center; gap: 2px; }
+.ucard .upips i { height: 4px; }
+.evo-hint, .evo-row {
+  display: flex; gap: 7px; align-items: center; text-align: left; overflow-wrap: anywhere;
+  font: 15px/1.06 'PixelSmall', monospace; color: #e9d7b8; text-shadow: none;
+  background: #21170f; border-left: 3px solid #967138; padding: 5px 6px;
+}
+.evo-hint { grid-column: 1 / -1; margin-top: 3px; }
+.evo-hint img { width: 23px; height: 23px; }
+.evo-hint b, .evo-row b { color: #ffd775; }
+.evo-guide { display: grid; gap: 5px; position: relative; margin: 12px 0; color: var(--gold); }
+.evo-row { align-items: flex-start; }
+.evo-row img { width: 32px; height: 32px; background: #120e09; }
+.evo-row strong { color: #dcae75; }
+.evo-row em { font-style: normal; color: #ffcf86; }
+.evo-row em.met, .evo-row.ready strong, .evo-hint.ready b { color: #8affca; }
+.evo-row.ready, .evo-hint.ready { background: #142d26; border-color: #61d7a8; }
+.card:has(.evo-guide, .ucards) .loadout img { width: 32px; height: 32px; }
+@media (max-height: 730px), (max-width: 345px) {
+  /* Keep Resume above the longer recipe list on compact phones. */
+  .card:has(.evo-guide) { display: flex; flex-direction: column; }
+  .card:has(.evo-guide) > * { flex-shrink: 0; }
+  .card:has(.evo-guide) .loadout img { width: 26px; height: 26px; }
+  .evo-guide { order: 1; margin-bottom: 0; }
+}

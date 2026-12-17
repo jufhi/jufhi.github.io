@@ -55,6 +55,14 @@ const assert=require('node:assert/strict');const fs=require('node:fs');const pat
   ok(names.size===12&&palettes.size===12,'duplicate biome');
   r=fixture(false);r.spawnT=0;a.spawner(.01);ok(Math.abs(r.spawnT-1.15/1.06)<1e-9,'spawn frequency tuning');
   passed.push('12 depths, 48 layers, 576 generated maps, objectives, scaling and bosses');
+  a.newRun(3);a.pause();a.run.tiles.fill(0);a.run.t=25;
+  const random=Math.random;
+  try {
+   Math.random=()=>.99; // repeatedly choose the signature foe
+   for(let k=0;k<3;k++){a.run.spawnT=0;a.spawner(.01);}
+   ok(a.run.enemies.filter(e=>e.type==='shroom').length===1,'early healers should not sustain each other');
+  } finally {Math.random=random;}
+  passed.push('one healer at a time in the opening fungal chamber');
   a.save.unlocked=6;a.save.depth=6;a.newRun(6);a.endRun(true);ok(a.save.unlocked===7,'sixth-depth victory must unlock seventh');
   a.save.unlocked=12;a.save.depth=12;a.newRun(12);a.endRun(true);ok(a.save.unlocked===12,'final victory unlocked invalid depth');
   passed.push('campaign unlocks beyond old ending and stops at depth twelve');

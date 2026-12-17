@@ -5,11 +5,11 @@
   // Each depth is a four-layer run. Later biomes vary cave shape and enemy mix.
   const DEPTHS = [
     { id: 1, name: { en: 'Clay Burrows', ru: 'Глиняные норы' }, floor: '#3b2b20', dirt: '#7a5536', stone: '#5e544c', hard: '#3e3934', accent: '#e7a75b', fog: [10, 6, 4] },
-    { id: 2, name: { en: 'Frost Hollows', ru: 'Ледяные пустоты' }, floor: '#1d2a37', dirt: '#55789a', stone: '#43596e', hard: '#2b3848', accent: '#9fe3ff', fog: [3, 6, 12] },
-    { id: 3, name: { en: 'Toadstool Grottos', ru: 'Грибные гроты' }, floor: '#1e2a1c', dirt: '#56692f', stone: '#434e39', hard: '#2c3528', accent: '#b9f06a', fog: [4, 9, 4] },
-    { id: 4, name: { en: 'Magma Veins', ru: 'Магмовые жилы' }, floor: '#2b1612', dirt: '#7a3524', stone: '#56302a', hard: '#361d1a', accent: '#ff8a3d', fog: [14, 4, 2] },
-    { id: 5, name: { en: 'Crystal Halls', ru: 'Кристальные залы' }, floor: '#211a33', dirt: '#594378', stone: '#463c60', hard: '#2c2643', accent: '#e59bff', fog: [8, 4, 14] },
-    { id: 6, name: { en: 'The Hollow Heart', ru: 'Пустое Сердце' }, floor: '#141319', dirt: '#3a3946', stone: '#2c2b35', hard: '#1c1b22', accent: '#ff5d6c', fog: [6, 2, 4] },
+    { id: 2, name: { en: 'Frost Hollows', ru: 'Ледяные пустоты' }, floor: '#1d2a37', dirt: '#55789a', stone: '#43596e', hard: '#2b3848', accent: '#9fe3ff', fog: [3, 6, 12], density: 0.46, smoothing: 3, foe: 'bat' },
+    { id: 3, name: { en: 'Toadstool Grottos', ru: 'Грибные гроты' }, floor: '#1e2a1c', dirt: '#56692f', stone: '#434e39', hard: '#2c3528', accent: '#b9f06a', fog: [4, 9, 4], density: 0.45, smoothing: 5, foe: 'shroom' },
+    { id: 4, name: { en: 'Magma Veins', ru: 'Магмовые жилы' }, floor: '#2b1612', dirt: '#7a3524', stone: '#56302a', hard: '#361d1a', accent: '#ff8a3d', fog: [14, 4, 2], density: 0.48, smoothing: 3, foe: 'puff' },
+    { id: 5, name: { en: 'Crystal Halls', ru: 'Кристальные залы' }, floor: '#211a33', dirt: '#594378', stone: '#463c60', hard: '#2c2643', accent: '#e59bff', fog: [8, 4, 14], density: 0.47, smoothing: 5, foe: 'spit' },
+    { id: 6, name: { en: 'The Hollow Heart', ru: 'Пустое Сердце' }, floor: '#141319', dirt: '#3a3946', stone: '#2c2b35', hard: '#1c1b22', accent: '#ff5d6c', fog: [6, 2, 4], density: 0.48, smoothing: 4, foe: 'tusk' },
     { id: 7, name: { en: 'Drowned Galleries', ru: 'Затопленные штольни' }, floor: '#102b32', dirt: '#39787b', stone: '#315860', hard: '#203d48', accent: '#72efd4', fog: [2, 9, 12], density: 0.46, smoothing: 3, foe: 'spit' },
     { id: 8, name: { en: 'Iron Labyrinth', ru: 'Железный лабиринт' }, floor: '#30231d', dirt: '#8c5838', stone: '#695344', hard: '#403631', accent: '#ffc078', fog: [10, 5, 2], density: 0.49, smoothing: 3, foe: 'golem' },
     { id: 9, name: { en: 'Spore Cathedral', ru: 'Споровый собор' }, floor: '#1b2d25', dirt: '#477a58', stone: '#355f53', hard: '#244239', accent: '#c4fa8a', fog: [5, 12, 7], density: 0.46, smoothing: 5, foe: 'shroom' },
