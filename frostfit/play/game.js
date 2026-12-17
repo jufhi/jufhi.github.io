@@ -21,6 +21,7 @@
     bestShort: ['Best', 'Рекорд'],
     chapters: [['Snowy Shore', 'Снежный берег'], ['Frozen Lake', 'Замёрзшее озеро'], ['Ice Caves', 'Ледяные пещеры'], ['Aurora Peaks', 'Вершины сияния'], ['Crystal Palace', 'Хрустальный дворец']],
     win: ['Level complete!', 'Уровень пройден!'],
+    chestReady: ['Claim in menu!', 'Заберите в меню!'],
     lose: ['Out of space', 'Нет места'],
     loseText: ['None of the pieces fit. Melt some ice and keep going?', 'Ни одна фигура не помещается. Растопить лёд и продолжить?'],
     continueAd: ['Melt ice', 'Растопить лёд'],
@@ -135,9 +136,11 @@
     if (id === 'map') renderMap();
   }
 
+  function totalStars() { return S.stars.reduce((a, b) => a + (b || 0), 0); }
+
   function renderMenu() {
     setCoins(S.coins);
-    { const c = document.querySelector('#menu .coins'); window.Retention.starChest(S.stars.reduce((a, b) => a + (b || 0), 0), c.parentNode, c.nextSibling); }
+    { const c = document.querySelector('#menu .coins'); window.Retention.starChest(totalStars(), c.parentNode, c.nextSibling); }
     const n = Math.min(S.unlocked, LV.LEVELS.length);
     $('menu-level').textContent = t('levelN', { n });
     $('menu-best').textContent = t('best', { n: S.best });
@@ -660,6 +663,19 @@
   }
 
   // ---------- end of level ----------
+  function winProgress(n) {
+    const { have, goal, ready, icon, title } = window.Retention.chestProgress(totalStars());
+    const chest = `<div class="win-chest${ready ? ' ready' : ''}">${icon}
+      <div><span>${ready ? t('chestReady') : title}</span><b>${have}/${goal} ★</b>
+      <div class="win-track"><i style="width:${100 * have / goal}%"></i></div></div></div>`;
+    const next = LV.LEVELS[n];
+    if (!next) return chest;
+    const target = next.goal === 'fish'
+      ? `<svg viewBox="0 0 48 32" aria-label="${t('fish')}"><use href="#i-fish"/></svg> × ${L.countFish(L.boardFromRows(next.board, L.rng(n + 1), next.bt))}`
+      : `${t('scoreGoal')} ${next.target}`;
+    return chest + `<div class="win-next">${t('levelN', { n: n + 1 })} · ${target}</div>`;
+  }
+
   function winLevel() {
     G.busy = false;
     const n = G.n;
@@ -676,7 +692,8 @@
       title: t('win'), ribbon: 'win', mascot: 'happy',
       body: `<div class="stars-big">${[0, 1, 2].map((i) => `<svg viewBox="0 0 24 24" class="${i < stars ? 'on' : ''}" style="animation-delay:${0.15 + i * 0.25}s"><use href="#i-star"/></svg>`).join('')}</div>
         <p class="sub">${t('piecesUsed', { n: G.pieces })} · ${t('par3', { n: G.level.par })}</p>
-        <div class="reward"><svg viewBox="0 0 24 24"><use href="#i-coin"/></svg>+<b id="reward-val">${coins}</b></div>`,
+        <div class="reward"><svg viewBox="0 0 24 24"><use href="#i-coin"/></svg>+<b id="reward-val">${coins}</b></div>
+        ${winProgress(n)}`,
       buttons: [
         { bonus: 'double', text: bonusLabel('double'), cls: 'ghost', id: 'btn-double', fn: (btn) => claimBonus(btn, () => {
           setCoins(S.coins + coins, true); $('reward-val').textContent = coins * 2; SND.coin(); btn.remove();

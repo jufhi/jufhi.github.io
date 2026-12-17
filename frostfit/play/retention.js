@@ -216,6 +216,11 @@
   const CHEST_SVG = '<svg viewBox="0 0 48 48"><path d="M6 20h36v20a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="#b8702f" stroke="#5a3210" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 20c0-7 5-12 12-12h12c7 0 12 5 12 12z" fill="#d98a3a" stroke="#5a3210" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 24h36" stroke="#ffcf3a" stroke-width="3.5"/><rect x="20" y="19" width="8" height="10" rx="2" fill="#ffcf3a" stroke="#5a3210" stroke-width="2"/><path d="M14 9v34M34 9v34" stroke="#ffcf3a" stroke-width="2.6" opacity=".85"/></svg>';
   let chestEl = null, chestTotal = 0;
   function chestEvery() { return (cfg && cfg.chestEvery) || 30; }
+  function chestProgress(total) {
+    const goal = chestEvery(), start = (st.chests || 0) * goal;
+    const have = Math.max(0, Math.min(goal, total - start));
+    return { have, goal, ready: have === goal, icon: CHEST_SVG, title: T.chestTitle };
+  }
   function chestReward(k) { return Math.min(300, 100 + 25 * k) * ((cfg && cfg.chestScale) || 1); }
   // Call when the menu is shown: total = all stars earned, box = where the chest button lives.
   function starChest(total, box, before) {
@@ -228,10 +233,9 @@
       chestEl.onclick = openChest;
       if (before) box.insertBefore(chestEl, before); else box.appendChild(chestEl);
     }
-    const got = st.chests || 0, need = (got + 1) * chestEvery();
-    const ready = total >= need;
+    const { have, goal, ready } = chestProgress(total);
     chestEl.classList.toggle('ready', ready);
-    chestEl.innerHTML = CHEST_SVG + '<i>' + (ready ? '!' : (total - got * chestEvery()) + '/' + chestEvery() + '★') + '</i>';
+    chestEl.innerHTML = CHEST_SVG + '<i>' + (ready ? '!' : have + '/' + goal + '★') + '</i>';
   }
   // A small bubble under the chest button with a progress bar (instead of a toast over the menu).
   let tipEl = null, tipTimer = 0;
@@ -420,7 +424,7 @@
   }
 
   root.Retention = {
-    init, daily, dailyDue, confirm, toggle, toggleHtml, back, win, review, buzz, starChest, duck, setMusic, setVibro, settingsButtons,
+    init, daily, dailyDue, confirm, toggle, toggleHtml, back, win, review, buzz, starChest, chestProgress, duck, setMusic, setVibro, settingsButtons,
     get music() { return st.music; }, get vibro() { return st.vibro; },
     isOpen: () => stack.length > 0,
     get state() { return st; },
