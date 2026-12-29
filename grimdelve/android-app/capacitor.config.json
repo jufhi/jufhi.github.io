@@ -1,0 +1,8 @@
+{
+  "appId": "com.spinletgames.grimdelve",
+  "appName": "Grimdelve",
+  "webDir": "../play",
+  "android": {
+    "backgroundColor": "#140e0b"
+  }
+}

@@ -1,0 +1,18 @@
+const assert = require('node:assert/strict');
+const Snapshot = require('../play/session.js');
+const boss = {type:'boss',hp:200,x:2,y:3};
+const run = {depth:1,t:41,tiles:Uint8Array.of(1,2),hp:Float32Array.of(Infinity,10),flow:new Float32Array(2),player:{hp:73,x:1,y:1},enemies:[boss],boss,weapons:[{id:'pick',lvl:2}],choice:{kind:'level',options:[{id:'pick',kind:'w'}]},eventT:4};
+const restored=Snapshot.decode(Snapshot.encode(run),2,6);
+assert.equal(restored.player.hp,73);assert.equal(restored.hp[0],Infinity);assert.equal(restored.boss,restored.enemies[0]);assert.deepEqual(restored.choice,run.choice);assert.equal(restored.flowDirty,true);assert.equal(restored.eventT,4);
+assert.equal(Snapshot.decode('broken',2,6),null);
+assert.equal(Snapshot.decode(Snapshot.encode({...run,over:true}),2,6),null);
+assert.equal(Snapshot.decode(Snapshot.encode(run),3,6),null);
+run.shots = [{kind:'pick',hit:new Set([boss]),x:1,y:1,back:true}];
+const flying = Snapshot.decode(Snapshot.encode(run),2,12);
+assert(flying.shots[0].hit instanceof Set);
+assert(flying.shots[0].hit.has(flying.enemies[0]), 'restored pick must remember the same enemy object');
+assert.equal(flying.shots[0].hit.size,1);
+const legacy = JSON.parse(Snapshot.encode(run));delete legacy.run.shots[0].hitIndices;legacy.run.shots[0].hit={};
+assert(Snapshot.decode(JSON.stringify(legacy),2,12).shots[0].hit instanceof Set);
+assert(Snapshot.decode(Snapshot.encode({...run,depth:12}),2,12));
+console.log('PASS typed arrays, infinite tile durability, boss identity, pending choice, invalid snapshots');
